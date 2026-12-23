@@ -4,16 +4,16 @@ import shlex
 
 import pytest
 
-from fbv3.jvm.evidence import coverage_xml, recipe_sources, vm_options
-from fbv3.jvm.java_tools import command as analysis_java
-from fbv3.sandbox import docker
+from fbv3.core.jvm.evidence import coverage_xml, recipe_sources, vm_options
+from fbv3.core.jvm.java_tools import command as analysis_java
+from fbv3.common.sandbox import docker
 
 pytestmark = pytest.mark.docker
 
 
 @pytest.mark.parametrize("version", (8, 11, 17, 21, 25, 26, 27))
 def test_real_packaged_jdks_compile_and_measure_unicode_names(version, tmp_path):
-    from fbv3.jvm.toolchain import IMAGE, JAVA27_IMAGE
+    from fbv3.harness.build.jvm.toolchain import IMAGE, JAVA27_IMAGE
     base = os.environ.get("FBV3_TEST_JVM_UTF8_IMAGE", JAVA27_IMAGE if version == 27 else IMAGE)
     image = base + ("-jdk" + str(version) if version != 21 else "")
     if not docker.image_exists(image):

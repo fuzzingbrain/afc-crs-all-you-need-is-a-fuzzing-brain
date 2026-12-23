@@ -1,5 +1,6 @@
 """Finished harnesses for tests that start after the harness stage."""
 
+import threading
 from pathlib import Path
 
 from fbv3.harness.model import ACCEPTED, Harness
@@ -18,3 +19,16 @@ def finished(name="fuzz", binary="fuzz", runtime="/out", *, coverage="", sources
             corpus_dirs=[str(d) for d in corpus], image=image, build_image=build_image)
     harness.last_good_build = versions
     return harness
+
+
+class PoolState:
+    """What a stage asks a pool besides running an agent: whether any may still run."""
+    deadline = None
+
+    def __init__(self, stopped=None, deadline=None):
+        self.stopped, self.agents_over = stopped or threading.Event(), threading.Event()
+        self.deadline = deadline
+
+    @property
+    def over(self) -> bool:
+        return self.stopped.is_set() or self.agents_over.is_set()

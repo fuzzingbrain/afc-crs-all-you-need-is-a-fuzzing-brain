@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from fbv3 import budget
+from fbv3.common import time_limit
 
 
 def alive(pid):
@@ -67,8 +67,8 @@ def test_cancellation_reaps_descendants_even_after_the_parent_exits(tmp_path, or
     thread = threading.Thread(target=cancel_after_start)
     thread.start()
     try:
-        with pytest.raises(budget.BudgetExpired) as caught:
-            budget.run_process([sys.executable, "-u", "-c", code, str(child_pid), str(parent_pid)], timeout=8, stopped=stopped)
+        with pytest.raises(time_limit.TimeLimitReached) as caught:
+            time_limit.run_process([sys.executable, "-u", "-c", code, str(child_pid), str(parent_pid)], timeout=8, stopped=stopped)
         assert time.monotonic() - cancelled[0] < 2.5
         assert caught.value.stdout.splitlines() == [b"started"]
         assert caught.value.stderr.splitlines() == [b"diagnostic"]
@@ -83,7 +83,7 @@ def test_cancellation_reaps_descendants_even_after_the_parent_exits(tmp_path, or
 
 def test_completed_process_preserves_arguments_text_and_exit_status():
     argv = [sys.executable, "-c", "import sys; print(sys.argv[1]); sys.exit(7)", "space and \"quote\""]
-    result = budget.run_process(argv, timeout=10, text=True)
+    result = time_limit.run_process(argv, timeout=10, text=True)
     assert result.args == argv and result.returncode == 7
     assert result.stdout.splitlines() == ['space and "quote"'] and not result.stderr
 
@@ -138,7 +138,7 @@ def test_windows_job_does_not_stop_an_unrelated_process():
     other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"])
     try:
         with pytest.raises(subprocess.TimeoutExpired):
-            budget.run_process([sys.executable, "-c", "import time; time.sleep(10)"], timeout=0.5)
+            time_limit.run_process([sys.executable, "-c", "import time; time.sleep(10)"], timeout=0.5)
         assert other.poll() is None
     finally:
         other.kill()
@@ -147,7 +147,7 @@ def test_windows_job_does_not_stop_an_unrelated_process():
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows Job Object startup ordering")
 def test_windows_target_cannot_start_before_job_assignment(tmp_path, monkeypatch):
-    from fbv3 import windows_job
+    from fbv3.common import windows_job
     marker = tmp_path / "started"
     assign = windows_job.Job.assign
     def checked_assign(self, pid):
@@ -155,6 +155,6 @@ def test_windows_target_cannot_start_before_job_assignment(tmp_path, monkeypatch
         assert not marker.exists()
         assign(self, pid)
     monkeypatch.setattr(windows_job.Job, "assign", checked_assign)
-    result = budget.run_process([sys.executable, "-c",
+    result = time_limit.run_process([sys.executable, "-c",
         "import sys; from pathlib import Path; Path(sys.argv[1]).write_text('started')", str(marker)], timeout=10)
     assert result.returncode == 0 and marker.read_text() == "started"

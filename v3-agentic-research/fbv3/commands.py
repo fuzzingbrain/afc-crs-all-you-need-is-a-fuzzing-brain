@@ -8,8 +8,13 @@ import sys
 import time
 from pathlib import Path
 
-from fbv3 import report
-from fbv3.config import ConfigError
+from fbv3.common import constants
+from fbv3.report import report
+from fbv3.agent.agents import DEFINED
+from fbv3.common.config import LANGUAGES, ConfigError
+from fbv3.common.time_limit import argument
+
+WATCH_SECONDS = 5  # between two updates of `watch`
 
 
 def _effective_engine_resources(info: dict) -> tuple[int, float]:
@@ -31,9 +36,9 @@ def _effective_engine_resources(info: dict) -> tuple[int, float]:
 
 
 def doctor(args) -> int:
-    from fbv3.runtime import auth
-    from fbv3.sandbox import docker, image
-    from fbv3.display import console_activity
+    from fbv3.agent import auth
+    from fbv3.common.sandbox import docker, image
+    from fbv3.common.display import console_activity
 
     checks = []
 
@@ -57,7 +62,7 @@ def doctor(args) -> int:
         return tag
 
     check("Python", lambda: sys.version.split()[0])
-    from fbv3.resources import selected
+    from fbv3.common.resources import selected
     check("resource profile", selected, "Choose --profile small or --profile standard.")
     check("Docker", daemon, "Start Docker and check that `docker ps` works for your user.")
     engine = {}
@@ -78,15 +83,15 @@ def doctor(args) -> int:
         check("engine resources", engine_resources, "Use --profile small for a small project, or increase Docker's memory/CPU allocation.", False)
     check("container limits", lambda: "%s MiB, %s CPU" % docker.effective_limits(4096, 2.0),
           "Set positive FBV3_DOCKER_MEMORY_MB and FBV3_DOCKER_CPUS ceilings.")
-    is_jvm = getattr(args, "language", "native") == "jvm"
-    from fbv3.harness.environment import CLANG_IMAGE, pull
-    from fbv3.jvm import toolchain as java
+    is_jvm = args.language in ("java", "jvm")
+    from fbv3.harness.build.environment import CLANG_IMAGE, pull
+    from fbv3.harness.build.jvm import toolchain as java
     base = args.image or (java.IMAGE if is_jvm else CLANG_IMAGE)
     if args.smoke:
         if is_jvm:
             smoke_toolchain = java.smoke
         else:
-            from fbv3.installation import smoke_toolchain
+            from fbv3.common.installation import smoke_toolchain
         def smoke():
             if not args.image:
                 java.ensure_image() if is_jvm else pull(base)
@@ -96,31 +101,35 @@ def doctor(args) -> int:
     else:
         check("toolchain", lambda: present(base),
               f"docker pull {base}" if args.image else "Prepared automatically when a scan first needs it.", bool(args.image))
-    check("workspace", lambda: present(image.TAG), "Run `fbv3 setup`; `fbv3 check` and `fbv3 scan` also build it.", False)
-    login_ok = False
-    if getattr(args, "backend", None) == "local":
-        from fbv3.config import LocalModelConfig
-        from fbv3.runtime.local_api import check_local
-        cfg = LocalModelConfig()
-        if args.local_url:
-            cfg.base_url = args.local_url
-        if args.local_model:
-            cfg.model = args.local_model
-        if args.local_family:
-            cfg.family = args.local_family
-        if args.local_reasoning_format:
-            cfg.reasoning_format = args.local_reasoning_format
-        check("local model", lambda: check_local(cfg, timeout=120), "Start your local model server with tool calling enabled.", not args.no_agent)
-        login_ok = checks[-1]["ok"]
-    for backend, fn in auth.CHECKS.items():
-        if getattr(args, "backend", None) == "local":
-            break
-        check(backend, fn, "Run `claude` and /login." if backend == "claude" else "Run `codex login`.", False)
-        login_ok |= checks[-1]["ok"]
-    if getattr(args, "backend", None) != "local":
-        checks.append(dict(name="subscription", ok=login_ok, required=not args.no_agent,
-                           detail="At least one subscription login is available." if login_ok else "No subscription login works.",
-                           fix="" if login_ok else "Log in with Claude or Codex, then rerun `fbv3 doctor`."))
+    check("workspace", lambda: present(image.TAG), "Run `fbv3 setup`; `fbv3 scan` also builds it.", False)
+    for backends, given in ((auth.LOCAL_MODEL, ("local_url", "local_model")), (("api",), ("api_url", "api_model", "cost_limit"))):
+        if args.backend not in (None, *backends) and (extra := [name for name in given if getattr(args, name, None)]):
+            raise ConfigError(f"--backend {args.backend} contradicts " + "/".join("--" + name.replace("_", "-") for name in extra))
+    wanted = args.backend or ("local" if args.local_url or args.local_model else "api" if args.api_url or args.api_model else "")
+    if wanted in auth.LOCAL_MODEL:
+        from fbv3.common.config import ChatModelConfig, LOCAL_MODEL_URL, local_address
+        from fbv3.agent.chat_api import check_claude_local, check_local
+        cfg = ChatModelConfig(base_url=local_address(args.local_url or LOCAL_MODEL_URL), model=args.local_model or "")
+        check("local model", lambda: (check_local if wanted == "local" else check_claude_local)(cfg, timeout=120), "Start your local model server with tool calling enabled.", not args.no_agent)
+    elif wanted == "api":
+        from fbv3.common.config import AgentsConfig, ChatModelConfig, CLOUD_API_URL
+        from fbv3.agent.chat_api import check_api
+        if not args.api_model:
+            raise ConfigError("--backend api needs --api-model, the name of the model at that service")
+        service = AgentsConfig(chat=ChatModelConfig(service="api", base_url=args.api_url or CLOUD_API_URL, model=args.api_model,
+                                                    **DEFINED.cloud_model), cost_limit=args.cost_limit or 0)
+        check("cloud API", lambda: check_api(service), "Check the key, the model name and the address.", not args.no_agent)
+    else:
+        # A named backend has to work; without one, any login will do.
+        named = wanted.split(",") if wanted else []
+        for backend in named or auth.CHECKS:
+            check(backend, auth.CHECKS[backend], "Run `claude` and /login." if backend == "claude" else "Run `codex login`.",
+                  bool(named) and not args.no_agent)
+        if not named:
+            login_ok = any(c["ok"] for c in checks[-len(auth.CHECKS):])
+            checks.append(dict(name="subscription", ok=login_ok, required=not args.no_agent,
+                               detail="At least one subscription login is available." if login_ok else "No subscription login works.",
+                               fix="" if login_ok else "Log in with Claude or Codex, then rerun `fbv3 doctor`."))
     free = shutil.disk_usage(Path.cwd()).free / (1024 ** 3)
     checks.append(dict(name="workspace disk", ok=free >= 2, required=False,
                        detail=f"{free:.1f} GiB free in {Path.cwd()}",
@@ -137,48 +146,10 @@ def doctor(args) -> int:
     return 0 if ok else 2
 
 
-def runs(args) -> int:
-    root = Path(args.directory).resolve()
-    if not root.is_dir():
-        raise ConfigError(f"run directory does not exist: {root}")
-    paths, errors = report.run_directories(root)
-    for error in errors:
-        print(f"cannot read {error['directory']}: {error['error']}", file=sys.stderr)
-    records = []
-    for path in paths:
-        try:
-            result = report.load(path)
-            if result:
-                records.append({"directory": str(path), "run_id": result.get("run_id", ""),
-                                "name": result.get("name", path.name), "status": result.get("status", "unknown"),
-                                "confirmed_bugs": result.get("confirmed_bugs", 0),
-                                "reportable_bugs": 0 if report.pending_refresh(path) else result.get("reportable_bugs", 0),
-                                "operation": result.get("operation") or {},
-                                "publication_pending": report.pending_refresh(path),
-                                "crash_groups": result.get("distinct_bugs", 0),
-                                "elapsed_minutes": result.get("elapsed_minutes", 0)})
-        except (OSError, ValueError) as exc:
-            print(f"cannot read {path}: {exc}", file=sys.stderr)
-        if args.limit and len(records) >= args.limit:
-            break
-    if args.json:
-        print(json.dumps(records, indent=2))
-    elif not records:
-        print(f"No runs found in {root}")
-    else:
-        print(f"{'STATUS':18} {'READY':>5} {'BUGS':>4} {'CRASHES':>7} {'MINUTES':>8}  DIRECTORY")
-        for r in records:
-            state = (r['operation'].get('kind', 'operation') + ' running') if r['operation'].get('running') else r['status']
-            print(f"{state:18} {r['reportable_bugs']:5} {r['confirmed_bugs']:4} {r['crash_groups']:7} {r['elapsed_minutes']:8.1f}  {r['directory']}")
-    return 0
-
-
 def watch(args) -> int:
-    if args.interval <= 0:
-        raise ConfigError("--interval must be positive")
     path = Path(args.run_dir)
     if args.live:
-        from fbv3 import progress
+        from fbv3.report import progress
         while True:
             value = progress.snapshot(path)
             if args.json:
@@ -195,7 +166,7 @@ def watch(args) -> int:
         if not summary:
             raise ConfigError(f"no run found in {path}")
         if args.compact:
-            from fbv3 import terminal_summary
+            from fbv3.report import terminal_summary
             value = terminal_summary.data(summary) if args.json else terminal_summary.render(summary)
         else:
             value = summary if args.json else report.render(summary)
@@ -211,35 +182,44 @@ def watch(args) -> int:
 
 
 def export(args) -> int:
-    from fbv3.bundles import export_bundle
-    from fbv3.display import absolute_path, cli_command
-    from fbv3.locks import run_lock
-    from fbv3.cli import _budget_seconds
-    deadline = time.monotonic() + _budget_seconds(args.budget)
+    from fbv3.report.bundles import export_bundle
+    from fbv3.common.display import absolute_path
+    from fbv3.common.locks import run_lock
+    from fbv3.common.recovery import recover
+    deadline = time.monotonic() + args.time_limit
+    recover(Path(args.run_dir))
     with run_lock(Path(args.run_dir), "export"):
         path = export_bundle(Path(args.run_dir), Path(args.output) if args.output else None,
                              finding_id=args.finding or "", include_history=args.include_history,
                              require_reportable=args.require_reportable, deadline=deadline)
-    location = absolute_path(path)
-    print(f"wrote {location}\nverify: " + cli_command("verify-bundle", location))
+    print(f"wrote {absolute_path(path)}")
+    if args.with_images:
+        from fbv3.triage.image_transfer import export_images, images_beside
+        saved = export_images(Path(args.run_dir), images_beside(path), finding_id=args.finding or "", deadline=deadline)
+        print(f"wrote {absolute_path(saved['directory'])} with {len(saved['images'])} Docker image(s); "
+              "keep it next to the archive, `fbv3 reproduce` then loads them by itself")
     return 0
 
 
-def verify_bundle(args) -> int:
-    from fbv3.bundles import verify_bundle as verify
-    from fbv3.display import absolute_path
-    from fbv3.cli import _budget_seconds
-    result = verify(Path(args.archive), deadline=time.monotonic() + _budget_seconds(args.budget))
-    print(json.dumps(result, indent=2) if args.json else
-          f"verified {result['files']} entries: {absolute_path(args.archive)}")
+def clean(args) -> int:
+    """Remove what no saved run needs any more; reports and inputs are never touched."""
+    from fbv3.common.display import absolute_path
+    from fbv3.common.provenance import remove_unused_images
+    from fbv3.common.sandbox import docker
+    if args.run_dir:
+        from fbv3.common.recovery import recover
+        result = recover(Path(args.run_dir))
+        removed = docker.kill_run_containers(result["run_id"]) + result.get("removed_containers", 0)
+        print(f"removed {removed} container(s) of {absolute_path(args.run_dir)}")
+    images = remove_unused_images()
+    print(f"removed {len(images)} project image(s) that no saved run uses" + "".join("\n  " + name for name in images))
     return 0
 
 
 def reproduce_report(args) -> int:
-    from fbv3.replay import replay_report
-    from fbv3.display import absolute_path
-    from fbv3.cli import _budget_seconds
-    deadline = time.monotonic() + _budget_seconds(args.budget)
+    from fbv3.triage.replay import replay_report
+    from fbv3.common.display import absolute_path
+    deadline = time.monotonic() + args.time_limit
     result = replay_report(Path(args.report_path), finding_id=args.finding or "", harness=args.harness,
         image=args.image or "", allow_image_change=args.allow_image_change, timeout_s=args.timeout,
         output=Path(args.output) if args.output else None, deadline=deadline)
@@ -250,117 +230,72 @@ def reproduce_report(args) -> int:
     return 0 if result["matched"] else 1
 
 
-def add_commands(sub) -> None:
-    from fbv3.summary_ui import add_command as add_summary
-    add_summary(sub)
-    from fbv3.open_ui import add_command as add_open
-    add_open(sub)
-    from fbv3.resources import command as resource_command
-    resources = sub.add_parser("resources", help="show effective Docker capacity and resource ceilings")
-    resources.add_argument("--json", action="store_true")
-    resources.set_defaults(func=resource_command)
-    from fbv3.dashboard import add_command as add_dashboard
-    add_dashboard(sub)
-    from fbv3.unpack import add_command as add_unpack
-    add_unpack(sub)
-    from fbv3.compare import add_command as add_compare
-    add_compare(sub)
-    from fbv3.quality import add_command as add_quality
-    add_quality(sub)
-    from fbv3.image_transfer import add_commands as add_image_commands
-    add_image_commands(sub)
-    from fbv3.provenance import command as version_command
-    p = sub.add_parser("version", help="show the installed code fingerprint and dependency versions")
-    p.add_argument("--json", action="store_true")
-    p.set_defaults(func=version_command)
-    from fbv3.continuation import add_command
-    add_command(sub)
-    from fbv3.findings import add_command as add_findings
-    add_findings(sub)
-    from fbv3.history import add_command as add_history
-    add_history(sub)
-    from fbv3.collect_crashes import add_command as add_collect_crashes
-    add_collect_crashes(sub)
-    from fbv3.disclosure import add_command as add_disclosure
-    add_disclosure(sub)
-    from fbv3.verify_fix import add_command as add_verify_fix
-    add_verify_fix(sub)
-    p = sub.add_parser("doctor", help="check installation and show actionable setup fixes")
-    p.add_argument("--language", choices=("native", "jvm"), default="native", help="toolchain to check")
-    p.add_argument("--backend", choices=("claude", "codex", "local"))
-    from fbv3.cli import add_local_args
-    add_local_args(p)
+def _time_args(parser, what: str) -> None:
+    parser.add_argument("--time-limit", type=argument, default=constants.COMMAND_SECONDS, metavar="TIME",
+                        help=f"most time for {what} (default 20m)")
+
+
+def add_doctor(sub) -> None:
+    from fbv3.cli import add_model_args
+    p = sub.add_parser("doctor", help="check this machine and show how to fix what is missing")
+    p.add_argument("--language", choices=LANGUAGES, default="c",
+                   help="language whose toolchain is checked (default: c; cpp is c++, java is jvm)")
+    add_model_args(p)
     p.add_argument("--image", help="toolchain image to check")
-    p.add_argument("--no-agent", action="store_true", help="check a baseline/reproduction installation without requiring an agent login")
-    p.add_argument("--smoke", action="store_true", help="compile and run a small sanitizer/libFuzzer target in the selected image (no agent)")
+    p.add_argument("--no-agent", action="store_true", help="only reproduce reports here: a model login is not required")
+    p.add_argument("--smoke", action="store_true", help="also compile and fuzz a small target (no agent)")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=doctor)
-    p = sub.add_parser("runs", help="list recent runs and confirmed findings")
-    p.add_argument("directory", nargs="?", default="runs")
-    p.add_argument("--limit", type=int, default=20, help="maximum runs (0: all)")
-    p.add_argument("--json", action="store_true")
-    p.set_defaults(func=runs)
+
+
+def add_run_commands(sub) -> None:
+    """The commands on a saved run, in the order a user meets them."""
+    from fbv3 import cancellation, continuation
+    from fbv3.report import compare, findings, open_ui
+    from fbv3.triage import minimize, retriage, verify_fix
+    continuation.add_command(sub)
+    retriage.add_command(sub)
+    cancellation.add_command(sub)
     p = sub.add_parser("watch", help="follow a running scan until it finishes")
     p.add_argument("run_dir")
-    p.add_argument("--interval", type=float, default=5)
+    p.add_argument("--interval", type=argument, default=WATCH_SECONDS, metavar="TIME", help="time between updates (default 5s)")
     p.add_argument("--once", action="store_true", help="print the current status and return immediately")
     p.add_argument("--live", action="store_true", help="show current work, active tools, deadlines, and measured target progress")
     p.add_argument("--compact", action="store_true", help="show status, counts, active sessions, and finding decisions without full report evidence")
     p.add_argument("--json", action="store_true", help="emit one JSON snapshot per line")
     p.set_defaults(func=watch)
-    from fbv3.recovery import command as recover_command
-    from fbv3.cancellation import add_command as add_cancel
-    add_cancel(sub)
-    p = sub.add_parser("recover", help="finish an interrupted run after its orchestrator has exited")
-    p.add_argument("run_dir")
-    p.add_argument("--force", action="store_true", help="recover a moved run after manually confirming its unverifiable processes have stopped")
-    p.add_argument("--refresh-reports", action="store_true", help="also regenerate a finished run's reports with current metadata handling")
-    p.add_argument("--json", action="store_true")
-    p.set_defaults(func=recover_command)
-    p = sub.add_parser("export", help="archive a finished run's reports and complete reproduction packages")
-    p.add_argument("run_dir")
-    p.add_argument("-o", "--output", help="destination .tar.gz (must not exist)")
-    p.add_argument("--finding", help="export only this finding and its reproduction environment")
-    p.add_argument("--include-history", action="store_true", help="include previous revisions of the selected finding")
-    p.add_argument("--require-reportable", action="store_true", help="require the selected finding's verification gates and saved evidence hashes to pass")
-    p.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="whole export time limit (default 20)")
-    p.set_defaults(func=export)
-    from fbv3.sarif import command as sarif_command
-    p = sub.add_parser("sarif", help="export current reportable findings in SARIF 2.1.0 format")
-    p.add_argument("run_dir")
-    p.add_argument("-o", "--output", help="destination file (default: <run>/results.sarif)")
-    p.add_argument("--all", action="store_true", help="include findings that are not reportable as review notes")
-    p.set_defaults(func=sarif_command)
-    p = sub.add_parser("verify-bundle", help="verify every archived file without extracting or running it")
-    p.add_argument("archive")
-    p.add_argument("--budget", type=float, default=20, metavar="MINUTES")
-    p.add_argument("--json", action="store_true")
-    p.set_defaults(func=verify_bundle)
-    from fbv3.evidence import command as audit_report
-    p = sub.add_parser("verify-report", help="audit saved input, source and reviewed reproducer hashes offline")
-    p.add_argument("report_path", help="finding directory, run directory, or exported .tar.gz")
-    p.add_argument("--finding", help="inspect one finding ID")
-    p.add_argument("--require-reportable", action="store_true", help="also require every selected finding to pass the current submission gates")
-    p.add_argument("--budget", type=float, default=20, metavar="MINUTES")
-    p.add_argument("--json", action="store_true")
-    p.set_defaults(func=audit_report)
+    open_ui.add_command(sub)
+    findings.add_command(sub)
+    compare.add_command(sub)
     p = sub.add_parser("reproduce", help="reproduce a saved finding or exported report without an agent login")
     p.add_argument("report_path", help="finding directory, run directory, or exported .tar.gz")
     p.add_argument("--finding", help="finding ID when the report has multiple findings")
     p.add_argument("--harness", action="store_true", help="replay the original fuzzer instead of rebuilding the production reproducer")
     p.add_argument("--image", help="installed Docker image to use")
     p.add_argument("--allow-image-change", action="store_true", help="record and permit a replacement Docker image")
-    p.add_argument("--timeout", type=int, default=600, metavar="SECONDS")
-    p.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="whole reproduction limit, including archive verification and rebuild")
+    p.add_argument("--timeout", type=argument, default=constants.REPRODUCE_TIMEOUT_S, metavar="TIME", help="most time for one run (default 10m)")
+    _time_args(p, "the whole reproduction")
     p.add_argument("-o", "--output", help="new directory for build files, logs, and reproduction.json")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=reproduce_report)
-    from fbv3.minimize import command as minimize_report
     p = sub.add_parser("minimize", help="produce a smaller, independently replayed libFuzzer crash input")
     p.add_argument("report_path", help="finding directory, run directory, or exported .tar.gz")
     p.add_argument("--finding", help="finding ID when the report has multiple findings")
-    p.add_argument("--timeout", type=int, default=120, metavar="SECONDS", help="minimizer time limit (each verification replay is also bounded)")
-    p.add_argument("--budget", type=float, default=20, metavar="MINUTES", help="whole minimization limit, including evidence checks and replays")
+    p.add_argument("--timeout", type=argument, default=constants.MINIMIZE_TIMEOUT_S, metavar="TIME", help="most time for the minimizer (default 2m)")
+    _time_args(p, "the whole minimization")
     p.add_argument("-o", "--output", help="new directory for original/candidate inputs, logs and minimization.json")
     p.add_argument("--json", action="store_true")
-    p.set_defaults(func=minimize_report)
+    p.set_defaults(func=minimize.command)
+    verify_fix.add_command(sub)
+    p = sub.add_parser("export", help="archive a finished run's reports and complete reproduction packages")
+    p.add_argument("run_dir")
+    p.add_argument("-o", "--output", help="destination .tar.gz (must not exist)")
+    p.add_argument("--finding", help="export only this finding and its reproduction environment")
+    p.add_argument("--with-images", action="store_true", help="also save the Docker images the reproduction needs, next to the archive")
+    p.add_argument("--include-history", action="store_true", help="include previous revisions of the selected finding")
+    p.add_argument("--require-reportable", action="store_true", help="require the selected finding's verification gates and saved evidence hashes to pass")
+    _time_args(p, "the whole export")
+    p.set_defaults(func=export)
+    p = sub.add_parser("clean", help="remove leftover containers of a run and project images no saved run uses")
+    p.add_argument("run_dir", nargs="?", help="also remove the containers of this run, which must have ended")
+    p.set_defaults(func=clean)

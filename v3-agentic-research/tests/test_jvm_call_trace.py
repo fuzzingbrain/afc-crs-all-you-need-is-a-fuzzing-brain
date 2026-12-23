@@ -2,7 +2,7 @@ import base64
 
 import pytest
 
-from fbv3.jvm import call_trace as trace
+from fbv3.core.jvm import call_trace as trace
 
 
 @pytest.mark.parametrize("descriptor,count", [("()V", 0), ("([BII)Ljava/lang/String;", 3),
@@ -54,7 +54,7 @@ def test_call_trace_keeps_lossless_surrogates_and_requires_complete_receipt(tmp_
 
 
 def test_execution_control_rejects_new_fault_and_changed_failure_signature(monkeypatch):
-    from fbv3.jvm import evidence
+    from fbv3.core.jvm import evidence
     monkeypatch.setattr(evidence, "fault", lambda output, _, **kw: {"signature": output} if output else None)
     assert trace._control({"exit_code": 0}, "", 0, "target")["matched"]
     assert not trace._control({"exit_code": 0}, "new-fault", 77, "target")["matched"]
@@ -79,8 +79,8 @@ def test_entry_observation_cannot_claim_a_return(tmp_path):
 
 
 def test_jvm_context_call_reference_routes_only_to_jvm(monkeypatch):
-    from fbv3.jvm import guidance
-    from fbv3.tools import server
+    from fbv3.core.jvm import guidance
+    from fbv3.agent.tools import server
     seen = []
     monkeypatch.setattr(server, "CTX", {"language": "jvm", "jvm": {"runtime_sha256": "a" * 64}})
     monkeypatch.setattr(guidance, "submit_context", lambda *args, **kwargs: seen.append(kwargs) or {"ok": True})

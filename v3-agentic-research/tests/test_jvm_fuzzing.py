@@ -5,16 +5,16 @@ import time
 
 import pytest
 
-from fbv3.config import ConfigError
-from fbv3.jvm.fuzzing import MAX_INPUT, input_limit, run
+from fbv3.common.config import ConfigError
+from fbv3.core.jvm.fuzzing import MAX_INPUT, input_limit, run
 
 
-def test_jvm_input_limit_honors_explicit_choice_and_large_initial_seed():
-    assert input_limit(0, 12) == 4096
-    assert input_limit(0, 9000) == 9000
-    assert input_limit(1024, 9000) == 1024
+def test_jvm_input_limit_grows_with_the_largest_seed():
+    assert input_limit(12) == 4096
+    assert input_limit(9000) == 9000
+    assert input_limit(12, 9000) == 9000
     with pytest.raises(ConfigError, match="input-size"):
-        input_limit(0, MAX_INPUT + 1)
+        input_limit(MAX_INPUT + 1)
 
 
 def test_later_seed_restarts_only_owned_execution_and_keeps_dedup_tokens(tmp_path):
@@ -33,7 +33,7 @@ def test_later_seed_restarts_only_owned_execution_and_keeps_dedup_tokens(tmp_pat
         (tmp_path / name).write_bytes(output)
         return subprocess.CompletedProcess(args, code, output, b"")
     events = []
-    result = run(tmp_path, execute, ["--keep_going=2"], duration=30, configured_max_len=0, max_crashes=2,
+    result = run(tmp_path, execute, ["--keep_going=2"], duration=30, max_crashes=2,
                  on_event=lambda **value: events.append(value))
     assert result.returncode == 0 and len(calls) == 2
     assert "-max_len=4096" in calls[0] and "-max_len=9000" in calls[1]
@@ -63,7 +63,7 @@ def test_resource_restart_keeps_the_original_seed_and_does_not_loop_on_it(tmp_pa
         return subprocess.CompletedProcess(args, 70, output, b"")
     events = []
     result = run(tmp_path, execute, ["/campaign/corpus"], duration=60,
-                 configured_max_len=0, max_crashes=20, on_resource=lambda **value: events.append(value))
+                 max_crashes=20, on_resource=lambda **value: events.append(value))
     assert result.returncode == 70 and len(calls) == 2 and len(events) == 1
     assert (tmp_path / "corpus/fatal").read_bytes() == b"fatal"
     assert b"new" in [p.read_bytes() for p in (tmp_path / "corpus").iterdir()]
@@ -85,7 +85,7 @@ def test_resource_restarts_share_the_distinct_failure_limit(tmp_path):
         (tmp_path / name).write_bytes(output)
         return subprocess.CompletedProcess(args, 70, output, b"")
     run(tmp_path, execute, ["--keep_going=2", "/campaign/corpus"], duration=60,
-        configured_max_len=0, max_crashes=2)
+        max_crashes=2)
     assert len(calls) == 2
     assert "--keep_going=2" in calls[0] and "--keep_going=1" in calls[1]
 
@@ -102,5 +102,5 @@ def test_unidentified_or_interrupted_execution_does_not_restart(tmp_path, code, 
         (tmp_path / name).write_bytes(output)
         return subprocess.CompletedProcess(args, code, output, b"")
     assert run(tmp_path, execute, ["/campaign/corpus"], duration=60,
-               configured_max_len=0, max_crashes=20).returncode == code
+               max_crashes=20).returncode == code
     assert len(calls) == 1 and not (tmp_path / "fuzzer-inputs").exists()

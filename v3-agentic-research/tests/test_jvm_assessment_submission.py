@@ -1,4 +1,4 @@
-from fbv3.tools import server
+from fbv3.agent.tools import server
 
 
 def test_jvm_assessment_explains_completion_conflicts_and_preserves_prior_result(tmp_path, monkeypatch):

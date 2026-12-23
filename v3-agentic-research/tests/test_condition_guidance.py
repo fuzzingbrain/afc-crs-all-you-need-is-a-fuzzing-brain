@@ -4,17 +4,17 @@ from types import SimpleNamespace
 import pytest
 
 from context_runtime import MEASURED, RUNTIME
-from fbv3.directed.conditions import ConditionQueue, canonical, identifier, reconcile
-from fbv3.directed.context import ContextStore
-from fbv3.fuzz.coverage import FunctionRow, write_index
-from fbv3.fuzz.seed_coverage import summarize
-from fbv3.tools import condition_guidance as api, context_guidance
+from fbv3.core.conditions import ConditionQueue, canonical, identifier, reconcile
+from fbv3.core.context import ContextStore
+from fbv3.core.fuzz.coverage import FunctionRow, write_index
+from fbv3.core.fuzz.seed_coverage import summarize
+from fbv3.agent.tools import condition_guidance as api, context_guidance
 
 
 def test_condition_tool_schema_requires_predicate_and_source_location_by_kind():
     from jsonschema import ValidationError as SchemaError, validate
     from pydantic import TypeAdapter, ValidationError
-    from fbv3.tools.server import ConditionPath
+    from fbv3.agent.tools.server import ConditionPath
     adapter = TypeAdapter(ConditionPath)
     schema = adapter.json_schema()
     base = {"description": "source-backed path", "citations": ["src/parser.c:40-48"]}
@@ -93,8 +93,8 @@ def assign(server, queue):
 
 
 def test_condition_submission_receipt_matches_the_committed_task(tmp_path, monkeypatch):
-    from fbv3.tools import server
-    from fbv3.runtime.local_worker import accepted_submission
+    from fbv3.agent.tools import server
+    from fbv3.agent.own_agent import accepted_submission
     store, helper, context, parent, child = setup(tmp_path)
     root = api.queue_condition(helper, context, "parse", "a.c")["condition_task_id"]
     queue = ConditionQueue(store.path, store.identity)
@@ -169,7 +169,7 @@ def test_recursive_callee_work_rechecks_original_branch_and_survives_restore(tmp
 
 
 def test_explicit_coverage_measurement_finishes_the_root_goal_before_child_dispatch(tmp_path, monkeypatch):
-    from fbv3.tools import server
+    from fbv3.agent.tools import server
     store, helper, context, parent, child = setup(tmp_path)
     root = api.queue_condition(helper, context, "parse", "a.c")["condition_task_id"]
     queue = ConditionQueue(store.path, store.identity)

@@ -14,12 +14,12 @@ from flow_helpers import LANGUAGES, ScriptedPool, make_task
 
 from fbv3.harness.model import Harness, LogicGroup
 from fbv3.harness.run import write_harnesses
-from fbv3.provenance import saved_images
-from fbv3.sandbox import docker
-from fbv3.sandbox.image import ensure_image
-from fbv3.sandbox.workspace import Workspace
-from fbv3.source import snapshot_source
-from fbv3.store import Store
+from fbv3.common.provenance import saved_images
+from fbv3.common.sandbox import docker
+from fbv3.common.sandbox.image import ensure_image
+from fbv3.common.sandbox.workspace import Workspace
+from fbv3.common.source import snapshot_source
+from fbv3.common.store import Store
 
 pytestmark = pytest.mark.docker
 

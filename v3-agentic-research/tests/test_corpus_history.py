@@ -7,10 +7,10 @@ import shutil
 
 import pytest
 
-from fbv3.fuzz.corpus import import_directories
-from fbv3.fuzz.corpus_history import ImportHistory, stage
-from fbv3.fuzz.corpus_selection import finish, select
-from fbv3.fuzz.coverage import measurement_key
+from fbv3.core.fuzz.corpus import import_directories
+from fbv3.core.fuzz.corpus_history import ImportHistory, stage
+from fbv3.core.fuzz.corpus_selection import finish, select
+from fbv3.core.fuzz.coverage import measurement_key
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="coverage scheduling executes in Linux containers")
 

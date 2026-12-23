@@ -1,6 +1,7 @@
 
-from fbv3 import finding_updates, recovery, replay, triage
-from fbv3.store import Store
+from fbv3.triage import finding_updates, replay, triage
+from fbv3.common import recovery
+from fbv3.common.store import Store
 from test_replay import saved_report
 
 
@@ -46,7 +47,7 @@ def test_published_complete_finding_finishes_the_database_update(tmp_path):
     store.close()
 
 
-def test_explicit_report_refresh_rewrites_unchanged_finding_metadata(tmp_path, monkeypatch):
+def test_an_interrupted_report_is_written_again_with_the_current_wording(tmp_path, monkeypatch):
     root, dest, record, store = prepared(tmp_path)
     crash_id, _ = store.add_crash("f", 1, "heap-buffer-overflow|parse@parse.c:42", "sig",
         artifact=str(dest / "crash_input.bin"), crash_class="heap-buffer-overflow")
@@ -55,7 +56,7 @@ def test_explicit_report_refresh_rewrites_unchanged_finding_metadata(tmp_path, m
     triage._json(dest / "triage.json", record)
     store.close()
     monkeypatch.setattr(recovery.docker, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Docker should not run")))
-    result = recovery.recover(root, refresh_reports=True)
+    result = recovery.recover(root)
     assert result["report_repaired"]
     assert "fbv3 reproduce . --finding f --harness" in (dest / "report.md").read_text()
     draft = (dest / "issue.md").read_text()
@@ -100,31 +101,3 @@ def test_incomplete_first_report_is_archived_for_conservative_repackaging(tmp_pa
     assert not dest.exists() and store.triages() == []
     assert next((root / "results/history").glob("f-interrupted-*/crash_input.bin")).read_bytes() == b"first attempt"
     store.close()
-
-
-def test_recovery_publishes_feedback_committed_before_report_files(tmp_path, monkeypatch):
-    import pytest
-    from fbv3 import evidence, policy, report
-    from fbv3.bundles import export_bundle
-    from fbv3.config import ConfigError
-    from test_disclosure import finding
-    root = tmp_path / "run"
-    dest = finding(root)
-    previous = (dest / "report.md").read_text()
-    store = Store(root)
-    item = policy.new_feedback(project="lib", finding_id="f-one", decision="rejected",
-                               message="The public API contract excludes this path.", source="upstream")
-    store.add_feedback(item)
-    store.close()
-    assert (dest / "report.md").read_text() == previous
-    assert report.load(root)["triage"]["findings"][0]["feedback_pending"]
-    assert "report_publication" in evidence.inspect_evidence(dest)["blocked_by"]
-    with pytest.raises(ConfigError, match="unpublished updates"):
-        export_bundle(root)
-    monkeypatch.setattr(recovery.docker, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("offline recovery")))
-    result = recovery.recover(root)
-    assert result["report_repaired"]
-    record = replay._read(dest / "triage.json")
-    assert record["feedback_pending"] and record["upstream_status"] == "rejected"
-    assert item["message"] in (dest / "report.md").read_text()
-    assert replay._read(root / "results/feedback" / (item["id"] + ".json")) == item

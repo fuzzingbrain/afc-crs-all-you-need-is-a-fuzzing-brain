@@ -11,12 +11,14 @@ import json
 import logging
 from pathlib import Path
 
-from fbv3.files import atomic_text
-from fbv3.harness.checks import attack_text, report_text, requirements_text
-from fbv3.harness.environment import bases
-from fbv3.harness.principles import principles_text
-from fbv3.harness.sources import is_part
-from fbv3.runtime.session import Conversation
+from fbv3.common import constants
+from fbv3.agent.agents import DEFINED
+from fbv3.common.files import atomic_text
+from fbv3.harness.adversarial_probing.checks import attack_text, report_text, requirements_text
+from fbv3.harness.build.environment import bases
+from fbv3.harness.adversarial_probing.principles import principles_text
+from fbv3.harness.build.sources import is_part
+from fbv3.agent.session import Conversation
 
 logger = logging.getLogger(__name__)
 BASE_CHANGES = 2  # how often one recipe session can start again on another base
@@ -194,17 +196,18 @@ class HarnessAgents:
     def __init__(self, task, store, pool, ws, toolchain, *, run_id: str, deadline=None):
         self.task, self.store, self.pool, self.ws, self.toolchain = task, store, pool, ws, toolchain
         self.run_id, self.deadline = run_id, deadline
-        from fbv3.policy import generation_context
+        from fbv3.discovery.policy import generation_context
         self.policy = generation_context(task, ws.path("src"))
 
     # -- sessions ------------------------------------------------------------------------
 
-    def _run(self, role, submission, system, task, tools, subject, *, ctx=None, conversation=None, image=""):
+    def _run(self, role, step, system, task, subject, *, tools=(), ctx=None, conversation=None, image=""):
         return self.pool.run(
-            role, scope="harness", system=system, task=task, tools=tools, subject=subject, deadline=self.deadline,
+            role, scope="harness", system=system, task=task, subject=subject, deadline=self.deadline,
+            tools=(*DEFINED.tools(step, self.task.language), *tools),
             session_root=self.ws.path("sessions"), conversation=conversation,
             ctx={"container": self.ws.in_image(image).container, "ws_root": str(self.ws.root), "run_id": self.run_id,
-                 "language": self.task.language, "submission_role": submission,
+                 "language": self.task.language, "submission_role": step,
                  "probe_memory_mb": self.task.limits.ws_memory_mb, "probe_cpus": self.task.limits.ws_cpus,
                  "probe_pids": self.task.limits.ws_pids, **(ctx or {})})
 
@@ -215,14 +218,15 @@ class HarnessAgents:
         except (OSError, ValueError):
             return None
 
-    def _until_submitted(self, role, system, task, tool, saved, subject, ctx, *, tools=(), submission="") -> dict | None:
+    def _until_submitted(self, step, system, task, subject, ctx, *, tools=()) -> dict | None:
         """One piece of work; a session that ends early is continued once instead of repeated."""
-        conversation = Conversation()
+        conversation, expected = Conversation(), DEFINED.step(step, self.task.language)
+        role = "builder" if step == "builder_base" else step
         for _ in range(2):
-            opening = (f"Your last session ended before {tool} was accepted. Its work is above: finish what is "
+            opening = (f"Your last session ended before {expected.submit} was accepted. Its work is above: finish what is "
                        "missing and submit." if conversation.started else task)
-            result = self._run(role, submission or role, system, opening, ("exec", tool, *tools), subject, ctx=ctx, conversation=conversation)
-            value = self._submitted(result, saved)
+            result = self._run(role, step, system, opening, subject, tools=tools, ctx=ctx, conversation=conversation)
+            value = self._submitted(result, expected.saves)
             if value is not None:
                 return value
             if result.status == "error":  # possibly the saved chat itself
@@ -231,9 +235,9 @@ class HarnessAgents:
                     task += self._unfinished(result)
         return None
 
-    def _talk(self, harness, report, submission, saved, tools, task, *, ctx=None):
+    def _talk(self, harness, report, step, task, *, ctx=None):
         """One more session of the harness's own conversation; a new one when it cannot be continued."""
-        conversation = Conversation(**harness.conversation)
+        conversation, saved = Conversation(**harness.conversation), DEFINED.step(step, self.task.language).saves
         continued = conversation.started
         system = HARNESS_SYSTEM.format(
             environment=ENVIRONMENT, writing=self.toolchain.writing_rules(harness),
@@ -243,16 +247,16 @@ class HarnessAgents:
         if continued and image != harness.conversation_image:
             moved = MOVED
         harness.conversation_image = image
-        result = self._run("harness", submission, system, moved + task("" if continued else self._opening(harness, report)),
-                           tools, harness.name, ctx=ctx, conversation=conversation, image=image)
+        result = self._run("harness", step, system, moved + task("" if continued else self._opening(harness, report)),
+                           harness.name, ctx=ctx, conversation=conversation, image=image)
         value = self._submitted(result, saved)
         if value is None and continued and result.status == "error" and not self.pool.stopped.is_set():
             logger.warning("%s: its conversation could not be continued (%s); starting a new one",
                            harness.name, result.error[:200])
             conversation = Conversation()
-            result = self._run("harness", submission, system,
+            result = self._run("harness", step, system,
                                task(self._opening(harness, report)) + self._unfinished(result),
-                               tools, harness.name, ctx=ctx, conversation=conversation, image=image)
+                               harness.name, ctx=ctx, conversation=conversation, image=image)
             value = self._submitted(result, saved)
         harness.conversation = conversation.to_dict()
         self.store.save_harness(harness)
@@ -313,7 +317,7 @@ class HarnessAgents:
     def research(self, harness) -> dict | None:
         system = RESEARCH_SYSTEM.format(environment=ENVIRONMENT, items=requirements_text("P2", self.task.language))
         task = f"Project: {self.task.project} ({self.task.language})\n{self._group_text(harness)}{self.policy}"
-        return self._until_submitted("researcher", system, task, "submit_api_report", "api_report.json", harness.name,
+        return self._until_submitted("researcher", system, task, harness.name,
                                      {"harness": harness.name, "entry_functions": list(harness.entries)})
 
     def write(self, harness, report, feedback: str) -> dict | None:
@@ -321,7 +325,7 @@ class HarnessAgents:
         draft.parent.mkdir(parents=True, exist_ok=True)
         draft_name = self.ws.to_container(draft)
         code, _ = self._talk(
-            harness, report, "harness_writer", "harness_code.json", ("exec", "submit_harness_code"),
+            harness, report, "harness_writer",
             lambda opening: WRITE_TASK.format(opening=opening, draft=draft_name, parts=draft.stem + "_part_<word> with a source or header suffix",
                                               feedback=feedback + "\n" if feedback else ""),
             ctx={"harness": harness.name, "harness_path": self.toolchain.source_path(harness), "draft": draft_name,
@@ -330,19 +334,17 @@ class HarnessAgents:
 
     def point_tests(self, harness, version, report, feedback: str) -> dict:
         tests, result = self._talk(
-            harness, report, "harness_tester", "point_tests.json",
-            ("exec", *self.toolchain.tools, "create_seed", "submit_point_tests"),
+            harness, report, "harness_tester",
             lambda opening: TEST_TASK.format(
                 opening=opening, feedback=feedback + "\n" if feedback else "", round=harness.adversarial_probing_rounds,
                 version=version.number, tools=self.toolchain.tool_text(), attacks=attack_text(self.task.language),
-                seconds=self.task.harness.smoke_seconds),
+                seconds=constants.SMOKE_SECONDS),
             ctx=self._version_context(harness, version))
         return {**(tests or {"harness_fault": False, "tests": None}), "crash_inputs": self._crash_inputs(result)}
 
     def review(self, harness, version, report, tests, smoke, gaps) -> dict:
         decision, result = self._talk(
-            harness, report, "harness_adversarial_probing_review", "adversarial_probing_decision.json",
-            ("exec", *self.toolchain.tools, "submit_adversarial_probing_decision"),
+            harness, report, "harness_adversarial_probing_review",
             lambda opening: REVIEW_TASK.format(
                 opening=opening, version=version.number, seconds=smoke["seconds"],
                 results=self._results_text(harness, tests, smoke),
@@ -357,9 +359,9 @@ class HarnessAgents:
         base, note = previous["base"] if previous else next(iter(options)), ""
         if not previous and len(options) > 1:
             choice = self._until_submitted(
-                "builder", BASE_SYSTEM.format(environment=ENVIRONMENT),
+                "builder_base", BASE_SYSTEM.format(environment=ENVIRONMENT),
                 f"Project: {self.task.project} ({self.task.language})\nThe bases:\n{self._listed(options)}",
-                "submit_base", "recipe.json", "build", {"bases": list(options)}, submission="builder_base")
+                "build", {"bases": list(options)})
             if choice is None:
                 return None
             base, note = choice["base"], choice["reason"]
@@ -381,7 +383,7 @@ class HarnessAgents:
             with self.toolchain.trial(harnesses, base) as container:
                 value = self._until_submitted(
                     "builder", system, task + (f"\n\nWhy this base was chosen: {note}" if note else ""),
-                    "submit_recipe", "recipe.json", "build",
+                    "build",
                     {"batch_harnesses": names, "bases": list(others), "container": container, "container_user": "root",
                      "container_workdir": "/src"}, tools=("submit_base",) if others else ())
             if value is None or "common" in value:

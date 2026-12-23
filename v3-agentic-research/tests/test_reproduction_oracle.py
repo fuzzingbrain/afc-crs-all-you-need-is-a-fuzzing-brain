@@ -7,10 +7,10 @@ import json
 
 import pytest
 
-from fbv3 import triage
-from fbv3.config import ConfigError
-from fbv3.fuzz.signature import compute_signature
-from fbv3 import reproduction_oracle as oracle
+from fbv3.triage import triage
+from fbv3.common.config import ConfigError
+from fbv3.core.fuzz.signature import compute_signature
+from fbv3.triage import reproduction_oracle as oracle
 
 CONTENT = b"controlled archive entry\n"
 TRACE = ("== Java Exception: com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical: "

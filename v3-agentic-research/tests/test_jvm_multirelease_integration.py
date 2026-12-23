@@ -3,11 +3,11 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph
-from fbv3.jvm.coverage_report import command as report_command, error as report_error
-from fbv3.jvm.java_tools import command as analysis_java, jar_view_args
-from fbv3.sandbox import docker
-from fbv3.jvm.toolchain import IMAGE
+from fbv3.core.jvm.call_graph import INVENTORY_SOURCE, build_graph
+from fbv3.core.jvm.coverage_report import command as report_command, error as report_error
+from fbv3.core.jvm.java_tools import command as analysis_java, jar_view_args
+from fbv3.common.sandbox import docker
+from fbv3.harness.build.jvm.toolchain import IMAGE
 
 pytestmark = pytest.mark.docker
 

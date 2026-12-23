@@ -2,7 +2,7 @@ import base64
 
 import pytest
 
-from fbv3.jvm.class_info import FORMAT, launcher, parse
+from fbv3.core.jvm.class_info import FORMAT, launcher, parse
 
 
 def test_class_inspection_requires_complete_matching_member_inventory():

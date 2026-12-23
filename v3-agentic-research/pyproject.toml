@@ -30,5 +30,6 @@ include = ["fbv3*"]
 exclude = ["runs", "runs.*", "tests", "tests.*", "build", "build.*"]
 
 [tool.setuptools.package-data]
-"fbv3.sandbox" = ["msan-seccomp.json", "MOBY-LICENSE"]
-"fbv3.jvm" = ["jazzer.Dockerfile", "coverage-fix.Dockerfile", "coverage-counters.patch", "coverage-java27.Dockerfile", "java27-dependencies.patch", "fault-types.Dockerfile", "fault-types.patch", "unsafe-widths.Dockerfile", "unsafe-widths.patch", "legacy-hooks.Dockerfile", "legacy-hooks.patch", "legacy-hook-overlay.Dockerfile", "runtime-jdk.Dockerfile", "utf8.Dockerfile", "JAZZER-LICENSE", "JAZZER-NOTICE"]
+"fbv3.agent" = ["agents.yaml"]
+"fbv3.common.sandbox" = ["msan-seccomp.json", "MOBY-LICENSE"]
+"fbv3.harness.build.jvm" = ["jazzer.Dockerfile", "coverage-fix.Dockerfile", "coverage-counters.patch", "coverage-java27.Dockerfile", "java27-dependencies.patch", "fault-types.Dockerfile", "fault-types.patch", "unsafe-widths.Dockerfile", "unsafe-widths.patch", "legacy-hooks.Dockerfile", "legacy-hooks.patch", "legacy-hook-overlay.Dockerfile", "runtime-jdk.Dockerfile", "utf8.Dockerfile", "JAZZER-LICENSE", "JAZZER-NOTICE"]

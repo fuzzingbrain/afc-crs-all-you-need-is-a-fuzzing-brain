@@ -1,7 +1,7 @@
 import json
 from html.parser import HTMLParser
 
-from fbv3 import cli, html_report
+from fbv3.report import report, html_report
 
 
 class Elements(HTMLParser):
@@ -31,12 +31,11 @@ def test_offline_report_escapes_all_finding_content_and_unsafe_links():
     assert "new upstream issue" in output
 
 
-def test_html_view_works_for_a_saved_summary_without_database(tmp_path, capsys):
+def test_open_works_for_a_saved_summary_without_database(tmp_path):
     summary = {"name": "empty", "status": "completed", "run_id": "abc"}
     (tmp_path / "result.json").write_text(json.dumps(summary))
-    assert cli.main(["view", str(tmp_path), "--html"]) == 0
+    html_report.write(report.load(tmp_path), tmp_path)
     assert "No triaged findings" in (tmp_path / "report.html").read_text()
-    assert str(tmp_path / "report.html") in capsys.readouterr().out
     assert not (tmp_path / "fbv3.sqlite").exists()
 
 
@@ -60,23 +59,3 @@ def test_refusal_has_a_prominent_escaped_stop_notice():
     assert "&lt;img src=x&gt; denied" in output
     assert not any(tag == "img" for tag, _ in parser.tags)
     assert 'aria-label="Scan stages"' in output
-
-
-def test_html_feedback_view_keeps_answers_bound_to_original_text():
-    from fbv3 import policy
-    payload = '<img src=x onerror="bad()">'
-    statement = policy.new_feedback(project="p", finding_id="f", decision="needs_information", message=payload, source="email:upstream/1")
-    response = {"feedback_id": statement["id"], "response": "Specific answer", "evidence": "production/run.log"}
-    finding = {"id": "f", "status": "needs_review", "upstream_feedback": [statement],
-        "analysis": {"feedback_responses": [response]}, "feedback_resolution": policy.evaluate_feedback([statement], [response])}
-    summary = {"triage": {"findings": [finding]}}
-    rendered = html_report.render(summary)
-    parser = Elements()
-    parser.feed(rendered)
-    assert "Specific answer" in rendered and "production/run.log" in rendered
-    assert not any(tag == "img" for tag, _ in parser.tags)
-    assert 'id="feedback"' in rendered and 'data-feedback="false"' in rendered
-    statement["message"] = "The maintainer edited the request."
-    rendered = html_report.render(summary)
-    assert "Specific answer" not in rendered
-    assert 'data-feedback="true"' in rendered and "No individually recorded response" in rendered

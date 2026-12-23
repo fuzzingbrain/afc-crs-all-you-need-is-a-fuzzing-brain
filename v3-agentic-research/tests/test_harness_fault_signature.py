@@ -2,7 +2,7 @@
 
 import pytest
 
-from fbv3.fuzz.signature import compute_signature
+from fbv3.core.fuzz.signature import compute_signature
 
 ASAN = ("==1==ERROR: AddressSanitizer: ABRT on unknown address 0x1 (pc 0x2 bp 0x3 sp 0x4 T0)\n"
         "    #0 0x1 in pthread_kill (/lib/x86_64-linux-gnu/libc.so.6+0x9e8fc)\n"

@@ -5,7 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3.jvm import worker
+from fbv3.common import constants
+from fbv3.core.jvm import worker
 
 
 def sampler(tmp_path, monkeypatch, *, batch=2):
@@ -14,7 +15,8 @@ def sampler(tmp_path, monkeypatch, *, batch=2):
     known, measured = set(), []
     ledger = SimpleNamespace(ctx={"jvm": {"campaign": str(tmp_path)}}, seed_hashes=lambda: set(known),
                              measured=lambda value: known.add(value["input_sha256"]), summary=lambda: {})
-    subject = worker.RuntimeGuidance(ledger, None, SimpleNamespace(context_seed_batch=batch, context_wall_share=.1), 10000, Event())
+    subject = worker.RuntimeGuidance(ledger, None, 10000, Event())
+    monkeypatch.setattr(constants, "CONTEXT_SEED_BATCH", batch)
     now = [0.0]
     monkeypatch.setattr(worker.time, "monotonic", lambda: now[0])
     def execute(ctx, path, timeout):

@@ -2,8 +2,8 @@ import json
 from html.parser import HTMLParser
 from pathlib import Path
 
-from fbv3 import cli, html_report, report, summary_ui
-from fbv3.display import absolute_path
+from fbv3.report import html_report, report, summary_ui
+from fbv3.common.display import absolute_path
 
 
 class Links(HTMLParser):
@@ -52,14 +52,13 @@ def test_summary_renders_relocatable_links_and_filters_unsafe_upstream_urls(tmp_
     assert "javascript:" not in content and "secret@" not in content
 
 
-def test_old_or_moved_summary_uses_current_location_and_creates_no_database(tmp_path, capsys):
+def test_old_or_moved_summary_uses_current_location_and_creates_no_database(tmp_path):
     item = finding()
     summary = {"run_dir": "/old/location", "name": "project", "exported_findings": [item["id"]],
                "triage": {"findings": [item]}}
     (tmp_path / "result.json").write_text(json.dumps(summary))
-    assert cli.main(["summary", str(tmp_path), "--html"]) == 0
-    assert str(tmp_path / "summary.html") in capsys.readouterr().out
     loaded = report.load(tmp_path)
+    summary_ui.write(loaded, tmp_path)
     terminal = report.render(loaded)
     assert str(tmp_path / item["report"]) in terminal
     assert "https://github.com/example/project/pull/12" in terminal
@@ -71,7 +70,7 @@ def test_old_or_moved_summary_uses_current_location_and_creates_no_database(tmp_
 
 
 def test_zero_findings_summary_explains_coverage_and_real_next_actions(tmp_path):
-    from fbv3.store import Store
+    from fbv3.common.store import Store
     store = Store(tmp_path)
     store.start_run("customer parser", {})
     store.end_run("incomplete", "budget exhausted")

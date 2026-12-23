@@ -2,8 +2,8 @@
 
 import hashlib
 import importlib.metadata
-import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -12,14 +12,11 @@ import tempfile
 from pathlib import Path
 
 import fbv3
-from fbv3.provenance import RUNTIME_RESOURCES
 
 
 def files(root):
-    resources = {*RUNTIME_RESOURCES, "sandbox/MOBY-LICENSE", "jvm/JAZZER-LICENSE", "jvm/JAZZER-NOTICE"}
     return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in root.rglob("*") if path.is_file() and
-            (path.suffix == ".py" or path.relative_to(root).as_posix() in resources)}
+            for path in root.rglob("*") if path.is_file() and "__pycache__" not in path.parts}
 
 
 source = Path(sys.argv[1]).resolve(strict=True)
@@ -38,16 +35,7 @@ with tempfile.TemporaryDirectory(prefix="fbv3-installed-") as temporary:
     def invoke(*args):
         return subprocess.run([executable, *args], cwd=temporary, env=environment,
                               capture_output=True, text=True, check=True, timeout=30).stdout
-    version = json.loads(invoke("version", "--json"))
-    assert version["version"] == distribution.version
-    assert len(version["code_sha256"]) == 64
-    assert all(value != "uninstalled" for value in version["dependencies"].values())
-    selected = json.loads(invoke("scan", "--project", "example", "--image", "example",
-                                 "--lg-entry", "parse", "--profile", "small", "--dry-run"))
-    assert selected["lgs"][0]["entry_functions"] == ["parse"]
-    assert selected["resource_profile"] == "small"
-    for command in ("setup", "summary", "findings", "export", "verify-bundle", "verify-report",
-                    "reproduce", "verify-fix", "export-images", "import-images",
-                    "resume", "cancel", "recover"):
+    assert distribution.version in invoke("--version")
+    for command in re.search(r"\{setup,([a-z,-]+)\}", invoke("--help")).group(0).strip("{}").split(","):
         assert "usage:" in invoke(command, "--help")
 print(f"Installed FBv3 {distribution.version}: {len(files(installed))} package files verified")

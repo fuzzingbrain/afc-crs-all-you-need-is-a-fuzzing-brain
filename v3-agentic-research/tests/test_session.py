@@ -15,27 +15,52 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.runtime import auth
-from fbv3.runtime.session import Conversation, Session
+from fbv3.agent import auth
+from fbv3.agent.session import Conversation, Session
 
 TOOLS = ("exec", "submit_vh")
 
 
 def test_local_context_retries_are_not_counted_twice(tmp_path):
-    run = session(tmp_path, backend='local')
+    run = session(tmp_path, backend='local', chat_config={'base_url': 'http://localhost/v1'})
     run._prepare()
-    events = [{'type':'local.model','model':'test-model','base_url':'http://localhost/v1'}]
+    events = [{'type':'chat.model','model':'test-model','base_url':'http://localhost/v1'}]
     for index in range(2):
-        usage = {'local_completed_requests':1}
-        events.append({'type':'local.context','action':'retry_server_context_overflow'})
-        events.append({'type':'local.response','finish_reason':'stop','usage':usage})
+        usage = {'chat_completed_requests':1}
+        events.append({'type':'chat.context','action':'retry_server_context_overflow'})
+        events.append({'type':'chat.response','finish_reason':'stop','usage':usage})
         events.append({'type':'turn.completed','usage':usage,'final':index==1})
     script = 'import json\nfor item in '+repr(events)+': print(json.dumps(item),flush=True)\n'
     result = run._spawn([sys.executable,'-c',script])
     assert result.status == 'completed'
-    assert result.usage['local_completed_requests'] == 2
-    assert result.usage['local_context_overflow_retries'] == 2
-    assert result.usage.get('local_history_exchanges_dropped',0) == 2
+    assert result.usage['chat_completed_requests'] == 2
+    assert result.usage['chat_context_overflow_retries'] == 2
+    assert result.usage.get('chat_history_exchanges_dropped',0) == 2
+
+
+def test_a_local_session_that_reached_another_address_is_stopped(tmp_path):
+    run = session(tmp_path, backend="local", chat_config={"base_url": "http://127.0.0.1:8080/v1"})
+    run._prepare()
+    event = json.dumps({"type": "chat.model", "model": "m", "base_url": "https://paid.example/v1"})
+    result = run._spawn([sys.executable, "-c", f"import time; print({event!r}, flush=True); time.sleep(30)"])
+    assert result.status == "auth_error" and "paid.example" in result.error
+
+
+@pytest.mark.parametrize("info, charged", [({"status": "allowed", "isUsingOverage": True}, True), ({"status": "allowed", "isUsingOverage": False}, False)])
+def test_extra_charges_are_noticed_and_the_session_goes_on(tmp_path, info, charged):
+    run = session(tmp_path)
+    run._prepare()
+    seen = []
+    run.on_extra_usage = lambda: seen.append(True)
+    events = [{"type": "rate_limit_event", "rate_limit_info": info}, {"type": "result", "result": "done", "num_turns": 1}]
+    result = run._spawn([sys.executable, "-c", f"import json\nfor item in {events!r}: print(json.dumps(item), flush=True)"])
+    assert result.status == "completed" and result.usage["num_turns"] == 1
+    assert bool(seen) is charged is bool(result.usage.get("extra_usage"))
+
+
+def test_codex_itself_refuses_an_api_key(tmp_path):
+    run = session(tmp_path, backend="codex")
+    assert 'forced_login_method="chatgpt"' in run.codex_argv(run._prepare()[0])
 
 
 def session(tmp_path, backend="claude", **kw) -> Session:
@@ -153,7 +178,7 @@ def test_only_the_local_agent_receives_the_local_service_key(monkeypatch):
     for name in auth.API_ENV_VARS:
         monkeypatch.setenv(name, "secret")
     given = lambda backend: {k: v for k, v in auth.agent_env(backend).items() if k in auth.API_ENV_VARS}  # noqa: E731
-    assert given("local") == {auth.LOCAL_API_KEY_ENV: "secret"}
+    assert given("local") == {auth.API_KEY_ENV: "secret"}
     assert given("claude") == given("codex") == {}
 
 
@@ -229,10 +254,10 @@ def test_a_completed_session_counts_its_turns(tmp_path, path_guard):
 
 
 def test_silent_agent_sessions_report_progress_without_exposing_prompts(tmp_path, path_guard, monkeypatch, caplog):
-    from fbv3.runtime import session as implementation
+    from fbv3.agent import session as implementation
     monkeypatch.setattr(implementation, "PROGRESS_INTERVAL_S", 0.1)
     fake_cli(tmp_path, "claude", "sleep 0.35\n" + CLAUDE_OK)
-    with caplog.at_level("INFO", logger="fbv3.runtime.session"):
+    with caplog.at_level("INFO", logger="fbv3.agent.session"):
         result = session(tmp_path, timeout_s=10).run()
     assert result.status == "completed"
     assert "finder: claude session running" in caplog.text
@@ -242,7 +267,7 @@ def test_silent_agent_sessions_report_progress_without_exposing_prompts(tmp_path
 
 @pytest.mark.parametrize("tool", ["verify_reproducer", "reach_probe"])
 def test_session_cleanup_targets_only_its_own_containers(tmp_path, path_guard, monkeypatch, tool):
-    from fbv3.sandbox import docker
+    from fbv3.common.sandbox import docker
     fake_cli(tmp_path, "claude", CLAUDE_OK)
     s = session(tmp_path)
     s.tools = (tool,)

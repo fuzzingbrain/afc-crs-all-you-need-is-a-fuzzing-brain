@@ -1,31 +1,29 @@
 services:
   toolbox:
-    image: ${FBV3_IMAGE:-fbv3-toolbox:local}
+    image: ${FBV3_IMAGE}
     build:
       context: .
       target: toolbox
     platform: linux/amd64
     privileged: true
     init: true
-    mem_limit: ${FBV3_MEMORY:-8g}
-    memswap_limit: ${FBV3_MEMORY:-8g}
-    cpus: ${FBV3_CPUS:-2}
+    mem_limit: ${FBV3_MEMORY}
+    memswap_limit: ${FBV3_MEMORY}
+    cpus: ${FBV3_CPUS}
     pids_limit: 4096
     extra_hosts:
       - "host.docker.internal:host-gateway"
     stop_grace_period: 90s
     labels:
-      org.fuzzingbrain.workspace: ${FBV3_WORKSPACE:?Set FBV3_WORKSPACE to your workspace directory}
+      org.fuzzingbrain.workspace: ${FBV3_WORKSPACE:?start this file with fbv3.sh or fbv3.ps1}
       org.fuzzingbrain.resource-profile: ${FBV3_RESOURCE_PROFILE:-standard}
     environment:
-      FBV3_UID: ${FBV3_UID:-10001}
-      FBV3_GID: ${FBV3_GID:-10001}
+      FBV3_UID: ${FBV3_UID}
+      FBV3_GID: ${FBV3_GID}
       FBV3_HOST_WORKSPACE: ${FBV3_WORKSPACE}
       FBV3_RESOURCE_PROFILE: ${FBV3_RESOURCE_PROFILE:-standard}
       FBV3_DOCKER_MEMORY_MB: ${FBV3_DOCKER_MEMORY_MB:-4096}
       FBV3_DOCKER_CPUS: ${FBV3_DOCKER_CPUS:-2}
-      FBV3_LOCAL_URL: ${FBV3_LOCAL_URL:-http://host.docker.internal:8080/v1}
-      FBV3_LOCAL_MODEL: ${FBV3_LOCAL_MODEL:-}
     volumes:
       - engine:/var/lib/docker
       - home:/home/fbv3

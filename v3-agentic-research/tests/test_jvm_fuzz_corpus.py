@@ -3,8 +3,8 @@ import threading
 
 import pytest
 
-from fbv3.budget import BudgetExpired
-from fbv3.jvm.fuzz_corpus import FilteredCorpus
+from fbv3.common.time_limit import TimeLimitReached
+from fbv3.core.jvm.fuzz_corpus import FilteredCorpus
 
 
 def sha(value):
@@ -51,6 +51,6 @@ def test_filtered_sync_respects_cancellation(tmp_path):
     stopped = threading.Event()
     corpus = FilteredCorpus(tmp_path, set(), stopped=stopped)
     stopped.set()
-    with pytest.raises(BudgetExpired):
+    with pytest.raises(TimeLimitReached):
         corpus.sync()
     assert (tmp_path / "corpus/seed").read_bytes() == b"abc"

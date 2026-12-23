@@ -1,13 +1,13 @@
 import json
 import subprocess
 
-from fbv3.jvm.evidence import bundle_manifest, digest, fault, unclassified_exception
-from fbv3.jvm.poc_evidence import checked_probe
-from fbv3.jvm.probe import execute
+from fbv3.core.jvm.evidence import bundle_manifest, digest, fault, unclassified_exception
+from fbv3.core.jvm.poc_evidence import checked_probe
+from fbv3.core.jvm.probe import execute
 
 
 def test_fault_only_probe_is_fresh_and_retains_usable_execution_evidence(tmp_path, monkeypatch):
-    from fbv3.sandbox import docker
+    from fbv3.common.sandbox import docker
     workspace, build = tmp_path / "shared", tmp_path / "runtime"
     campaign = workspace / "fuzz/1"
     for part in (campaign / "crashes", campaign / "corpus", build):
@@ -45,7 +45,7 @@ def test_fault_only_probe_is_fresh_and_retains_usable_execution_evidence(tmp_pat
 
 
 def test_stackless_probe_retains_the_input_without_promoting_a_fault(tmp_path, monkeypatch):
-    from fbv3.sandbox import docker
+    from fbv3.common.sandbox import docker
     workspace, build = tmp_path / "shared", tmp_path / "runtime"
     campaign = workspace / "fuzz/1"
     campaign.mkdir(parents=True); build.mkdir()

@@ -5,11 +5,12 @@ import sys
 
 import pytest
 
-from fbv3 import cli, recovery, report
-from fbv3.config import ConfigError
-from fbv3.locks import file_lock
-from fbv3.runtime import process
-from fbv3.store import Store
+from fbv3.common import recovery
+from fbv3.report import report
+from fbv3.common.config import ConfigError
+from fbv3.common.locks import file_lock
+from fbv3.agent import process
+from fbv3.common.store import Store
 
 
 def interrupted(root):
@@ -26,19 +27,19 @@ def engine(monkeypatch):
     return cleaned
 
 
-def test_recovery_refuses_an_active_owner_even_with_force(tmp_path, engine):
+def test_recovery_refuses_an_active_owner(tmp_path, engine):
     store, _ = interrupted(tmp_path)
     store.close()
     reserve = tmp_path / ".fbv3-reserve-12345678"
     reserve.write_bytes(b"reserved")
     with file_lock(tmp_path / ".fbv3-edit.lock", "scan"):
         with pytest.raises(ConfigError, match="another operation"):
-            recovery.recover(tmp_path, force=True)
+            recovery.recover(tmp_path)
     assert not engine
     assert reserve.read_bytes() == b"reserved"
 
 
-def test_recovery_preserves_findings_and_writes_all_report_formats(tmp_path, engine, capsys):
+def test_recovery_preserves_findings_and_writes_all_report_formats(tmp_path, engine):
     store, run_id = interrupted(tmp_path)
     artifact = tmp_path / "harnesses/f/artifacts/crash.bin"
     artifact.parent.mkdir(parents=True)
@@ -52,8 +53,7 @@ def test_recovery_preserves_findings_and_writes_all_report_formats(tmp_path, eng
     customer_directory = tmp_path / ".fbv3-reserve-87654321"
     customer_directory.mkdir()
     (customer_directory / "notes").write_bytes(b"keep directory")
-    assert cli.main(["recover", str(tmp_path), "--json"]) == 0
-    result = json.loads(capsys.readouterr().out)
+    result = recovery.recover(tmp_path)
     assert result["recovered"] and result["removed_containers"] == 2 and engine == [run_id]
     assert artifact.read_bytes() == b"preserved"
     assert not reserve.exists() and customer.read_bytes() == b"keep"
@@ -61,17 +61,6 @@ def test_recovery_preserves_findings_and_writes_all_report_formats(tmp_path, eng
     assert report.load(tmp_path)["status"] == "incomplete"
     assert all((tmp_path / name).is_file() for name in ("report.md", "report.html", "results.sarif", "result.json"))
     assert not recovery.recover(tmp_path)["recovered"]
-
-
-def test_explicit_report_refresh_preserves_finished_status_without_docker(tmp_path, engine, capsys):
-    store, _ = interrupted(tmp_path)
-    store.end_run("completed")
-    store.close()
-    recovery.recover(tmp_path)
-    assert not recovery.recover(tmp_path)["recovered"]
-    assert cli.main(["recover", str(tmp_path), "--refresh-reports", "--json"]) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["report_repaired"] and result["status"] == "completed" and not engine
 
 
 def test_finished_run_with_interrupted_report_generation_is_repaired_offline(tmp_path, engine):
@@ -92,13 +81,14 @@ def test_finished_run_with_interrupted_report_generation_is_repaired_offline(tmp
     assert not recovery.recover(tmp_path)["recovered"]
 
 
-@pytest.mark.parametrize("scan_status,scan_reason", [("completed", ""), ("incomplete", "time budget exhausted")])
+@pytest.mark.parametrize("scan_status,scan_reason", [("completed", ""), ("incomplete", "the time limit was reached")])
 @pytest.mark.parametrize("failed_step", ["html", "crash_package"])
 def test_report_write_failure_is_incomplete_until_offline_repair(tmp_path, engine, monkeypatch, scan_status, scan_reason, failed_step):
-    from fbv3 import html_report, run as runmod
-    from fbv3.config import Task
+    from fbv3.report import html_report
+    from fbv3 import run as runmod
+    from fbv3.common.config import Task
     root = tmp_path / "run"
-    runner = runmod.Runner(Task.from_dict({"name": "delivery", "project": "parser", "stages": []}), out_dir=root)
+    runner = runmod.Runner(Task.from_dict({"name": "delivery", "project": "parser", "language": "c", "backend": "claude,codex", "stages": []}), out_dir=root)
     runner.run_id = runner.store.start_run("delivery", runner.task.to_dict())
     runner._stages = ["directed"]
     target, attribute = (html_report, "write") if failed_step == "html" else (report, "package")
@@ -151,14 +141,13 @@ def test_foreign_processes_are_never_signalled(tmp_path, engine, monkeypatch):
     store._x("INSERT INTO session_processes (session_id,data) VALUES (?,?)", ("other", json.dumps({"pid": 9999, "boot_id": "elsewhere"})))
     store.close()
     monkeypatch.setattr(process.os, "killpg", lambda *a: pytest.fail("foreign process signalled"))
-    with pytest.raises(ConfigError, match="ownership"):
+    with pytest.raises(ConfigError, match="cannot be checked from here"):
         recovery.recover(tmp_path)
-    assert recovery.recover(tmp_path, force=True)["processes"][0]["state"] == "foreign"
 
 
 @pytest.mark.skipif(not process.identity(os.getpid()), reason="Linux process identity required")
 def test_recovery_cleans_an_abandoned_retriage_without_changing_scan_status(tmp_path, engine):
-    from fbv3 import operations
+    from fbv3.common import operations
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
     try:
         store, run_id = interrupted(tmp_path)

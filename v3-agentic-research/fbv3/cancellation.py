@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import json
-import math
 import time
 from pathlib import Path
 
-from fbv3.config import ConfigError
-from fbv3.runtime.process import terminate_owner
-from fbv3.store import Store
+from fbv3.common.config import ConfigError
+from fbv3.agent.process import terminate_owner
+from fbv3.common.store import Store
+from fbv3.common.time_limit import argument
+
+WAIT_SECONDS = 30  # for the cancelled run to write its reports
 
 
-def cancel(run_dir: Path, *, wait_s: float = 30) -> dict:
+def cancel(run_dir: Path, *, wait_s: float = WAIT_SECONDS) -> dict:
     root = run_dir.resolve()
-    if not math.isfinite(wait_s) or not 0 <= wait_s <= 600:
-        raise ConfigError("--wait must be between 0 and 600 seconds")
     if not (root / "fbv3.sqlite").is_file():
         raise ConfigError(f"no run found in {root}")
     store = Store(root)
@@ -25,7 +25,7 @@ def cancel(run_dir: Path, *, wait_s: float = 30) -> dict:
             raise ConfigError(f"no run found in {root}")
         run = rows[0]
         result = {"run_id": run["id"], "directory": str(root), "requested": False, "status": run["status"]}
-        from fbv3.operations import current as current_operation
+        from fbv3.common.operations import current as current_operation
         operation = current_operation(store) if run["status"] != "running" else {}
         if run["status"] != "running" and not operation:
             result["reason"] = "The run has already finished."
@@ -38,7 +38,7 @@ def cancel(run_dir: Path, *, wait_s: float = 30) -> dict:
         state = terminate_owner(saved)
         if state != "requested":
             raise ConfigError("cannot verify the live operation owner in this environment (" + state +
-                              "); cancel it in its original toolbox, or use `recover` after it has exited")
+                              "); cancel it where it was started. If it has exited already, resume, triage and export finish it by themselves")
         store.emit("cancel_requested", run_id=run["id"])
         result.update(requested=True, reason="Graceful cancellation requested.")
         if operation:
@@ -71,6 +71,6 @@ def command(args) -> int:
 def add_command(sub) -> None:
     parser = sub.add_parser("cancel", help="gracefully stop the verified owner of a scan or saved-run operation")
     parser.add_argument("run_dir")
-    parser.add_argument("--wait", type=float, default=30, metavar="SECONDS", help="wait for saved reports (default 30; 0 returns immediately)")
+    parser.add_argument("--wait", type=argument, default=WAIT_SECONDS, metavar="TIME", help="how long to wait for the saved reports (default 30s)")
     parser.add_argument("--json", action="store_true")
     parser.set_defaults(func=command)

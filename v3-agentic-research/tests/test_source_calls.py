@@ -1,5 +1,5 @@
-from fbv3.fuzz.coverage import FunctionRow
-from fbv3.fuzz.source_calls import SourceCalls, identity
+from fbv3.core.fuzz.coverage import FunctionRow
+from fbv3.core.fuzz.source_calls import SourceCalls, identity
 
 
 def test_reverse_candidates_preserve_callsite_lines_and_ignore_non_code():
@@ -52,7 +52,7 @@ def test_direct_recursion_keeps_its_actual_callsite_without_a_definition_edge():
 
 
 def test_source_and_function_limits_are_reported(monkeypatch):
-    from fbv3.fuzz import source_calls
+    from fbv3.core.fuzz import source_calls
     monkeypatch.setattr(source_calls, "MAX_SOURCE_BYTES", 40)
     monkeypatch.setattr(source_calls, "MAX_FILE_BYTES", 20)
     monkeypatch.setattr(source_calls, "MAX_FUNCTIONS", 2)

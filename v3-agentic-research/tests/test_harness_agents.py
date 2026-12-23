@@ -7,11 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3.config import Task
+from fbv3.common.config import Task
 from fbv3.harness.agents import HarnessAgents
 from fbv3.harness.model import Harness
 from fbv3.harness.model import LogicGroup
-from fbv3.runtime.session import SessionResult
+from fbv3.agent.session import SessionResult
 
 
 class Pool:
@@ -39,7 +39,7 @@ class Pool:
 @pytest.fixture
 def agents(tmp_path):
     def make(*steps, language="c"):
-        task = Task.from_dict({"name": "t", "project": "parser", "language": language, "stages": []})
+        task = Task.from_dict({"name": "t", "project": "parser", "language": language, "backend": "claude,codex", "stages": []})
         pool = Pool(tmp_path, *steps)
         ws = SimpleNamespace(root=tmp_path, container="box", path=lambda name: tmp_path / name, to_container=str)
         ws.in_image = lambda image: ws

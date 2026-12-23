@@ -8,16 +8,17 @@ from pathlib import Path
 
 import pytest
 
+from flow_helpers import fixed
 from business_helpers import assert_git_source
-from fbv3.config import Task
-from fbv3.directed.loop import DirectedRun
-from fbv3.fuzz.fuzzer import CrashMonitor, is_afl_target
-from fbv3.provenance import saved_images, source_fingerprint
-from fbv3.runtime.pool import AgentPool
-from fbv3.store import Store
+from fbv3.common.config import Task
+from fbv3.core.loop import DirectedRun
+from fbv3.core.fuzz.fuzzer import CrashMonitor, is_afl_target
+from fbv3.common.provenance import saved_images, source_fingerprint
+from fbv3.agent.pool import AgentPool
+from fbv3.common.store import Store
 from harness_helpers import finished
-from fbv3.tools import context_guidance, server
-from fbv3.triage import resolve_image
+from fbv3.agent.tools import context_guidance, server
+from fbv3.triage.triage import resolve_image
 
 pytestmark = pytest.mark.docker
 
@@ -47,11 +48,11 @@ def test_real_context_mutator_replays_an_independent_crash(monkeypatch):
     root = Path(os.environ.get("FBV3_TEST_CONTEXT_OUTPUT", "runs/context-tests")).resolve()
     run_id = "context-" + uuid.uuid4().hex[:12]
     output = root / run_id
-    task = Task.from_dict({"name":"context-acceptance", "project":saved["project"], "stages":["directed"],
+    task = Task.from_dict({"name":"context-acceptance", "project":saved["project"], "language": "c", "backend": "claude,codex", "stages":["directed"],
         "runner_image":image, "engine":engine, "prebuilt":[{"name":group["harness"], "binary":binary,
             "asan_out":str(harness_path / "out/address"), "coverage_out":str(harness_path / "out/coverage"),
             "sanitizer":sanitizer}],
-        "directed":{"context_guidance":True, "duration_seconds":300, "sanitizer":sanitizer},
+        "directed":fixed({"context_guidance":True, "duration_seconds":300, "sanitizer":sanitizer}),
         "limits":{"ws_memory_mb":2048, "ws_cpus":1, "ws_pids":256}})
     store = Store(output)
     (output / "results").mkdir()
@@ -83,7 +84,7 @@ def test_real_context_mutator_replays_an_independent_crash(monkeypatch):
         (output / "acceptance.json").write_text(json.dumps(result, indent=2) + "\n")
         assert result["guidance"]["attempts"] >= 1 and result["guidance"]["gains"] >= 1
         assert result["guidance"]["included_execution_witnesses"] >= 1
-        from fbv3.fuzz.target_witness import read as read_execution
+        from fbv3.core.fuzz.target_witness import read as read_execution
         executions = [row["result"] for row in guidance.store.recent_attempts(100)
                       if row["result"].get("crashed")]
         assert executions, output

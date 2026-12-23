@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from fbv3.directed.conditions import ConditionQueue, MAX_ATTEMPTS, MAX_DEPTH, verify
+from fbv3.core.conditions import ConditionQueue, MAX_ATTEMPTS, MAX_DEPTH, verify
 
 
 def queue(tmp_path):

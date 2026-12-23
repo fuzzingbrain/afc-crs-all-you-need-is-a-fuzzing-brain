@@ -1,7 +1,7 @@
 import hashlib
 import json
 
-from fbv3.jvm.coverage_recovery import exclude_fatal_input
+from fbv3.core.jvm.coverage_recovery import exclude_fatal_input
 
 
 def setup(tmp_path):

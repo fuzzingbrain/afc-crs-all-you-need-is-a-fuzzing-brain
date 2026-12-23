@@ -6,8 +6,9 @@ import re
 
 import pytest
 
-from fbv3 import prompts
-from fbv3.tools import server
+from fbv3.agent import prompts
+from fbv3.agent.agents import DEFINED
+from fbv3.agent.tools import server
 
 HARNESS = {"fuzz_zlib.c": "int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n) { return 0; }"}
 
@@ -60,24 +61,21 @@ def test_the_lg_discovery_prompt_builds():
 
 
 def test_every_role_has_tools_and_every_tool_exists():
-    from fbv3.config import ROLES
-
-    # The harness stage hands its roles their tools step by step.
-    assert set(prompts.ROLE_TOOLS) == set(ROLES) - {"researcher", "harness", "builder"}
-    for role, tools in prompts.ROLE_TOOLS.items():
-        assert tools, role
-        for tool in tools:
-            assert tool in server.TOOLS, f"{role} wants an unknown tool {tool}"
+    for name, agent in DEFINED.agents.items():
+        for step in (*agent.steps.values(), *agent.jvm.values(), *agent.condition.values()):
+            assert step.all_tools, name
+            for tool in step.all_tools:
+                assert tool in server.TOOLS, f"{name} wants an unknown tool {tool}"
 
 
 def test_roles_only_get_the_tools_they_need():
     """A finder cannot create seeds; only the PoC role can submit a PoC."""
-    assert "create_seed" not in prompts.ROLE_TOOLS["finder"]
-    assert {"run_target", "reach_probe"} <= set(prompts.ROLE_TOOLS["finder"])
-    assert "submit_vh" not in prompts.ROLE_TOOLS["verifier"]
-    assert "submit_poc" not in prompts.ROLE_TOOLS["verifier"]
+    assert "create_seed" not in DEFINED.tools("finder")
+    assert {"run_target", "reach_probe"} <= set(DEFINED.tools("finder"))
+    assert "submit_vh" not in DEFINED.tools("verifier")
+    assert "submit_poc" not in DEFINED.tools("verifier")
     for role in ("seed", "fp_seed", "breaker"):
-        assert "create_seed" in prompts.ROLE_TOOLS[role]
+        assert "create_seed" in DEFINED.tools(role)
 
 
 def test_every_tool_is_documented_for_the_agent():
@@ -109,7 +107,7 @@ def test_every_role_knows_loopback_is_available():
 
 
 def test_the_harness_author_is_told_to_build_a_hostile_peer():
-    from fbv3.harness.principles import principles_text
+    from fbv3.harness.adversarial_probing.principles import principles_text
     system = principles_text(("address",))
     assert "the FUZZ INPUT controls" in system
     assert "BIO pair" in system and "127.0.0.1" in system

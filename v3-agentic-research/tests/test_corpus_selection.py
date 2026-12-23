@@ -8,7 +8,7 @@ from importlib import resources
 
 import pytest
 
-from fbv3.fuzz.corpus_selection import finish, select
+from fbv3.core.fuzz.corpus_selection import finish, select
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="selector executes inside a Linux toolchain container")
 
@@ -55,7 +55,7 @@ def test_container_selector_is_standalone_and_keeps_full_large_inputs(tmp_path):
     (tmp_path / "outside").write_bytes(b"outside")
     (corpus / "external link").symlink_to(tmp_path / "outside")
     state, destination = tmp_path / "state.json", tmp_path / "selected"
-    script = resources.files("fbv3.fuzz").joinpath("corpus_selection.py").read_text()
+    script = resources.files("fbv3.core.fuzz").joinpath("corpus_selection.py").read_text()
     result = subprocess.run([sys.executable, "-I", "-c", script, "select", str(corpus), str(destination), str(state), "4", ""],
                             capture_output=True, text=True, timeout=10, check=True, cwd=tmp_path)
     assert json.loads(result.stdout)["max_size"] == len(payload)

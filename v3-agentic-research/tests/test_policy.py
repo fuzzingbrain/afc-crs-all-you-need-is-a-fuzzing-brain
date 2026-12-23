@@ -3,8 +3,8 @@ import io
 
 import pytest
 
-from fbv3 import cli, policy
-from fbv3.config import ConfigError
+from fbv3.discovery import policy
+from fbv3.common.config import ConfigError
 
 
 def test_github_rate_limit_cooldown_respects_resource_and_credentials(monkeypatch):
@@ -106,24 +106,6 @@ def test_upstream_identity_rejects_lookalikes_and_ambiguous_routes(remote):
     assert policy.github_repository(remote) == ""
 
 
-def test_feedback_responses_bind_each_recorded_statement_and_detect_edits():
-    one = policy.new_feedback(project="p", finding_id="f", decision="needs_information", message="Show the public API.", source="email:1")
-    two = policy.new_feedback(project="p", finding_id="f", decision="needs_information", message="Include the trace.", source="email:2")
-    answer = {"feedback_id": one["id"], "response": "The public API reaches the copy.", "evidence": "api.c:42; production/run.log"}
-    partial = policy.evaluate_feedback([one, two], [answer])
-    assert partial["unanswered"] == [two["id"]] and not partial["errors"]
-    changed = policy.evaluate_feedback([{**one, "message": "Show the documented public API."}], [answer])
-    assert changed["answered"][0]["message_sha256"] != partial["answered"][0]["message_sha256"]
-    assert policy.evaluate_feedback([one], [answer, answer])["errors"]
-    assert policy.evaluate_feedback([one], [{**answer, "evidence": " "}])["unanswered"] == [one["id"]]
-    from fbv3.triage import verification_checks
-    record = {"upstream_feedback": [one], "analysis": {"feedback_responses": [answer]},
-              "feedback_resolution": policy.evaluate_feedback([one], [answer]), "feedback_pending": False}
-    assert verification_checks(record)["maintainer_feedback"]
-    record["upstream_feedback"] = [{**one, "message": "Changed request"}]
-    assert not verification_checks(record)["maintainer_feedback"]
-
-
 def test_partial_document_history_is_preserved_and_repaired(tmp_path):
     proxy = tmp_path / "security_proxy.yaml"
     document = {"url": "https://github.com/owner/lib/issues/7", "body": "完整文本", "fetched_at": "first"}
@@ -137,21 +119,6 @@ def test_partial_document_history_is_preserved_and_repaired(tmp_path):
     history.write_text(json.dumps({**document, "body": "conflicting"}))
     with pytest.raises(ConfigError, match="conflicting"):
         policy._save_document(proxy, document)
-
-
-def test_feedback_is_exclusive_and_corruption_is_actionable(tmp_path):
-    proxy = tmp_path / "security_proxy.yaml"
-    feedback = policy.new_feedback(project="lib", finding_id="one", decision="accepted", message="confirmed", source="upstream")
-    policy.save_feedback(proxy, feedback)
-    with pytest.raises(FileExistsError):
-        policy.save_feedback(proxy, {**feedback, "message": "overwrite"})
-    assert policy.feedback_for(proxy) == [feedback]
-    with pytest.raises(ConfigError, match="feedback ID"):
-        policy.save_feedback(proxy, {**feedback, "id": "../escape"})
-    path = tmp_path / "feedback" / (feedback["id"] + ".json")
-    path.write_text("{")
-    with pytest.raises(ConfigError, match="cannot read maintainer feedback"):
-        policy.feedback_for(proxy)
 
 
 @pytest.fixture()
@@ -169,44 +136,9 @@ def contract(tmp_path):
     return source, path, rule
 
 
-def test_rules_require_review_and_exact_upstream_citations(contract):
-    source, path, rule = contract
-    result = policy.propose_rules(path, "lib", source, [rule])
-    assert result[0]["status"] == "pending_review"
-    loaded = policy.load_policy(path, source, "lib")
-    assert not loaded["active_rules"] and loaded["inactive_rules"][0]["reason"] == "pending human review"
-    policy.review_rule(path, "TB-1", source, accept=True)
-    assert len(policy.load_policy(path, source, "lib")["active_rules"]) == 1
-    forged = {**rule, "id": "TB-2", "quote": "all crashes are out of scope"}
-    assert policy.propose_rules(path, "lib", source, [forged])[0]["status"] == "rejected"
-
-
-def test_malformed_rule_is_reported_without_aborting_valid_rules(contract):
-    source, path, rule = contract
-    assert policy.propose_rules(path, "lib", source, [None, "invalid", rule])[0]["status"] == "rejected"
-    data = policy.read_proxy(path, "lib")
-    data["rules"].append(None)
-    policy.write_proxy(path, data)
-    assert len(policy.load_policy(path, source, "lib")["inactive_rules"]) == 2
-
-
-def test_document_changes_invalidate_an_accepted_rule(contract):
-    source, path, rule = contract
-    policy.propose_rules(path, "lib", source, [rule])
-    policy.review_rule(path, "TB-1", source, accept=True)
-    doc = source / "SECURITY.md"
-    doc.write_text(doc.read_text() + "New threat model.\n")
-    loaded = policy.load_policy(path, source, "lib")
-    assert not loaded["active_rules"]
-    assert "changed" in loaded["inactive_rules"][0]["reason"]
-    policy.review_rule(path, "TB-1", source, accept=True)
-    assert len(policy.load_policy(path, source, "lib")["active_rules"]) == 1
-
-
 def test_exclusion_matches_require_path_specific_evidence(contract):
     source, path, rule = contract
-    policy.propose_rules(path, "lib", source, [rule])
-    policy.review_rule(path, "TB-1", source, accept=True)
+    policy.save_rules(path, "lib", source, [rule], documents="d")
     loaded = policy.load_policy(path, source, "lib")
     crash = {"crash_class": "heap-buffer-overflow", "top_frames": [["parse_schema", "parser.c", 20]]}
     default = {"attacker_controlled": True, "evidence": "parser.c:20 accepts a network message"}
@@ -230,8 +162,7 @@ def test_independent_security_consequence_covers_non_memory_faults_without_bypas
     assert policy.evaluate(empty, crash, assessment)["decision"] == "needs_review"
     assert policy.evaluate(empty, crash, assessment, impact)["decision"] == "in_scope"
     rule = {**rule, "match": {"functions": ["parse_schema*"]}}
-    policy.propose_rules(path, "lib", source, [rule])
-    policy.review_rule(path, "TB-1", source, accept=True)
+    policy.save_rules(path, "lib", source, [rule], documents="d")
     loaded = policy.load_policy(path, source, "lib")
     assert policy.evaluate(loaded, crash, assessment, impact)["decision"] == "needs_review"
     assessment["rules"] = [{"rule_id": "TB-1", "applies": True, "evidence": "The input is in the reviewed exclusion."}]
@@ -257,10 +188,9 @@ def test_independent_negative_review_resolves_only_with_complete_evidence():
 
 
 def test_outer_public_caller_rule_requires_path_specific_review(contract):
-    from fbv3.fuzz.signature import source_frames
+    from fbv3.core.fuzz.signature import source_frames
     source, path, rule = contract
-    policy.propose_rules(path, "lib", source, [{**rule, "match": {"functions": ["parse_schema*"]}}])
-    policy.review_rule(path, "TB-1", source, accept=True)
+    policy.save_rules(path, "lib", source, [{**rule, "match": {"functions": ["parse_schema*"]}}], documents="d")
     loaded = policy.load_policy(path, source, "lib")
     output = "\n".join([
         "ERROR: AddressSanitizer: heap-buffer-overflow",
@@ -288,10 +218,10 @@ def test_citation_cannot_leave_the_source_tree(contract, tmp_path):
     source, path, rule = contract
     (tmp_path / "secret").write_text("Callers must validate trusted schemas.\n")
     with pytest.raises(ConfigError, match="leaves"):
-        policy.citation({**rule, "source": "DOC:../secret#L1"}, source, path)
+        policy.citation({**rule, "source": "DOC:../secret#L1"}, source)
 
 
-def test_imported_issue_statement_must_be_a_matching_maintainer(contract, monkeypatch):
+def test_imported_issue_statement_records_who_wrote_it(contract, monkeypatch):
     source, path, rule = contract
     url = "https://github.com/owner/lib/issues/7#issuecomment-42"
     body = {"html_url": url, "user": {"login": "maintainer"}, "author_association": "MEMBER",
@@ -307,66 +237,24 @@ def test_imported_issue_statement_must_be_a_matching_maintainer(contract, monkey
     monkeypatch.setattr(policy.urllib.request, "urlopen", open_request)
     doc = policy.import_upstream_statement(path, url, repository="owner/lib")
     assert doc["verified_maintainer"] and calls == ["https://api.github.com/repos/owner/lib/issues/comments/42"]
-    cited = {**rule, "source": "DOC:" + url, "quote": body["body"]}
-    assert policy.citation(cited, source, path, "owner/lib")["source_sha256"]
     body["author_association"] = "NONE"
-    policy.import_upstream_statement(path, url, repository="owner/lib")
-    with pytest.raises(ConfigError, match="not verified"):
-        policy.citation(cited, source, path, "owner/lib")
+    assert not policy.import_upstream_statement(path, url, repository="owner/lib")["verified_maintainer"]
     with pytest.raises(ConfigError, match="configured upstream"):
         policy.import_upstream_statement(path, url, repository="other/lib")
 
 
-def test_sync_paginates_and_retains_changed_maintainer_statements(contract, monkeypatch):
-    source, path, rule = contract
-    issue = "https://github.com/owner/lib/issues/7"
-    url = issue + "#issuecomment-201"
-    def item(link, body, association="MEMBER"):
-        return {"html_url": link, "body": body, "author_association": association,
-                "user": {"login": "maintainer"}, "updated_at": "2026-01-01"}
-    statement = item(url, "Trusted schema.")
-    calls = []
-    def fetch(endpoint):
-        calls.append(endpoint)
-        if endpoint.endswith("/issues/7"):
-            return item(issue, "Reporter description.", "NONE")
-        if endpoint.endswith("&page=1"):
-            return [item(issue + f"#issuecomment-{i}", "reader reply", "NONE") for i in range(1, 101)]
-        if endpoint.endswith("&page=2"):
-            return [statement]
-        if endpoint.endswith("/comments/201"):
-            return statement
-        raise AssertionError(endpoint)
-    monkeypatch.setattr(policy, "_github_json", fetch)
-    documents = policy.sync_upstream_statements(path, issue, repository="owner/lib")
-    assert [doc["url"] for doc in documents] == [url]
-    assert any("page=2" in call for call in calls)
-    cited = {**rule, "source": "DOC:" + url, "quote": "Trusted schema."}
-    policy.propose_rules(path, "lib", source, [cited])
-    policy.review_rule(path, rule["id"], source, accept=True)
-    statement["body"] = "Trusted schema. This contract has changed."
-    policy.import_upstream_statement(path, url, repository="owner/lib")
-    loaded = policy.load_policy(path, source, "lib")
-    assert not loaded["active_rules"] and "changed" in loaded["inactive_rules"][0]["reason"]
-    history = list((path.parent / "documents/history").rglob("*.json"))
-    assert any(json.loads(p.read_text())["body"] == "Trusted schema." for p in history)
-
-
-def test_deleted_statement_invalidates_rule_without_losing_evidence(contract, monkeypatch):
+def test_deleted_statement_keeps_its_evidence(contract, monkeypatch):
     source, path, rule = contract
     url = "https://github.com/owner/lib/issues/7#issuecomment-42"
     statement = {"html_url": url, "body": "Trusted schema.", "author_association": "OWNER", "user": {"login": "owner"}}
     monkeypatch.setattr(policy, "_github_json", lambda endpoint: statement)
     policy.import_upstream_statement(path, url, repository="owner/lib")
-    policy.propose_rules(path, "lib", source, [{**rule, "source": "DOC:" + url, "quote": statement["body"]}])
-    policy.review_rule(path, rule["id"], source, accept=True)
     def missing(endpoint):
         raise policy.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
     monkeypatch.setattr(policy, "_github_json", missing)
     with pytest.raises(ConfigError, match="404"):
         policy.import_upstream_statement(path, url, repository="owner/lib")
-    loaded = policy.load_policy(path, source, "lib")
-    assert not loaded["active_rules"] and "no longer available" in loaded["inactive_rules"][0]["reason"]
+    assert json.loads(policy._document_path(path, url).read_text())["unavailable"] is True
     assert list((path.parent / "documents/history").rglob("*.json"))
 
 
@@ -490,7 +378,7 @@ def test_existing_issue_search_cannot_continue_after_its_deadline(contract, monk
     monkeypatch.setattr(policy, "_github_json", fetch)
     result = policy.find_existing_issues(path, "owner/lib", {"top_frames": [["parse_schema", "parser.c", 20]]}, deadline=105.0)
     assert len(calls) == 1 and calls[0][1] == 5
-    assert "budget exhausted" in result["error"]
+    assert "no time left" in result["error"]
     assert not list((path.parent / "search-cache").glob("*.json"))
 
 
@@ -510,7 +398,7 @@ def test_incomplete_upstream_search_retains_evidence_but_cannot_clear_the_gate(c
     assert result["incomplete_queries"] == ['repo:owner/lib is:issue "parse"']
     assert [item["url"] for item in result["candidates"]] == ([url] if has_candidate else [])
     assert not list((path.parent / "search-cache").glob("*.json"))
-    from fbv3.triage import verification_checks
+    from fbv3.triage.triage import verification_checks
     assert not verification_checks({"upstream_lookup": result})["upstream_lookup"]
 
 
@@ -677,81 +565,6 @@ def test_comment_fetch_failure_keeps_the_discovered_issue_link(contract, monkeyp
     assert not list((path.parent / "search-cache").glob("*.json"))
 
 
-def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
-    from fbv3.store import Store
-    from fbv3.policy_cli import refresh_report
-    root = tmp_path / "run"
-    source = root / "shared/src"
-    source.mkdir(parents=True)
-    dest = root / "results/findings/f-one"
-    dest.mkdir(parents=True)
-    (dest / "report.md").write_text("old report")
-    (dest / "crash_input.bin").write_bytes(b"saved input")
-    store = Store(root)
-    store.start_run("test", {"name": "test", "project": "lib", "stages": ["directed"],
-        "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/unused"}]})
-    cid, _ = store.add_crash("f", 1, "heap-buffer-overflow|parse@p.c:1", "one", crash_class="heap-buffer-overflow", output_tail="")
-    store.set_triage("f-one", "f", "confirmed", {"id": "f-one", "project": "lib", "harness": "f",
-        "status": "confirmed", "crash_ids": [cid], "evidence_packaging": {"complete": True}, "report": "results/findings/f-one/report.md"})
-    store.end_run("completed")
-    refresh_report(store, root)
-    original_report = (dest / "report.md").read_text()
-    store.close()
-    assert cli.main(["feedback", str(root), "f-one", "--decision", "needs_information",
-        "--source", "DOC:SECURITY.md#L2", "--message", "Please show the validated public API path.",
-        "--policy-dir", str(tmp_path / "policies")]) == 0
-    store = Store(root)
-    try:
-        assert store.triages()[0]["status"] == "needs_review"
-        assert len(store.feedback("f-one")) == 1
-    finally:
-        store.close()
-    history = next((root / "results/history").iterdir())
-    assert (history / "report.md").read_text() == original_report
-    assert (dest / "crash_input.bin").read_bytes() == b"saved input"
-    assert "Please show" in (dest / "report.md").read_text()
-    assert json.loads((root / "result.json").read_text())["confirmed_bugs"] == 0
-
-
-def test_feedback_sync_imports_each_text_revision_once(tmp_path, monkeypatch):
-    from fbv3.store import Store
-    from fbv3.policy_cli import refresh_report
-    root = tmp_path / "run"
-    (root / "shared/src").mkdir(parents=True)
-    dest = root / "results/findings/f-one"
-    dest.mkdir(parents=True)
-    (dest / "report.md").write_text("original report")
-    store = Store(root)
-    store.start_run("test", {"name": "test", "project": "lib", "stages": ["directed"],
-        "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/unused"}]})
-    cid, _ = store.add_crash("f", 1, "heap-buffer-overflow|parse@p.c:1", "one", crash_class="heap-buffer-overflow")
-    store.set_triage("f-one", "f", "confirmed", {"id": "f-one", "project": "lib", "harness": "f",
-        "status": "confirmed", "crash_ids": [cid], "evidence_packaging": {"complete": True}, "report": "results/findings/f-one/report.md"})
-    store.end_run("completed")
-    refresh_report(store, root)
-    store.close()
-    proxy = policy.proxy_path("lib", directory=str(tmp_path / "policies"))
-    policy.write_proxy(proxy, {**policy.read_proxy(proxy, "lib"), "repository": "owner/lib"})
-    url = "https://github.com/owner/lib/issues/1#issuecomment-2"
-    document = {"url": url, "body": "Please explain the public API path.", "verified_maintainer": True}
-    monkeypatch.setattr(policy, "sync_upstream_statements", lambda *a, **k: [dict(document)])
-    argv = ["feedback", str(root), "f-one", "--sync-url", "https://github.com/owner/lib/issues/1",
-            "--policy-dir", str(tmp_path / "policies")]
-    assert cli.main(argv) == 0
-    assert cli.main(argv) == 0
-    document["body"] += " Include the supported call order."
-    assert cli.main(argv) == 0
-    store = Store(root)
-    try:
-        feedback = store.feedback("f-one")
-        assert len(feedback) == 2
-        assert all(item["decision"] == "needs_information" for item in feedback)
-        assert store.triages()[0]["feedback_pending"]
-    finally:
-        store.close()
-    assert len(list((root / "results/history").iterdir())) == 2
-
-
 def test_upstream_search_includes_pull_requests_when_issues_fill_limit(contract, monkeypatch):
     _, path, _ = contract
     def fetch(endpoint):
@@ -791,112 +604,7 @@ def test_upstream_search_handles_demangled_symbols_without_changing_repository(c
     assert calls == [f'repo:owner/lib is:{kind} "{term}"' for kind in ("issue", "pr")]
 
 
-def test_batch_feedback_fetches_shared_issues_once_and_keeps_revisions(tmp_path, monkeypatch, capsys):
-    from fbv3.store import Store
-    from fbv3.policy_cli import refresh_report
-    root = tmp_path / "run"
-    (root / "shared/src").mkdir(parents=True)
-    store = Store(root)
-    store.start_run("test", {"name": "test", "project": "lib", "stages": ["directed"],
-        "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/unused"}]})
-    for name in ("one", "two"):
-        dest = root / "results/findings" / name
-        dest.mkdir(parents=True)
-        (dest / "report.md").write_text("original")
-        cid, _ = store.add_crash(name, 1, "overflow|parse@p.c:1", name, crash_class="overflow")
-        store.set_triage(name, name, "confirmed", {"id": name, "project": "lib", "harness": name,
-            "status": "confirmed", "crash_ids": [cid], "evidence_packaging": {"complete": True}, "report": f"results/findings/{name}/report.md"})
-    store.end_run("completed")
-    refresh_report(store, root)
-    store.close()
-    proxy = policy.proxy_path("lib", directory=str(tmp_path / "policies"))
-    policy.write_proxy(proxy, {**policy.read_proxy(proxy, "lib"), "repository": "owner/lib"})
-    url = "https://github.com/owner/lib/issues/1"
-    base = ["--policy-dir", str(tmp_path / "policies")]
-    for name in ("one", "two"):
-        assert cli.main(["feedback", str(root), name, "--track-url", url, *base]) == 0
-    calls = []
-    body = ["Please explain the public call path."]
-    def fetch(proxy, link, **kwargs):
-        calls.append(link)
-        return [{"url": url + "#issuecomment-2", "body": body[0], "verified_maintainer": True}]
-    monkeypatch.setattr(policy, "sync_upstream_statements", fetch)
-    capsys.readouterr()
-    argv = ["sync-feedback", str(root), "--json", *base]
-    assert cli.main(argv) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["issues"] == 1 and result["added"] == 2
-    assert set(result["changed_findings"]) == {"one", "two"}
-    assert calls == [url]
-    assert cli.main(argv) == 0
-    assert json.loads(capsys.readouterr().out)["added"] == 0
-    body[0] += " Include the supported call order."
-    assert cli.main(argv) == 0
-    assert json.loads(capsys.readouterr().out)["added"] == 2
-    store = Store(root)
-    try:
-        assert len(store.feedback("one")) == 2
-        assert all(r["tracked_upstream"] == [url] for r in store.triages())
-    finally:
-        store.close()
-    assert len(list((root / "results/history").iterdir())) == 4
-    assert cli.main(["feedback", str(root), "one", "--track-url", "https://github.com/other/lib/issues/1", *base]) == 2
-    capsys.readouterr()
-    body[0] += " Please attach the sanitizer trace."
-    from fbv3 import policy_cli
-    retriages = []
-    def complete_retriage(argv):
-        retriages.append(argv)
-        finding = argv[argv.index("--finding") + 1]
-        current = Store(root)
-        try:
-            rec = next(rec for rec in current.triages() if rec["id"] == finding)
-            rec["feedback_pending"] = False
-            current.set_triage(finding, rec["harness"], rec["status"], rec)
-            refresh_report(current, root)
-        finally:
-            current.close()
-        print("triage progress")
-        return 0
-    monkeypatch.setattr(cli, "main", complete_retriage)
-    args = cli.build_parser().parse_args([*argv, "--retriage"])
-    assert policy_cli.cmd_sync_feedback(args) == 0
-    captured = capsys.readouterr()
-    assert json.loads(captured.out)["retriage_exit"] == 0
-    assert "triage progress" in captured.err
-    assert {a[a.index("--finding") + 1] for a in retriages} == {"one", "two"}
-    assert all(0 < float(a[a.index("--budget") + 1]) <= 20 for a in retriages)
-    # A previous invocation may have saved the reply and then run out of time.
-    # Identical upstream text must not prevent retrying that pending response.
-    current = Store(root)
-    rec = next(rec for rec in current.triages() if rec["id"] == "one")
-    rec["feedback_pending"] = True
-    current.set_triage("one", rec["harness"], rec["status"], rec)
-    refresh_report(current, root)
-    current.close()
-    retriages.clear()
-    assert policy_cli.cmd_sync_feedback(args) == 0
-    resumed = json.loads(capsys.readouterr().out)
-    assert resumed["added"] == 0 and resumed["changed_findings"] == []
-    assert resumed["retriage_attempted"] == ["one"] and resumed["pending_findings"] == []
-    assert len(retriages) == 1
-    # The per-finding command has the same resumable behavior and shares its
-    # wall-clock limit with the network fetch and subsequent triage.
-    current = Store(root)
-    rec = next(rec for rec in current.triages() if rec["id"] == "one")
-    rec["feedback_pending"] = True
-    current.set_triage("one", rec["harness"], rec["status"], rec)
-    refresh_report(current, root)
-    current.close()
-    retriages.clear()
-    single = cli.build_parser().parse_args(["feedback", str(root), "one", "--sync-url", url,
-                                           "--retriage", "--budget", "0.5", *base])
-    assert policy_cli.cmd_feedback(single) == 0
-    assert len(retriages) == 1
-    assert 0 < float(retriages[0][retriages[0].index("--budget") + 1]) <= 0.5
-
-
-def test_upstream_pagination_obeys_shared_deadline(contract, monkeypatch):
+def test_upstream_lookups_obey_one_shared_deadline(contract, monkeypatch):
     _, path, _ = contract
     now = [10.0]
     calls = []
@@ -907,47 +615,7 @@ def test_upstream_pagination_obeys_shared_deadline(contract, monkeypatch):
         now[0] += 4
         return {"html_url": issue, "body": "statement", "user": {"login": "author"}}
     monkeypatch.setattr(policy, "_github_json", fetch)
-    with pytest.raises(ConfigError, match="budget exhausted"):
-        policy.sync_upstream_statements(path, issue, repository="owner/lib", deadline=13)
+    policy.import_upstream_statement(path, issue, repository="owner/lib", deadline=13)
+    with pytest.raises(ConfigError, match="no time left"):
+        policy.import_upstream_statement(path, issue, repository="owner/lib", deadline=13)
     assert len(calls) == 1 and calls[0][1] == 3
-
-
-def test_generation_stages_receive_only_reviewed_current_rules(contract, tmp_path):
-    from fbv3.config import Task
-    source, proxy, rule = contract
-    task = Task.from_dict({"name": "lib", "project": "lib", "stages": ["policy"], "source_dir": str(source),
-                           "triage": {"security_proxy": str(proxy)}})
-    policy.propose_rules(proxy, "lib", source, [rule])
-    assert policy.generation_context(task, source) == ""
-    policy.review_rule(proxy, rule["id"], source, accept=True)
-    context = policy.generation_context(task, source)
-    assert rule["quote"] in context and rule["source"] in context and '"out_of_scope"' in context
-    (source / "SECURITY.md").write_text("Changed threat model.\n")
-    assert policy.generation_context(task, source) == ""
-
-
-def test_policy_stage_preserves_analysis_and_keeps_proposals_inactive(contract, tmp_path):
-    from types import SimpleNamespace
-    from fbv3 import policy_stage
-    from fbv3.config import Task
-    from fbv3.store import Store
-    source, proxy, rule = contract
-    root = tmp_path / "run"
-    session = root / "session/out"
-    session.mkdir(parents=True)
-    (session / "policy_candidates.json").write_text(json.dumps({"rules": [rule], "notes": "Read SECURITY.md."}))
-    task = Task.from_dict({"name": "lib", "project": "lib", "source_dir": str(source), "stages": ["policy"],
-                           "triage": {"security_proxy": str(proxy)}})
-    class Pool:
-        def run(self, role, **kwargs):
-            assert role == "policy_analyst" and kwargs["ctx"]["security_proxy"] == str(proxy)
-            return SimpleNamespace(session_id="test", status="completed", out_dir=session)
-    workspace = SimpleNamespace(path=lambda rel: source if rel == "src" else root / rel,
-                                container="test", root=root)
-    store = Store(root)
-    store.start_run("lib", task.to_dict())
-    result = policy_stage.run(task, store, Pool(), workspace, run_id=store.run_id, run_dir=root)
-    assert result["status"] == "completed" and result["proposals"][0]["status"] == "pending_review"
-    assert (root / "results/policy/derivation.json").is_file()
-    assert not policy.load_policy(proxy, source, "lib")["active_rules"]
-    store.close()

@@ -40,8 +40,7 @@ def test_real_known_security_defect_gets_independent_impact_review():
     log = root / "commands.log"
     # Configure the actual model roles; there is no recorded-model
     # response or injected verdict in this acceptance journey.
-    args = ["triage", run, "--finding", case["finding"], "--budget", "20", "--backend", case["backend"], "--set", "agents.fallback=false",
-            "--set", "triage.enabled=true", "--set", "triage.upstream_lookup=true"]
+    args = ["triage", run, "--finding", case["finding"], "--time-limit", "20m", "--backend", case["backend"]]
     if case.get("daybreak"):
         args += ["--daybreak"]
     if case["backend"] == "local":
@@ -49,11 +48,6 @@ def test_real_known_security_defect_gets_independent_impact_review():
             args += ["--local-url", case["local_url"]]
         if case.get("local_model"):
             args += ["--local-model", case["local_model"]]
-        settings = case.get("local_settings", {})
-        assert isinstance(settings, dict) and set(settings) <= {
-            "max_output_tokens", "context_tokens", "reasoning_effort", "sampling"}
-        for key, value in settings.items():
-            args += ["--set", "agents.local." + key + "=" + json.dumps(value)]
     run_cli(*args, timeout=1320, log_path=log)
     record = json.loads((finding / "triage.json").read_text())
     impact = json.loads((finding / "security_impact.json").read_text())
@@ -76,7 +70,6 @@ def test_real_known_security_defect_gets_independent_impact_review():
     assert "Independent security impact" in text and impact["limitations"] in text
     checked = json.loads(run_cli("findings", run, case["finding"], "--json", log_path=log).stdout)[0]
     assert checked["blocked_by"] == ["new_upstream_issue"] and not checked["reportable"]
-    run_cli("verify-report", run, "--finding", case["finding"], "--json", log_path=log)
     archive = root / "reviewed-report.tar.gz"
     run_cli("export", run, "--finding", case["finding"], "-o", archive, log_path=log)
     delivered = inspect_archive(archive)

@@ -2,8 +2,8 @@ import subprocess
 
 import pytest
 
-from fbv3.provenance import RUNTIME_RESOURCES, code_repository
-from fbv3.source import git_environment
+from fbv3.common.provenance import code_repository
+from fbv3.common.source import git_environment
 
 
 def git(root,*args):
@@ -14,7 +14,7 @@ def git(root,*args):
 
 def contents(root):
     return {p.relative_to(root).as_posix():p.read_bytes() for p in root.rglob("*")
-            if p.is_file() and (p.suffix==".py" or p.relative_to(root).as_posix() in RUNTIME_RESOURCES) and ".git" not in p.parts}
+            if p.is_file() and not {".git",".gitignore","README.md"} & set(p.parts)}
 
 
 @pytest.mark.parametrize("algorithm", ["sha1","sha256"])
@@ -36,7 +36,7 @@ def test_code_revision_is_bound_to_actual_tracked_package_bytes(tmp_path,algorit
     (package/"jvm/jazzer.Dockerfile").write_text('FROM example@sha256:original\n',encoding="utf-8")
     (package/"jvm/coverage-counters.patch").write_text("original patch\n",encoding="utf-8")
     (repository/".gitignore").write_text("ignored.py\n",encoding="utf-8")
-    git(repository,"add",".")
+    git(repository,"add","." if nested else ":!.gitignore")
     git(repository,"commit","-qm","original code")
     revision=git(repository,"rev-parse","HEAD")
     expected={"code_revision":revision,"code_dirty":False}

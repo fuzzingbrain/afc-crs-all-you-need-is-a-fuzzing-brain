@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from business_helpers import assert_git_source, inspect_archive, local_settings_args, run_cli
+from business_helpers import assert_git_source, inspect_archive, run_cli
 
 pytestmark = pytest.mark.agent
 
@@ -52,7 +52,7 @@ def test_real_yyjson_lg_discovery_uses_the_documented_public_api():
     log_path = root / (run.name + ".log")
     minutes = "20" if backend == "local" else "5"
     run_cli("scan", "https://github.com/" + repository + ".git", "--revision", revision,
-            "--stage", "threat_model_discovery", "--profile", "small", "--budget", minutes, "--backend", backend, "--set", "agents.fallback=false", *local_settings_args(backend), "-o", run,
+            "--stage", "threat_model_discovery", "--profile", "small", "--time-limit", minutes + "m", "--language", "c", "--backend", backend, "-o", run,
             timeout=int(minutes) * 60 + 120, log_path=log_path)
     summary = json.loads((run / "result.json").read_text())
     assert summary["status"] == "completed" and summary["source"]["source_commit"] == revision
@@ -83,15 +83,9 @@ def test_real_source_to_verified_report():
     daybreak = os.environ.get("FBV3_TEST_AGENT_DAYBREAK", "0")
     assert daybreak in {"0", "1"}, "FBV3_TEST_AGENT_DAYBREAK must be 0 or 1"
     assert daybreak != "1" or backend == "codex", "Daybreak requires the Codex backend"
-    prepare_policy = os.environ.get("FBV3_TEST_AGENT_PREPARE_POLICY", "0")
-    assert prepare_policy in {"0", "1"}, "FBV3_TEST_AGENT_PREPARE_POLICY must be 0 or 1"
     budget = os.environ.get("FBV3_TEST_AGENT_BUDGET", "20")
     minutes = float(budget)
     assert math.isfinite(minutes) and minutes > 0, "agent budget must be positive and finite"
-    duration = int(os.environ.get("FBV3_TEST_AGENT_DURATION", "600" if backend == "local" else "180"))
-    assert 0 < duration <= 1800, "invalid real-test fuzzing duration"
-    sanitizers = os.environ.get("FBV3_TEST_AGENT_SANITIZERS", "address").split(",")
-    assert "address" in sanitizers and set(sanitizers) <= {"address", "undefined", "memory"}
 
     # Keep the entire real run on failure, including prompts, build diagnostics,
     # crash inputs, and reports. Nothing belongs in pytest's disposable tmpdir.
@@ -100,19 +94,14 @@ def test_real_source_to_verified_report():
     run = root / (project + "-" + uuid.uuid4().hex[:12])
     archive = root / (run.name + ".tar.gz")
     log_path = root / (run.name + ".log")
-    policies = root / (run.name + "-policies")
 
     def invoke(*args):
         return run_cli(*args, timeout=max(180, int(minutes * 60) + 120), log_path=log_path)
 
     invoke("scan", "https://github.com/" + repository + ".git", "--revision", revision,
            *(["--lg-entry", requested_entry] if requested_entry else []),
-           "--profile", "small", "--budget", budget, "--duration", str(duration),
-           "--backend", backend, "--set", "agents.fallback=false",
-           *local_settings_args(backend),
-           "--set", "harness.sanitizers=" + json.dumps(sanitizers),
-           *(["--prepare-policy", "--set", "triage.policy_dir=" + json.dumps(str(policies))]
-             if prepare_policy == "1" else []),
+           "--language", language, "--profile", "small", "--time-limit", f"{round(minutes * 60)}s",
+           "--backend", backend,
            *(["--daybreak"] if daybreak == "1" else []), "-o", run)
     summary = json.loads((run / "result.json").read_text(encoding="utf-8"))
     assert summary["status"] == "completed", f"incomplete run: {run}"
@@ -127,33 +116,25 @@ def test_real_source_to_verified_report():
     assert any(entry.split("::")[-1] in public_entries for lg in threat_model["lgs"] for entry in lg["entry_functions"])
     if requested_entry:
         assert [lg["entry_functions"] for lg in threat_model["lgs"]] == [[requested_entry]]
-    assert any(h["status"] == "accepted" and set(h["builds"]) >= {"coverage", *sanitizers}
+    assert any(h["status"] == "accepted" and set(h["builds"]) >= {"coverage", "address"}
                for h in summary["harnesses"]), f"no independently accepted harness: {run}"
     assert summary["sessions"]["by_role"].get("builder", 0) > 0
     assert set(summary["sessions"]["by_backend"]) == {backend}
-    if prepare_policy == "1":
-        assert "policy" in summary["stages"] and summary["sessions"]["by_role"].get("policy_analyst", 0) > 0
-        derivation = json.loads((run / "results/policy/derivation.json").read_text())
-        assert derivation["status"] == "completed" and derivation["source_version"]["source_commit"] == revision
-        assert all(item["status"] == "pending_review" for item in derivation["proposals"])
-        proxy = Path(derivation["proxy"])
-        rules = yaml.safe_load(proxy.read_text())["rules"] if proxy.is_file() else []
-        assert {rule["id"] for rule in rules} == {item["id"] for item in derivation["proposals"]}
-        for rule in rules:
-            assert rule["reviewed"] is False
-            citation = re.fullmatch(r"DOC:([^#]+)#L([1-9][0-9]*)(?:-L?([1-9][0-9]*))?", rule["source"])
-            assert citation, "the isolated source-only policy needs a source-file citation"
-            relative, begin, end = citation.groups()
-            document = (run / "shared/src" / relative).resolve(strict=True)
-            assert document.is_relative_to((run / "shared/src").resolve())
-            contents = document.read_bytes()
-            assert hashlib.sha256(contents).hexdigest() == rule["source_sha256"]
-            excerpt = "\n".join(contents.decode("utf-8", "replace").splitlines()[int(begin)-1:int(end or begin)])
-            assert rule["quote"].strip() and rule["quote"].strip() in excerpt
-        checked = json.loads(run_cli("policy", "check", "--project", project,
-            "--src", run / "shared/src", "--policy-dir", policies,
-            expected=1 if rules else 0, log_path=log_path).stdout)
-        assert checked["active_rules"] == []
+    rules = json.loads((run / "results/security_rules.json").read_text())
+    assert rules["status"] == "completed", rules
+    if rules["read"]:
+        assert summary["sessions"]["by_role"].get("security_rules_reader", 0) > 0
+    saved = yaml.safe_load((run / "results/security_rules.yaml").read_text())["rules"]
+    for rule in (rule for rule in saved if rule["origin"] == "local" and rule["source"].startswith("DOC:")):
+        citation = re.fullmatch(r"DOC:([^#]+)#L([1-9][0-9]*)(?:-L?([1-9][0-9]*))?", rule["source"])
+        assert citation, "a rule needs the lines of the document it comes from"
+        relative, begin, end = citation.groups()
+        document = (run / "shared/src" / relative).resolve(strict=True)
+        assert document.is_relative_to((run / "shared/src").resolve())
+        contents = document.read_bytes()
+        assert hashlib.sha256(contents).hexdigest() == rule["source_sha256"]
+        excerpt = "\n".join(contents.decode("utf-8", "replace").splitlines()[int(begin)-1:int(end or begin)])
+        assert rule["quote"].strip() and rule["quote"].strip() in excerpt
     assert any(group["functions_analysed"] > 0 and group["coverage_final"]["functions_covered"] > 0
                for group in summary["harness_runs"]), f"no measured directed analysis: {run}"
     if requested_entry:
@@ -166,10 +147,8 @@ def test_real_source_to_verified_report():
 
     # Finding a vulnerability is not a pass criterion. Delivering verifiable
     # evidence, whether the run finds zero or more crashes, is.
-    invoke("summary", run, "--json")
     invoke("findings", run, "--json")
     invoke("export", run, "-o", archive)
-    invoke("verify-bundle", archive, "--json")
     delivered = inspect_archive(archive)
     assert delivered["documents"]["results/source.json"]["source_commit"] == revision
     assert delivered["documents"]["result.json"]["run_id"] == summary["run_id"]

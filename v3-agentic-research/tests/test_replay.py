@@ -4,8 +4,9 @@ import tarfile
 
 import pytest
 
-from fbv3 import cli, replay, triage
-from fbv3.config import ConfigError
+from fbv3 import cli
+from fbv3.triage import replay, triage
+from fbv3.common.config import ConfigError
 
 TRACE = "ERROR: AddressSanitizer: heap-buffer-overflow\n    #0 0x123 in parse /src/parse.c:42:3\n"
 
@@ -40,7 +41,7 @@ def saved_report(tmp_path):
 
 
 def test_exported_report_can_reproduce_without_source_checkout_or_login(tmp_path, monkeypatch):
-    from fbv3.bundles import export_bundle
+    from fbv3.report.bundles import export_bundle
     root, finding, image = saved_report(tmp_path)
     archive = export_bundle(root)
     monkeypatch.setattr(triage, "_image_ref", lambda value, **kw: image)
@@ -52,9 +53,39 @@ def test_exported_report_can_reproduce_without_source_checkout_or_login(tmp_path
         return {"matched": True, "exit_code": 1}
     monkeypatch.setattr(triage, "run_reproducer", reproduce)
     out = tmp_path / "replayed"
-    assert cli.main(["reproduce", str(archive), "--timeout", "19", "-o", str(out)]) == 0
+    assert cli.main(["reproduce", str(archive), "--timeout", "19s", "-o", str(out)]) == 0
     assert json.loads((out / "reproduction.json").read_text())["matched"]
     assert (out / "report/results/findings/f/crash_input.bin").read_bytes() == b"input"
+
+
+def test_images_exported_beside_the_archive_are_loaded_first(tmp_path, monkeypatch):
+    from fbv3.report.bundles import export_bundle
+    from fbv3.triage import image_transfer
+    root, _, image = saved_report(tmp_path)
+    archive = export_bundle(root, tmp_path / "handover.tar.gz")
+    order = []
+    monkeypatch.setattr(image_transfer, "import_images", lambda directory, **kw: order.append(directory))
+    monkeypatch.setattr(triage, "_image_ref", lambda value, **kw: order.append("look") or image)
+    monkeypatch.setattr(replay.docker, "kill_run_containers", lambda value: 0)
+    monkeypatch.setattr(triage, "run_reproducer", lambda **kw: {"matched": True, "exit_code": 1})
+    assert cli.main(["reproduce", str(archive), "-o", str(tmp_path / "without")]) == 0 and set(order) == {"look"}
+    order.clear()
+    image_transfer.images_beside(archive).mkdir()
+    assert cli.main(["reproduce", str(archive), "-o", str(tmp_path / "with")]) == 0
+    assert order[0] == image_transfer.images_beside(archive) and "look" in order
+
+
+def test_another_image_is_used_only_when_the_user_allows_it(tmp_path, monkeypatch, capsys):
+    root, _, image = saved_report(tmp_path)
+    other = {"id": "other-id", "reference": "other", "requested": "other", "content_sha256": "different"}
+    monkeypatch.setattr(triage, "_image_ref", lambda value, **kw: other if value == "other" else image)
+    monkeypatch.setattr(replay.docker, "kill_run_containers", lambda value: 0)
+    monkeypatch.setattr(triage, "run_reproducer", lambda **kw: {"matched": True, "exit_code": 1})
+    given = ["reproduce", str(root), "--image", "other", "-o", str(tmp_path / "out")]
+    assert cli.main(given) == 2 and "--allow-image-change" in capsys.readouterr().err
+    assert cli.main([*given, "--allow-image-change"]) == 0
+    used = json.loads((tmp_path / "out/reproduction.json").read_text())["image"]
+    assert used["changed"] is True and used["original"]["id"] == "image-id"
 
 
 def test_modified_input_and_reproducer_are_rejected(tmp_path, monkeypatch):

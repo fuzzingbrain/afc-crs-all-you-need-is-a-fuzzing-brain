@@ -3,10 +3,10 @@ import json
 
 import pytest
 
-from fbv3.fuzz.coverage import FunctionRow
-from fbv3.fuzz.source_calls import SourceCalls, identity
-from fbv3.fuzz.written_names import add_written_names
-from fbv3.harness.reachability import check_entry
+from fbv3.core.fuzz.coverage import FunctionRow
+from fbv3.core.fuzz.source_calls import SourceCalls, identity
+from fbv3.core.fuzz.written_names import add_written_names
+from fbv3.harness.adversarial_probing.reachability import check_entry
 
 SOURCE = """#define png_free PRE_png_free
 static int before(void) { return 1; }
@@ -61,7 +61,7 @@ def test_call_sites_in_the_source_lead_to_the_renamed_function(rows):
 
 
 def test_agents_may_submit_the_written_name(rows, tmp_path, monkeypatch):
-    from fbv3.tools import server
+    from fbv3.agent.tools import server
     (tmp_path / "index.json").write_text(json.dumps([row.to_dict() for row in rows]))
     monkeypatch.setattr(server, "CTX", {"function_index": str(tmp_path / "index.json")})
     monkeypatch.setattr(server, "_out", lambda: tmp_path)

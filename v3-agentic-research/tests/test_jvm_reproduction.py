@@ -3,7 +3,7 @@ import zipfile
 
 import pytest
 
-from fbv3.jvm.reproduction import copy_dependencies
+from fbv3.core.jvm.reproduction import copy_dependencies
 
 
 def fixture(tmp_path):

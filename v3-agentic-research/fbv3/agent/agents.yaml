@@ -1,0 +1,242 @@
+# The only definition of FBv3's agents. Their prompts are in prompts.py.
+#
+#   backend    who runs it when the user picked `claude,codex`; otherwise it runs on what the user picked
+#   timeout    seconds one session may take (`local_timeout_factor` times as long on a local model)
+#   max_turns  model turns of one session
+#   parallel   sessions of this agent at the same time: of one harness in the directed stage,
+#              of the whole run everywhere else
+#   tools      what it may call besides its submit tool
+#   submit     the tool that hands in its result, and `saves`, the file the result ends up in
+#   steps      an agent that works in several steps has tools and a submit tool for each of them
+#   jvm        what differs for Java: only tools
+#   guidance   it also gets `guidance_tools` when context guidance is on
+#   condition  what breaker hands in when it works on one queued condition
+
+max_agents:            # sessions at the same time in one run, unless --max-agents says otherwise
+  local: 1
+  small: 1             # on the small profile, whatever the model
+  other: 10
+local_timeout_factor: 2
+
+local_model:           # how a local model is asked; the user picks its URL and name
+  family: auto
+  reasoning_format: auto
+  chat_template_kwargs: {}
+  max_output_tokens: 8192
+  context_tokens: 0    # 0: as much as the server provides
+  reasoning_effort: low
+  sampling: {}
+
+cloud_model:           # how a model of a cloud API is asked; the user picks its URL and name
+  max_output_tokens: 32768   # one answer, reasoning included
+  context_tokens: 200000     # at most, whatever the model could take: every turn sends the context again
+
+guidance_tools:
+  native: [read_seed_cov, query_call_graph, submit_context, submit_mutator, report_attempt, guidance_status,
+           queue_condition, condition_status, submit_condition_analysis, submit_condition_mutator]
+  jvm: [read_seed_cov, query_call_graph, trace_jvm_calls, submit_context, submit_mutator, guidance_status,
+        queue_condition, condition_status, submit_condition_analysis, submit_condition_mutator]
+
+# The content filter of the ChatGPT plan refuses the agents that reproduce or trigger a bug
+# (verifier, poc, breaker, fp_seed), as measured, and often ends the seed agent before its first
+# turn, so with both backends those run on Claude.
+agents:
+  lg_discoverer:
+    purpose: Choose one logic group worth exploring
+    backend: codex
+    timeout: 600
+    max_turns: 60
+    parallel: 1
+    tools: [exec]
+    submit: submit_lg
+    saves: lg.json
+
+  security_rules_reader:
+    purpose: Read what the upstream project says is, or is not, a security problem
+    backend: codex
+    timeout: 600
+    max_turns: 60
+    parallel: 1
+    tools: [exec]
+    submit: submit_security_rules
+    saves: security_rules.json
+
+  researcher:
+    purpose: Research the API of one logic group for its harness
+    backend: codex
+    timeout: 1200
+    max_turns: 60
+    parallel: 10
+    tools: [exec]
+    submit: submit_api_report
+    saves: api_report.json
+
+  harness:
+    purpose: Write, test and review one harness in one conversation
+    backend: claude
+    timeout: 1800
+    max_turns: 80
+    parallel: 10
+    steps:
+      harness_writer:
+        tools: [exec]
+        submit: submit_harness_code
+        saves: harness_code.json
+      harness_tester:
+        tools: [exec, run_target, reach_probe, create_seed]
+        submit: submit_point_tests
+        saves: point_tests.json
+      harness_adversarial_probing_review:
+        tools: [exec, run_target, reach_probe]
+        submit: submit_adversarial_probing_decision
+        saves: adversarial_probing_decision.json
+    jvm:
+      harness_tester:
+        tools: [exec, jvm_probe, jvm_observe, inspect_jvm_class, create_seed]
+      harness_adversarial_probing_review:
+        tools: [exec, jvm_probe, jvm_observe, inspect_jvm_class]
+
+  builder:
+    purpose: Choose the base and write the build recipe of the project and its harnesses
+    backend: claude
+    timeout: 1800
+    max_turns: 80
+    parallel: 1
+    steps:
+      builder_base:
+        tools: [exec]
+        submit: submit_base
+        saves: recipe.json
+      builder:
+        tools: [exec]
+        submit: submit_recipe
+        saves: recipe.json
+
+  seed:
+    purpose: Write the first inputs of a harness
+    backend: claude
+    timeout: 900
+    max_turns: 40
+    parallel: 1
+    tools: [exec, run_target, reach_probe, create_seed]
+    guidance: [native, jvm]
+    jvm:
+      tools: [exec, jvm_probe, jvm_observe, inspect_jvm_class, create_seed]
+      submit: submit_report
+      saves: report.md
+
+  mapper:
+    purpose: Choose the functions of a harness to analyse first
+    backend: codex
+    timeout: 1200
+    max_turns: 60
+    parallel: 1
+    tools: [exec, reach_probe, submit_functions]
+
+  breaker:
+    purpose: Get fuzzing past the code it is stuck at
+    backend: claude
+    timeout: 1200
+    max_turns: 60
+    parallel: 1
+    tools: [exec, run_target, reach_probe, coverage_frontier, create_seed]
+    guidance: [native, jvm]
+    condition:
+      analyze: {submit: submit_condition_analysis, saves: condition-result.json}
+      mutate: {submit: submit_condition_mutator, saves: condition-result.json}
+    jvm:
+      tools: [exec, jvm_probe, jvm_observe, inspect_jvm_class]
+      submit: submit_report
+      saves: report.md
+
+  finder:
+    purpose: Look for vulnerabilities in one function
+    backend: codex
+    timeout: 900
+    max_turns: 40
+    parallel: 1
+    tools: [exec, run_target, reach_probe, submit_vh]
+    submit: submit_assessment
+    saves: finder_assessment.json
+    guidance: [jvm]
+    jvm:
+      tools: [exec, jvm_probe, jvm_observe, inspect_jvm_class, create_seed, submit_vh]
+      submit: submit_jvm_assessment
+      saves: finder_assessment.json
+
+  verifier:
+    purpose: Check one hypothesis against the source
+    backend: claude
+    timeout: 1200
+    max_turns: 60
+    parallel: 1
+    tools: [exec, run_target, reach_probe]
+    submit: submit_verdict
+    saves: verdict.json
+    guidance: [native]
+    jvm:
+      tools: [exec, jvm_probe, jvm_observe, inspect_jvm_class]
+
+  poc:
+    purpose: Trigger one verified hypothesis
+    backend: claude
+    timeout: 1500
+    max_turns: 80
+    parallel: 1
+    tools: [exec, run_target, reach_probe, create_seed, create_poc]
+    submit: submit_poc
+    saves: poc_result.json
+    guidance: [native]
+    jvm:
+      tools: [exec, jvm_probe, jvm_observe, inspect_jvm_class, create_seed]
+      submit: submit_report
+      saves: report.md
+
+  fp_seed:
+    purpose: Turn a rejected hypothesis into inputs that reach its code
+    backend: claude
+    timeout: 900
+    max_turns: 40
+    parallel: 1
+    tools: [exec, run_target, reach_probe, create_seed]
+    guidance: [native]
+
+  triager:
+    purpose: Find the root cause of a crash and reproduce it in production use
+    backend: claude
+    timeout: 1200
+    max_turns: 80
+    parallel: 1
+    tools: [exec, run_target, verify_reproducer]
+    submit: submit_triage
+    saves: triage.json
+
+  crash_auditor:
+    purpose: Audit the harness and the path of one crash
+    backend: claude
+    timeout: 900
+    max_turns: 50
+    parallel: 1
+    tools: [exec, run_target]
+    submit: submit_path_audit
+    saves: path_audit.json
+
+  production_reviewer:
+    purpose: Review the submitted reproduction independently
+    backend: claude
+    timeout: 900
+    max_turns: 50
+    parallel: 1
+    tools: [exec]
+    submit: submit_production_review
+    saves: production_review.json
+
+  security_reviewer:
+    purpose: Judge attacker control and impact independently
+    backend: claude
+    timeout: 900
+    max_turns: 50
+    parallel: 1
+    tools: [exec]
+    submit: submit_security_impact
+    saves: security_impact.json

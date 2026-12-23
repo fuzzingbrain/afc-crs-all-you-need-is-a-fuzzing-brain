@@ -15,9 +15,10 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from fbv3.budget import BudgetExpired, ProviderRefusal, remaining_timeout
-from fbv3.harness.checks import submission_gaps
-from fbv3.harness.environment import EnvironmentUnavailable
+from fbv3.common import constants
+from fbv3.common.time_limit import TimeLimitReached, ProviderRefusal, remaining_timeout
+from fbv3.harness.adversarial_probing.checks import submission_gaps
+from fbv3.harness.build.environment import EnvironmentUnavailable
 from fbv3.harness.model import ACCEPTED, ADVERSARIAL_PROBING, BUILD, CHANGE, DEFERRED, FAILED, PENDING, WRITE, Harness
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ class HarnessStage:
         def one(harness):
             try:
                 action(harness)
-            except BudgetExpired:  # includes a provider refusal: the whole stage ends
+            except TimeLimitReached:  # includes a provider refusal: the whole stage ends
                 raise
             except Exception as exc:  # noqa: BLE001 -- recorded as this harness's reason
                 logger.exception("harness %s failed", harness.name)
@@ -82,7 +83,7 @@ class HarnessStage:
             for future in [pool.submit(one, harness) for harness in harnesses]:
                 try:
                     future.result()
-                except BudgetExpired as exc:
+                except TimeLimitReached as exc:
                     ended.append(exc)
         if ended:
             raise next((exc for exc in ended if isinstance(exc, ProviderRefusal)), ended[0])
@@ -96,11 +97,11 @@ class HarnessStage:
             while pending := [h for h in harnesses if h.status == PENDING]:
                 # Everyone finishes this round first; then one build serves them all.
                 self._each([h for h in pending if h.next_step != BUILD], self._advance)
-                for group in batches([h for h in harnesses if h.status == PENDING and h.next_step == BUILD], self.cfg.max_per_build):
+                for group in batches([h for h in harnesses if h.status == PENDING and h.next_step == BUILD], constants.MAX_HARNESSES_PER_BUILD):
                     self._build(group)
         except ProviderRefusal:
             raise
-        except BudgetExpired as exc:
+        except TimeLimitReached as exc:
             for harness in harnesses:
                 if harness.status == PENDING:
                     self._end(harness, DEFERRED, f"the run's time ended during {harness.stage}: {exc}")
@@ -124,7 +125,7 @@ class HarnessStage:
             if harness.research is None:
                 self._end(harness, FAILED, "no accepted API research report")
                 return
-        while harness.rounds_before_adversarial_probing < self.cfg.max_rounds_before_adversarial_probing:
+        while harness.rounds_before_adversarial_probing < constants.MAX_ROUNDS_BEFORE_ADVERSARIAL_PROBING:
             harness.rounds_before_adversarial_probing += 1
             self._step(harness, "write")
             if self._submit(harness):
@@ -151,7 +152,7 @@ class HarnessStage:
         recipe = self._known_recipe(group)
         previous, feedback = recipe or group[0].recipe, ""
         kinds, unavailable = {h.name: RECIPE for h in group}, ""  # why each one is still not built
-        for retry in range(self.cfg.max_retries_per_build + 1):
+        for retry in range(constants.MAX_RETRIES_PER_BUILD + 1):
             remaining_timeout(1, self.deadline, self.stopped)
             if recipe is None:
                 try:
@@ -208,7 +209,7 @@ class HarnessStage:
         harness.feedback = "Your last source did not compile. Fix the draft and submit it again:\n" + log
         if harness.adversarial_probing_rounds:
             self._next_round(harness, CHANGE)
-        elif harness.rounds_before_adversarial_probing < self.cfg.max_rounds_before_adversarial_probing:
+        elif harness.rounds_before_adversarial_probing < constants.MAX_ROUNDS_BEFORE_ADVERSARIAL_PROBING:
             harness.next_step = WRITE
         else:
             self._end(harness, FAILED, "no version built before Adversarial Probing: " + log[:2000])
@@ -225,7 +226,7 @@ class HarnessStage:
     # -- phase two: Adversarial Probing -------------------------------------------------------------------
 
     def _next_round(self, harness: Harness, then: str) -> None:
-        if harness.adversarial_probing_rounds < self.cfg.max_adversarial_probing_rounds:
+        if harness.adversarial_probing_rounds < constants.MAX_ADVERSARIAL_PROBING_ROUNDS:
             harness.adversarial_probing_rounds += 1
             harness.next_step = then
             self.store.save_harness(harness)
@@ -234,7 +235,7 @@ class HarnessStage:
         if harness.best_build is not None:
             self._finish(harness)
         else:
-            self._end(harness, FAILED, f"no version met the submission threshold in {self.cfg.max_adversarial_probing_rounds} Adversarial Probing rounds")
+            self._end(harness, FAILED, f"no version met the submission threshold in {constants.MAX_ADVERSARIAL_PROBING_ROUNDS} Adversarial Probing rounds")
 
     def _adversarial_probing_round(self, harness: Harness) -> None:
         version = harness.version(harness.last_good_build)

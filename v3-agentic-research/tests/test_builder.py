@@ -6,8 +6,8 @@ import struct
 
 import pytest
 
-from fbv3.build import builder
-from fbv3.sandbox import docker
+from fbv3.harness.build import builder
+from fbv3.common.sandbox import docker
 
 
 def test_the_marker_keeps_the_agents_line_numbers():
@@ -144,7 +144,7 @@ def test_environment_limits_never_increase_smaller_jobs(monkeypatch):
 
 def test_workspace_image_build_keeps_resource_limits_on_modern_docker(monkeypatch):
     import subprocess
-    from fbv3.sandbox import image
+    from fbv3.common.sandbox import image
     calls = []
     monkeypatch.setenv("DOCKER_BUILDKIT", "1")
     monkeypatch.setenv("FBV3_DOCKER_MEMORY_MB", "4096")
@@ -162,7 +162,7 @@ def test_workspace_image_build_keeps_resource_limits_on_modern_docker(monkeypatc
 @pytest.mark.parametrize("name,value", [("FBV3_DOCKER_MEMORY_MB", "0"),
     ("FBV3_DOCKER_MEMORY_MB", "bad"), ("FBV3_DOCKER_CPUS", "nan"), ("FBV3_DOCKER_CPUS", "-1")])
 def test_invalid_environment_resource_limits_fail_clearly(monkeypatch, name, value):
-    from fbv3.config import ConfigError
+    from fbv3.common.config import ConfigError
     monkeypatch.setenv(name, value)
     with pytest.raises(ConfigError, match="Docker|FBV3_DOCKER"):
         docker.resource_args(4096, 2)

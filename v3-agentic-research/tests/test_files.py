@@ -4,7 +4,7 @@ import stat
 
 import pytest
 
-from fbv3 import files
+from fbv3.common import files
 
 
 def test_failed_publication_preserves_previous_complete_file(tmp_path, monkeypatch):

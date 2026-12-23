@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.jvm import observation
-from fbv3.jvm.evidence import bundle_manifest, digest
+from fbv3.core.jvm import observation
+from fbv3.core.jvm.evidence import bundle_manifest, digest
 
 
 def test_observation_launcher_preserves_runtime_setup_and_shell_literals():
@@ -21,7 +21,7 @@ def test_observation_launcher_preserves_runtime_setup_and_shell_literals():
 
 
 def test_observation_retains_compile_failure_and_rejects_target_class_shadowing(tmp_path, monkeypatch):
-    from fbv3.sandbox import docker
+    from fbv3.common.sandbox import docker
     build, workspace = tmp_path / "runtime", tmp_path / "shared"
     (build / "project/p").mkdir(parents=True)
     (build / "project/p/Real.class").write_bytes(b"retained target")

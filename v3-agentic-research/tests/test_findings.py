@@ -1,32 +1,19 @@
 import json
 
-from fbv3 import cli, triage
-from fbv3.bundles import export_bundle
+from fbv3 import cli
+from fbv3.triage import triage
+from fbv3.report.bundles import export_bundle
 
 
 def test_report_readiness_separates_resolved_decisions_and_pending_evidence():
-    from fbv3 import report
+    from fbv3.report import report
     from test_sarif import evidence
     base = {**evidence(), "id": "f", "status": "confirmed"}
     assert report.reportability(base)["readiness"] == "ready"
     assert report.reportability({**base, "upstream_status": "known_issue"})["readiness"] == "held"
     assert report.reportability({**base, "status": "duplicate"})["readiness"] == "resolved"
     assert report.reportability({**base, "status": "out_of_scope", "production_verified": False})["readiness"] == "resolved"
-    assert report.reportability({**base, "status": "duplicate", "feedback_pending": True})["readiness"] == "needs_review"
     assert report.reportability({**base, "upstream_status": "known_issue", "verification_version": 0})["readiness"] == "needs_review"
-
-
-def test_stale_individual_answer_is_visible_even_for_a_known_issue(tmp_path):
-    from fbv3 import findings, policy
-    statements = [{"id": "first", "message": "old", "source": "upstream"}]
-    responses = [{"feedback_id": "first", "response": "checked", "evidence": "source:12"}]
-    record = {"id": "f", "status": "confirmed", "upstream_status": "known_issue",
-        "upstream_feedback": statements, "analysis": {"feedback_responses": responses},
-        "feedback_resolution": policy.evaluate_feedback(statements, responses)}
-    statements[0]["message"] = "edited upstream question"
-    result = findings.inspect_record(record, tmp_path)
-    assert result["feedback"] == {"total": 1, "answered": 0, "unanswered": ["first"], "pending": True}
-    assert "fbv3 triage" in result["next_step"]
 
 
 def saved(root, records):
@@ -63,7 +50,7 @@ def test_single_finding_and_empty_report_are_readable(tmp_path, capsys):
 
 def test_finding_paths_and_retriage_hints_use_the_host_workspace(monkeypatch):
     from pathlib import Path
-    from fbv3 import findings
+    from fbv3.report import findings
     monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\Users\Owner\FBv3")
     result = findings.inspect_record({"id": "f", "status": "needs_review"}, Path("/workspace/runs/example"))
     assert result["report"] == r"C:\Users\Owner\FBv3\runs\example\results\findings\f\report.md"

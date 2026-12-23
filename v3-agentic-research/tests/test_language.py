@@ -1,38 +1,38 @@
+"""The language is the user's to say: one of a few names, and never guessed."""
+
 import json
 
-from fbv3.config import Task
-from fbv3.language import resolve_language
+import pytest
+
+from fbv3 import cli
+from fbv3.common.config import ConfigError, Task
 
 
-def source(root):
-    root.mkdir(parents=True, exist_ok=True)
-    (root / "api.h").write_text("int parse_bytes(const char *data, unsigned size);\n")
-    (root / "api.c").write_text("int parse_bytes(const char *data, unsigned size) { return size; }\n")
-    return root
+def task(**values):
+    return Task.from_dict({"name": "p", "project": "p", "source_dir": "src", "backend": "claude", "stages": ["threat_model_discovery"], **values})
 
 
-def test_language_comes_from_the_primary_sources_before_tests(tmp_path):
-    src = source(tmp_path / "src")
-    (src / "tests").mkdir()
-    (src / "tests/example.cpp").write_text("// optional C++ test\n")
-    assert resolve_language(src)["language"] == "c"
-    (src / "parser.cpp").write_text("// core C++ source\n")
-    decision = resolve_language(src)
-    assert decision["language"] == "c++" and decision["reason"] == "source_files" and "parser.cpp" in decision["evidence"]
+@pytest.mark.parametrize("given,kept", [("c", "c"), ("c++", "c++"), ("cpp", "c++"), ("java", "java"), ("jvm", "jvm")])
+def test_each_name_is_accepted(given, kept):
+    assert task(language=given).language == kept
 
 
-def test_resolved_language_is_persisted_for_builds_and_continuations(tmp_path):
-    from fbv3.run import Runner
-    src = source(tmp_path / "src")
-    (src / "parser.cpp").write_text("// core C++ source\n")
-    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(src), "language": "auto",
-                           "stages": ["threat_model_discovery"]})
-    runner = Runner(task, out_dir=tmp_path / "run")
-    try:
-        runner.run_id = runner.store.start_run(task.name, task.to_dict())
-        runner._resolve_language(src)
-        assert task.language == "c++" and json.loads(runner.store.run()["task"])["language"] == "c++"
-        saved = json.loads((runner.run_dir / "results/language.json").read_text())
-        assert saved["requested"] == "auto" and saved["language"] == "c++" and saved["reason"] == "source_files"
-    finally:
-        runner.store.close()
+@pytest.mark.parametrize("values", [{}, {"language": ""}, {"language": "auto"}, {"language": "rust"}])
+def test_a_missing_or_unknown_language_says_what_to_write(values):
+    with pytest.raises(ConfigError, match="--language c, --language cpp .* --language jvm"):
+        task(**values)
+
+
+@pytest.mark.parametrize("target", [
+    ["https://github.com/zserge/jsmn.git"], ["."], ["--project", "p", "--image", "i"],
+    ["--project", "p", "--prebuilt", "out", "--binary", "fuzz"]])
+def test_no_way_to_name_a_target_starts_without_it(target, capsys):
+    assert cli.main(["scan", *target]) == 2
+    assert "the language is missing" in capsys.readouterr().err
+
+
+def test_a_task_file_can_set_it_and_the_command_line_wins(tmp_path):
+    saved = tmp_path / "task.json"
+    saved.write_text(json.dumps({"project": "p", "image": "i", "language": "jvm", "backend": "claude,codex"}))
+    parse = lambda *more: cli.task_from_args(cli.build_parser().parse_args(["scan", str(saved), *more]))
+    assert parse().language == "jvm" and parse("--language", "cpp").language == "c++"

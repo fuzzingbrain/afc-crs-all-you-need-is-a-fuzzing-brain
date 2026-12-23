@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from fbv3 import policy, upstream_advisories as advisory, upstream_repositories as repositories
-from fbv3.config import ConfigError
+from fbv3.discovery import policy
+from fbv3.triage import upstream_advisories as advisory, upstream_repositories as repositories
+from fbv3.common.config import ConfigError
 from test_upstream_advisories import URL, published, pom
 
 SHA = "acc44099f5f4af26ff86b4e4e4cc1c874e2dc5c4"
@@ -87,7 +88,7 @@ def test_non_github_maven_advisory_does_not_clear_missing_issue_search(tmp_path,
     monkeypatch.setattr(policy, "_fetch_github", lambda endpoint, deadline=None: [row])
     monkeypatch.setattr(repositories, "commit", lambda repository, address, deadline:
         {"url": address, "sha": SHA, "files": [], "files_retained": 0, "files_truncated": False})
-    from fbv3 import source as source_module
+    from fbv3.common import source as source_module
     monkeypatch.setattr(source_module, "git_metadata", lambda *args, **kwargs:
         {"source_repository_url": BITBUCKET + ".git"})
     result = policy.find_existing_issues(tmp_path / "policy/proxy.yaml", "", {}, source=source)
@@ -102,7 +103,7 @@ def test_non_github_maven_advisory_does_not_clear_missing_issue_search(tmp_path,
 
 @pytest.mark.skipif(os.environ.get("FBV3_TEST_PUBLIC_FORGE") != "1", reason="explicit public-network acceptance")
 def test_real_snakeyaml_advisory_matches_bitbucket_source_and_immutable_fixes(tmp_path):
-    from fbv3.source import git_metadata
+    from fbv3.common.source import git_metadata
     source = Path(os.environ["FBV3_TEST_SNAKEYAML_SOURCE"]).resolve()
     metadata = git_metadata(source)
     assert metadata["source_commit"] == "7f5106920d7754ecab734725ba577083e55c7204" and not metadata["source_dirty"]

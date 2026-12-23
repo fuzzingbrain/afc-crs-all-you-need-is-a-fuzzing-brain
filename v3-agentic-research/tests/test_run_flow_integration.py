@@ -11,8 +11,8 @@ import pytest
 from flow_helpers import LANGUAGES, ScriptedPool, make_task
 
 from fbv3.run import Runner
-from fbv3.sandbox import docker
-from fbv3.store import Store
+from fbv3.common.sandbox import docker
+from fbv3.common.store import Store
 
 pytestmark = pytest.mark.docker
 EXPOSING = b"Bcdefghijk"
@@ -57,7 +57,7 @@ class RunPool(ScriptedPool):
     @staticmethod
     def probe(ctx, out):
         """jvm_probe on the exposing input, as the session's own tool call would run it."""
-        from fbv3.jvm.probe import execute
+        from fbv3.core.jvm.probe import execute
         path = out / "input"
         path.write_bytes(EXPOSING)
         return execute({**ctx, "role": "poc", "session_id": out.parent.name}, path, 60, measure_coverage=False)

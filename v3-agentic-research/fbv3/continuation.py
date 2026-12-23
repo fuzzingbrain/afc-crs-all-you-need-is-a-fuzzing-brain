@@ -7,17 +7,16 @@ import logging
 import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from fbv3 import report
-from fbv3.config import ConfigError, Task
-from fbv3.store import Store
+from fbv3.common import settings
+from fbv3.common.config import ConfigError, Task
+from fbv3.common.store import Store
+from fbv3.common.time_limit import argument
 
 logger = logging.getLogger(__name__)
 
 
-def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), output: str = "",
-            duration: int | None = None, budget: float = 20, mode: str = "", backend: str = "",
-            no_triage: bool = False, restart: bool = False) -> Task:
-    from fbv3.cli import _apply_set, _budget_seconds, _select_backend
+def prepare(run_dir: Path, *, targets: list[str] | None = None, output: str = "", time_limit_s: int = 0,
+            mode: str = "", models: dict | None = None, restart: bool = False) -> Task:
     root = run_dir.resolve()
     if not (root / "fbv3.sqlite").is_file():
         raise ConfigError(f"no run found in {root}")
@@ -27,10 +26,7 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         if not rows:
             raise ConfigError(f"no run found in {root}")
         if rows[0]["status"] == "running":
-            from fbv3.display import absolute_path, cli_command
-            recover = cli_command("recover", absolute_path(root))
-            raise ConfigError("resume requires a finished run; stop the active scan first. "
-                              "If its orchestrator exited or the host restarted, run " + recover + " before resuming")
+            raise ConfigError("the scan is still running; stop it first with fbv3 cancel")
         data = json.loads(rows[0]["task"])
         original = Task.from_dict(data)
         source = root / "shared/src"
@@ -75,25 +71,11 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
         if restart:
             data.update(stages=list(original.stages), lgs=list(original.lgs), prebuilt=[],
                         builder_image=original.builder_image)
-        data.setdefault("limits", {})["wall_time_seconds"] = _budget_seconds(budget)
-        data.setdefault("directed", {})["corpus_dirs"] = []
-        if duration is not None:
-            data["directed"]["duration_seconds"] = duration
+        settings.limit_time(data, time_limit_s)
+        data["directed"]["corpus_dirs"] = []
         if mode:
             data["directed"]["mode"] = mode
-        if no_triage:
-            data.setdefault("triage", {})["enabled"] = False
-        if backend:
-            _select_backend(data, backend)
-        for item in overrides:
-            _apply_set(data, item)
-        import os
-        if os.environ.get("FBV3_HOST_WORKSPACE"):
-            from fbv3.container_cli import map_task_config
-            data = map_task_config(data, os.environ["FBV3_HOST_WORKSPACE"], Path.cwd())
-        else:
-            from fbv3.config import resolve_task_paths
-            data = resolve_task_paths(data, Path.cwd())
+        settings.choose_model(data, models or {})
         return Task.from_dict(data)
     finally:
         store.close()
@@ -104,8 +86,8 @@ def import_pending(task: Task, store: Store, groups, *, deadline=None, stopped=N
     if not task.parent_run_dir or not task.parent_run_id:
         return 0
     import sqlite3
-    from fbv3.budget import remaining_timeout
-    from fbv3.files import atomic_text
+    from fbv3.common.time_limit import remaining_timeout
+    from fbv3.common.files import atomic_text
 
     root = Path(task.parent_run_dir).resolve()
     groups = list(groups)
@@ -127,7 +109,7 @@ def import_pending(task: Task, store: Store, groups, *, deadline=None, stopped=N
         origin = previous.execute("SELECT value FROM run_metadata WHERE key='original_directory'").fetchone()
         original = origin[0]
         completed = []
-        from fbv3.directed.assessment import read as read_assessment
+        from fbv3.core.assessment import read as read_assessment
         for row in previous.execute(
                 "SELECT subject,session_dir FROM sessions WHERE scope='directed' AND role='finder' AND status='completed'"):
             remaining_timeout(1, deadline, stopped)
@@ -147,8 +129,8 @@ def import_pending(task: Task, store: Store, groups, *, deadline=None, stopped=N
     except (OSError, ValueError):
         old_source = new_source = None
     source_unchanged = bool(same_source and old_source and old_source == new_source)
-    if source_unchanged and task.directed.reuse_completed_analysis:
-        from fbv3.fuzz.runtime_identity import compatible
+    if source_unchanged:
+        from fbv3.core.fuzz.runtime_identity import compatible
         try:
             saved_continuation = json.loads((root / "results/continuation.json").read_text())
             ancestors = (saved_continuation.get("completed_functions") or {}) if saved_continuation.get("assessment_version") == 1 else {}
@@ -192,11 +174,11 @@ def _preserve_coverage(root: Path, destination: Path, groups, *, deadline=None, 
     """Retain real indexed profiles only for an identical coverage runtime."""
     import os
     import tempfile
-    from fbv3.budget import remaining_timeout
-    from fbv3.files import atomic_text
-    from fbv3.fuzz.coverage import measurement_key
-    from fbv3.fuzz.runtime_identity import compatible
-    from fbv3.triage import sha256
+    from fbv3.common.time_limit import remaining_timeout
+    from fbv3.common.files import atomic_text
+    from fbv3.core.fuzz.coverage import measurement_key
+    from fbv3.core.fuzz.runtime_identity import compatible
+    from fbv3.triage.triage import sha256
 
     retained = {}
     for group in groups:
@@ -235,7 +217,7 @@ def _preserve_coverage(root: Path, destination: Path, groups, *, deadline=None, 
             os.replace(temporary, target)
             temporary = ""
             atomic_text(target.parent / (prefix + ".current"), binary_sha + "\n")
-            from fbv3.fuzz.corpus_history import stage as stage_corpus_history
+            from fbv3.core.fuzz.corpus_history import stage as stage_corpus_history
             history = stage_corpus_history(root / "harnesses" / group.name, target.parent,
                                            run_root=root, key=key, identity=binary_sha)
             retained[group.name] = {"binary_sha256": binary_sha, "runtime_sha256": runtime_sha, "profile_sha256": profile_sha,
@@ -250,7 +232,7 @@ def _preserve_coverage(root: Path, destination: Path, groups, *, deadline=None, 
 
 def _preserve_lgs(root: Path, destination: Path, task: Task, groups) -> None:
     """The continued run's results/threat_model/lgs.json: the saved LGs whose builds are continued."""
-    from fbv3.files import atomic_text
+    from fbv3.common.files import atomic_text
     path = root / "results/threat_model/lgs.json"
     if path.is_symlink() or not path.resolve().is_relative_to(root):
         return
@@ -262,56 +244,41 @@ def _preserve_lgs(root: Path, destination: Path, task: Task, groups) -> None:
     lgs = [lg for lg in (saved.get("lgs") if isinstance(saved, dict) else None) or []
            if isinstance(lg, dict) and lg.get("harness") in names]
     atomic_text(destination / "results/threat_model/lgs.json", json.dumps({
-        "project": task.project, "method": saved.get("method", ""), "source": "continued",
+        "project": task.project, "source": "continued",
         "parent_run_id": task.parent_run_id, "status": "completed", "end_reason": "", "lgs": lgs,
     }, indent=2, ensure_ascii=False) + "\n")
 
 
 def command(args) -> int:
-    from fbv3.run import Runner, preflight
-    overrides = [*(["agents.codex_daybreak=true"] if args.daybreak else []),
-                 *(["agents.local.base_url=" + json.dumps(args.local_url)] if getattr(args, "local_url", None) else []),
-                 *(["agents.local.model=" + json.dumps(args.local_model)] if getattr(args, "local_model", None) else []), *args.set]
-    task = prepare(Path(args.run_dir), targets=args.target, overrides=overrides, output=args.output or "",
-                   duration=args.duration, budget=args.budget, mode=args.mode or "", backend=args.backend or "",
-                   no_triage=args.no_triage, restart=args.restart)
-    if args.dry_run:
-        print(json.dumps(task.to_dict(), indent=2))
-        return 0
-    deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
-    from fbv3.provenance import saved_images
-    from fbv3.triage import _image_ref, resolve_image
+    from fbv3.cli import start
+    from fbv3.common.provenance import saved_images
+    from fbv3.common.recovery import recover
+    from fbv3.triage.triage import _image_ref, resolve_image
+    recover(Path(args.run_dir))
+    task = prepare(Path(args.run_dir), targets=args.target, output=args.output or "", time_limit_s=args.time_limit or 0,
+                   mode=args.mode or "", models=vars(args), restart=args.restart)
+    limit = task.limits.time_limit_seconds
+    deadline = args.invoked_at + limit if limit else None
     saved = saved_images(Path(args.run_dir))
     for target in task.prebuilt:
-        for name, replacement in (("image", task.runner_image), ("build_image", task.builder_image)):
+        for name in ("image", "build_image"):
             if wanted := getattr(target, name):
-                setattr(target, name, resolve_image(saved.get(wanted) or _image_ref(wanted), replacement or wanted,
-                    allow_change=task.triage.allow_image_change, deadline=deadline)["reference"])
-    check = preflight(task, deadline=deadline)
-    print("preflight:\n" + check.text())
-    if not check.ok:
-        return 2
-    summary = Runner(task, deadline=deadline).run()
-    print(report.render(summary))
-    from fbv3.display import absolute_path
-    print("\nrun directory: " + absolute_path(summary["run_dir"]))
-    return 0 if summary["status"] == "completed" else 1
+                setattr(target, name, resolve_image(saved.get(wanted) or _image_ref(wanted), wanted,
+                                                    deadline=deadline)["reference"])
+    return start(task, check_only=args.check_only, invoked_at=args.invoked_at)
 
 
 def add_command(sub) -> None:
-    parser = sub.add_parser("resume", help="continue a finished hunt in a new run using its saved builds and corpus")
+    from fbv3.cli import add_model_args
+    from fbv3.common.config import MODES
+    parser = sub.add_parser("resume", help="continue a finished scan in a new run using its saved builds and corpus")
     parser.add_argument("run_dir")
-    parser.add_argument("--target", action="append", default=[], help="saved harness to continue (repeatable; default all)")
+    parser.add_argument("--target", action="append", default=[], metavar="NAME", help="saved harness to continue (repeatable; default all)")
     parser.add_argument("--restart", action="store_true", help="write the harnesses anew from the saved source and LGs")
-    parser.add_argument("--duration", type=int, help="fuzzing seconds per target")
-    parser.add_argument("--budget", type=float, default=20, metavar="MINUTES")
-    parser.add_argument("--mode", choices=("directed", "baseline"))
-    parser.add_argument("--backend", choices=("claude", "codex", "local"))
-    from fbv3.cli import add_local_args
-    add_local_args(parser)
-    parser.add_argument("--daybreak", action="store_true", help="request the account's approved Codex Daybreak access")
-    parser.add_argument("--no-triage", action="store_true")
-    parser.add_argument("--set", action="append", default=[], metavar="a.b=value")
-    parser.add_argument("-o", "--output", help="new run directory")
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--time-limit", type=argument, metavar="TIME",
+                        help="limit for the whole run, such as 90m or 2h (default: 30 minutes of fuzzing per harness)")
+    parser.add_argument("--mode", choices=MODES, help="directed, or baseline: fuzz without agents steering (default: as before)")
+    add_model_args(parser)
+    parser.add_argument("-o", "--output", metavar="DIR", help="new run directory")
+    parser.add_argument("--check-only", action="store_true", help="check everything, print the final settings, and start nothing")
     parser.set_defaults(func=command)

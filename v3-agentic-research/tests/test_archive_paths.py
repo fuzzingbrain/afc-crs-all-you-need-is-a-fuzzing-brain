@@ -3,8 +3,8 @@ import tarfile
 
 import pytest
 
-from fbv3 import replay
-from fbv3.config import ConfigError
+from fbv3.triage import replay
+from fbv3.common.config import ConfigError
 
 
 def archive(tmp_path, names, links=()):

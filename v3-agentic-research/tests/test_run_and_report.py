@@ -13,9 +13,11 @@ import signal
 
 import pytest
 
-from fbv3 import report, run as runmod
-from fbv3.config import ConfigError, Task
-from fbv3.store import Store
+from fbv3.common import constants
+from fbv3.report import report
+from fbv3 import run as runmod
+from fbv3.common.config import ConfigError, Task
+from fbv3.common.store import Store
 from harness_helpers import finished
 
 
@@ -26,7 +28,7 @@ def task(tmp_path, **kw) -> Task:
     coverage = tmp_path / "coverage"
     coverage.mkdir(exist_ok=True)
     (coverage / "fuzz").write_bytes(b"\x7fELF coverage")
-    data = {"name": "t", "project": "zlib", "stages": ["directed"],
+    data = {"name": "t", "project": "zlib", "language": "c", "backend": "claude,codex", "stages": ["directed"],
             "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(out), "coverage_out": str(coverage)}]}
     data.update(kw)
     return Task.from_dict(data)
@@ -54,7 +56,7 @@ def stub(monkeypatch):
     monkeypatch.setattr(runmod.image, "ensure_image", lambda *a, **k: "fbv3-ws:test")
 
     # Preparing an image is its own test; here every target finds the default one.
-    from fbv3.harness import environment
+    from fbv3.harness.build import environment
     monkeypatch.setattr(environment, "default_image", lambda task, **_: "img")
     monkeypatch.setattr(environment, "add_tools", lambda task, image, **_: image)
 
@@ -78,33 +80,33 @@ def test_preflight_accepts_a_header_only_cpp_library(tmp_path, stub):
     source = tmp_path / "header-only"
     source.mkdir()
     (source / "parser.hpp").write_text("inline int parse() { return 0; }\n")
-    t = task(tmp_path, source_dir=str(source), language="auto", stages=["harness"], prebuilt=[], lgs=[{"entry_functions": ["parse"]}])
+    t = task(tmp_path, language="cpp", source_dir=str(source), stages=["harness"], prebuilt=[], lgs=[{"entry_functions": ["parse"]}])
     pre = runmod.preflight(t)
     assert pre.ok, pre.text()
     assert "1 C/C++ source/header files" in pre.text()
 
 
-def test_preflight_fails_on_a_missing_image(tmp_path, stub):
-    pre = runmod.preflight(task(tmp_path, builder_image="nope"))
-    assert not pre.ok and "docker pull nope" in pre.text()
+def test_a_named_image_that_is_missing_is_downloaded(tmp_path, stub, monkeypatch):
+    from fbv3.harness.build import environment
+    pulled = []
 
-
-def test_only_images_the_user_named_must_be_there(tmp_path, stub):
-    assert runmod.preflight(task(tmp_path)).ok
+    def pull(image, **kw):
+        if image == "nope":
+            raise environment.EnvironmentUnavailable("could not download nope: no such image")
+        pulled.append(image)
+        return image
+    monkeypatch.setattr(environment, "pull", pull)
+    assert runmod.preflight(task(tmp_path)).ok and not pulled
     t = task(tmp_path, runner_image="gone")
-    assert not runmod.preflight(t).ok and "docker pull gone" in runmod.preflight(t).text()
-    t = task(tmp_path)
     t.prebuilt[0].build_image = "gone-too"
-    assert not runmod.preflight(t).ok and "docker pull gone-too" in runmod.preflight(t).text()
-
-
-def test_a_runner_image_is_only_for_targets_the_user_built(tmp_path, stub):
-    source = tmp_path / "source"
-    source.mkdir()
-    (source / "parse.c").write_text("int parse(void);\n")
-    t = task(tmp_path, source_dir=str(source), runner_image="runner", stages=["harness"], prebuilt=[],
-             lgs=[{"entry_functions": ["parse"]}])
-    assert not runmod.preflight(t).ok and "--prebuilt" in runmod.preflight(t).text()
+    # Checking only starts nothing, a download included.
+    checked = runmod.preflight(t, build_image=False)
+    assert checked.ok and "gone is not here yet; the scan downloads it" in checked.text() and not pulled
+    assert runmod.preflight(t).ok and sorted(pulled) == ["gone", "gone-too"]
+    # Reviewing a saved run needs the image now.
+    assert runmod.preflight(t, build_image=False, triage_only=True).ok and pulled[-1] == "gone"
+    missing = runmod.preflight(task(tmp_path, builder_image="nope"))
+    assert not missing.ok and "could not download nope" in missing.text()
 
 
 def test_retriage_preflight_needs_saved_runtime_but_not_hunt_inputs(tmp_path, stub):
@@ -124,24 +126,16 @@ def test_retriage_preflight_needs_saved_runtime_but_not_hunt_inputs(tmp_path, st
     assert not replay.ok and "does not exist" in replay.text()
 
 
-def test_one_subscription_is_enough_and_moves_every_role_to_it(tmp_path, stub):
-    # Two backends is a default, not a requirement. A reader with one plan was
-    # being told to fix an error that was only ever an opportunity.
-    stub["logins"].pop("codex")
-    t = task(tmp_path, builder_image="img", runner_image="runner")
-    assert any(rc.backend == "codex" for rc in t.agents.roles.values())
+@pytest.mark.parametrize("picked, missing, ok", [("claude", "codex", True), ("codex", "codex", False), ("claude,codex", "codex", False)])
+def test_every_picked_backend_must_work_and_no_other_is_asked(tmp_path, stub, picked, missing, ok):
+    stub["logins"].pop(missing)
+    t = task(tmp_path, builder_image="img", runner_image="runner", backend=picked)
+    before = {role: rc.backend for role, rc in t.agents.roles.items()}
     pre = runmod.preflight(t)
-    assert pre.ok, pre.text()
-    assert "every role runs on claude" in pre.text()
-    assert {rc.backend for rc in t.agents.roles.values()} == {"claude"}
-    assert t.agents.fallback is False  # nothing left to fail over to
-
-
-def test_the_roles_that_moved_are_named(tmp_path, stub):
-    stub["logins"].pop("claude")
-    pre = runmod.preflight(task(tmp_path, builder_image="img", runner_image="runner"))
-    assert pre.ok and "every role runs on codex" in pre.text()
-    assert "verifier" in pre.text() and "finder" not in pre.text()
+    assert pre.ok is ok, pre.text()
+    assert (f"{missing} is not logged in" in pre.text()) is not ok
+    assert "and on nothing else" in pre.text()
+    assert {role: rc.backend for role, rc in t.agents.roles.items()} == before
 
 
 def test_no_subscription_at_all_still_fails(tmp_path, stub):
@@ -151,22 +145,14 @@ def test_no_subscription_at_all_still_fails(tmp_path, stub):
     assert "claude is not logged in" in pre.text() and "codex is not logged in" in pre.text()
 
 
-def test_both_logins_are_left_alone(tmp_path, stub):
-    t = task(tmp_path, builder_image="img", runner_image="runner")
-    before = {r: rc.backend for r, rc in t.agents.roles.items()}
-    assert runmod.preflight(t).ok
-    assert {r: rc.backend for r, rc in t.agents.roles.items()} == before
-    assert t.agents.fallback is True
-
-
 def test_requested_daybreak_is_visible_in_preflight(tmp_path, stub, monkeypatch):
-    t = task(tmp_path, builder_image="img", runner_image="runner", agents={"codex_daybreak": True})
+    t = task(tmp_path, builder_image="img", runner_image="runner", daybreak=True)
     monkeypatch.setattr(runmod.auth, "check_codex_daybreak", lambda: "requested; provider verifies access")
     result = runmod.preflight(t)
     assert result.ok and "Codex Daybreak" in result.text()
     stub["logins"].pop("codex")
     result = runmod.preflight(t)
-    assert not result.ok and "no Codex backend" in result.text()
+    assert not result.ok and "codex is not logged in" in result.text()
 
 
 def test_preflight_fails_without_docker(tmp_path, stub):
@@ -188,7 +174,7 @@ def test_preflight_stops_starting_checks_when_its_shared_budget_expires(tmp_path
     monkeypatch.setattr(runmod.auth, "CHECKS", {"codex": lambda: pytest.fail("login started after deadline"),
                                                "claude": lambda: pytest.fail("login started after deadline")})
     pre = runmod.preflight(task(tmp_path), deadline=101.0)
-    assert not pre.ok and "BudgetExpired" in pre.text()
+    assert not pre.ok and "TimeLimitReached" in pre.text()
     assert len(calls) == 1 and calls[0][1] == 1
 
 
@@ -200,17 +186,6 @@ def test_preflight_checks_the_prebuilt_paths(tmp_path, stub):
     t = task(tmp_path)
     t.prebuilt[0].harness_sources = ("/nope/h.c",)
     assert "not found" in runmod.preflight(t).text()
-
-
-def test_preflight_only_checks_the_backends_a_task_uses(tmp_path, stub):
-    stub["logins"].pop("codex")
-    t = task(tmp_path, runner_image="runner", agents={"fallback": False, "roles": {
-        r: {"backend": "claude"} for r in ("lg_discoverer", "researcher", "harness", "builder", "seed",
-                                           "mapper", "breaker", "finder", "verifier", "poc", "fp_seed")}})
-    assert runmod.preflight(t).ok
-
-
-# -- the result file ---------------------------------------------------------------------------
 
 
 def filled_store(tmp_path):
@@ -323,7 +298,7 @@ def test_render_mentions_the_crashes_and_the_failures(tmp_path):
 
 @pytest.mark.parametrize("explicit", [False, True])
 def test_failed_lg_discovery_does_not_invent_an_automatic_entry(tmp_path, stub, monkeypatch, explicit):
-    from fbv3 import lg_discovery
+    from fbv3.discovery import lg_discovery
     source = tmp_path / "src"
     source.mkdir()
     (source / "api.h").write_text("int parse(const char *data);\n")
@@ -369,8 +344,8 @@ def test_a_run_writes_a_result_even_when_a_stage_explodes(tmp_path, stub, monkey
 
 
 def test_security_refusal_stops_and_preserves_a_readable_report(tmp_path, stub, monkeypatch):
-    from fbv3.budget import ProviderRefusal
-    from fbv3.runtime.session import SessionResult
+    from fbv3.common.time_limit import ProviderRefusal
+    from fbv3.agent.session import SessionResult
     t = task(tmp_path, output=str(tmp_path / "refused"))
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
@@ -389,7 +364,7 @@ def test_security_refusal_stops_and_preserves_a_readable_report(tmp_path, stub, 
 
 
 def test_whole_run_budget_stops_work_preserves_report_and_restores_signals(tmp_path, stub, monkeypatch):
-    t = task(tmp_path, output=str(tmp_path / "limited"), limits={"wall_time_seconds": 1})
+    t = task(tmp_path, output=str(tmp_path / "limited"), limits={"time_limit_seconds": 1})
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
     removed = []
@@ -406,7 +381,7 @@ def test_whole_run_budget_stops_work_preserves_report_and_restores_signals(tmp_p
     before = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
     runner = runmod.Runner(t)
     summary = runner.run()
-    assert summary["status"] == "incomplete" and "budget exhausted" in summary["end_reason"]
+    assert summary["status"] == "incomplete" and "the time limit was reached" in summary["end_reason"]
     assert runner.pool.stopped.is_set() and runner.pool.deadline is not None
     assert removed and set(removed) == {summary["run_id"]}
     assert (tmp_path / "limited/report.md").is_file()
@@ -451,20 +426,22 @@ def test_shared_exploration_deadline_reserves_triage_once(tmp_path, monkeypatch)
         runner.pool.deadline = 1300.0
         assert directed_reserve(t, runner.store, 1300.0) == 700.0
         assert runner._exploration_deadline() == 700.0
-        t.triage.enabled = False
-        assert runner._exploration_deadline() == 1300.0 - runmod.CLOSING_SECONDS
-        t.triage.enabled = True
-        t.triage.reserve_seconds = 0
-        assert runner._exploration_deadline() == 1300.0 - runmod.CLOSING_SECONDS
+        monkeypatch.setattr(constants, "TRIAGE_RESERVE_SECONDS", 0)
+        assert runner._exploration_deadline() == 1300.0 - constants.CLOSING_SECONDS
         t.directed.duration_seconds = 30
         assert directed_reserve(t, runner.store, 1300.0) == 1270.0
     finally:
         runner.store.close()
 
 
+class NoCrashes:
+    def idle(self):
+        return False  # keep the time shares of these tests: nothing gets the triage reserve
+
+
 def multi_runner(tmp_path, count, width):
     t = task(tmp_path, output=str(tmp_path / "parallel"),
-             directed={"parallelism": width, "duration_seconds": 43200}, triage={"enabled": False})
+             directed={"parallelism": width, "duration_seconds": 43200})
     t.prebuilt = [type(t.prebuilt[0])(**{**vars(t.prebuilt[0]), "name": f"harness{i}"}) for i in range(count)]
     runner = runmod.Runner(t)
     runner.shared = runmod.Workspace(root=runner.run_dir / "shared", run_id="r").layout()
@@ -473,7 +450,8 @@ def multi_runner(tmp_path, count, width):
 
 @pytest.mark.parametrize("count,width", [(15, 5), (10, 10), (3, 2), (2, 1), (2, 10)])
 def test_parallel_harnesses_share_deadlines_and_preserve_order(tmp_path, monkeypatch, count, width):
-    monkeypatch.setattr(runmod, "CLOSING_SECONDS", 0)
+    monkeypatch.setattr(constants, "CLOSING_SECONDS", 0)
+    monkeypatch.setattr(constants, "TRIAGE_RESERVE_SECONDS", 0)
     import threading
     runner = multi_runner(tmp_path, count, width)
     groups = runner._usable([])
@@ -496,7 +474,7 @@ def test_parallel_harnesses_share_deadlines_and_preserve_order(tmp_path, monkeyp
             return {"harness": self.harness.name, "crashes": 0}
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
     try:
-        assert not runner._explore(groups, src=tmp_path)
+        assert not runner._explore(groups, src=tmp_path, triage=NoCrashes())
         assert [g["harness"] for g in runner._harness_runs] == [g.name for g in groups]
         for i, group in enumerate(groups):
             assert seen[group.name] == (100 + (1+i//width)*seconds, runner.run_dir / "harnesses" / group.name)
@@ -528,7 +506,7 @@ def test_parallel_slot_refills_before_other_worker_finishes(tmp_path, monkeypatc
             return {"harness": self.name}
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
     try:
-        assert not runner._explore(groups, src=tmp_path)
+        assert not runner._explore(groups, src=tmp_path, triage=NoCrashes())
         assert started.is_set()
     finally:
         runner.store.close()
@@ -557,7 +535,7 @@ def test_last_started_lgs_take_the_time_no_one_is_waiting_for(tmp_path, monkeypa
             return {"harness": self.name}
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
     try:
-        assert not runner._explore(groups, src=tmp_path)
+        assert not runner._explore(groups, src=tmp_path, triage=NoCrashes())
         assert "harness1" in extended and len(set(extended["harness1"])) == 1
     finally:
         runner.store.close()
@@ -565,10 +543,9 @@ def test_last_started_lgs_take_the_time_no_one_is_waiting_for(tmp_path, monkeypa
 
 def test_triage_consumes_crashes_while_parallel_workers_continue(tmp_path, monkeypatch):
     import threading
-    from fbv3 import triage
-    from fbv3.triage_worker import TriageWorker
+    from fbv3.triage import triage
+    from fbv3.triage.triage_worker import TriageWorker
     runner = multi_runner(tmp_path, 2, 2)
-    runner.task.triage.enabled = True
     first_review = threading.Event()
     producers_finished = threading.Event()
     seen = []
@@ -597,8 +574,11 @@ def test_triage_consumes_crashes_while_parallel_workers_continue(tmp_path, monke
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
     monkeypatch.setattr(triage.TriageStage, "run", review)
     try:
-        with TriageWorker(runner.task, runner.store, runner.pool, run_id="r", run_dir=runner.run_dir, source=tmp_path) as worker:
-            assert not runner._explore(runner._usable([]), src=tmp_path)
+        ready = threading.Event()
+        ready.set()
+        with TriageWorker(runner.task, runner.store, runner.pool, run_id="r", run_dir=runner.run_dir, source=tmp_path,
+                          rules_ready=ready) as worker:
+            assert not runner._explore(runner._usable([]), src=tmp_path, triage=worker)
         assert worker.incomplete == ["harness0-v1-first: report triage did not finish"]
         assert [item[0] for item in seen] == ["harness0-v1-first", "harness1-v1-second"]
         assert len({item[1] for item in seen}) == 1
@@ -623,7 +603,7 @@ def test_a_stopped_run_is_recorded_as_cancelled(tmp_path, stub, monkeypatch):
     (["harness"], "one or more harnesses failed"),
 ])
 def test_missing_harnesses_make_the_run_incomplete(tmp_path, stub, monkeypatch, stages, reason):
-    t = Task.from_dict({"name": "t", "project": "p", "stages": stages,
+    t = Task.from_dict({"name": "t", "project": "p", "language": "c", "backend": "claude,codex", "stages": stages,
                         "builder_image": "img", "lgs": [{"entry_functions": ["f"]}]})
     t.output = str(tmp_path / "run3")
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
@@ -691,20 +671,18 @@ def test_prebuilt_without_coverage_requires_an_explicit_baseline(tmp_path, stub)
     ({"builder_image": "img"}, ("id:img", "id:img")),
     ({"builder_image": "img", "runner_image": "runner"}, ("id:runner", "id:img"))])
 def test_a_target_the_user_built_runs_where_they_say_or_in_the_default_image(tmp_path, monkeypatch, named, expected):
-    from fbv3 import provenance
-    from fbv3.harness import environment
+    from fbv3.common import provenance
+    from fbv3.harness.build import environment
     recorded = []
     monkeypatch.setattr(environment, "default_image", lambda task, **_: "default")
     monkeypatch.setattr(environment, "image_id", lambda name: "id:" + name.removeprefix("id:"))
     monkeypatch.setattr(environment, "add_tools", lambda task, image, **_: image + "+tools")
     monkeypatch.setattr(provenance, "record_image", lambda run_dir, image, **_: recorded.append(image))
-    t = task(tmp_path, output=str(tmp_path / "run"), directed={"mode": "baseline"}, triage={"enabled": False}, **named)
+    t = task(tmp_path, output=str(tmp_path / "run"), directed={"mode": "baseline"}, **named)
     runner = runmod.Runner(t)
     runner.shared = runmod.Workspace(root=tmp_path / "shared", run_id="r")
     try:
-        assert runner._prebuilt_images(t.prebuilt[0]) == expected == tuple(recorded)
-        t.triage.enabled = True  # sessions work in the build image
-        assert runner._prebuilt_images(t.prebuilt[0]) == (expected[0], expected[1] + "+tools")
+        assert runner._prebuilt_images(t.prebuilt[0]) == (expected[0], expected[1] + "+tools") == tuple(recorded)
     finally:
         runner.store.close()
 

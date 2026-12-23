@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.build import evidence
-from fbv3.sandbox.workspace import copy_runtime_bundle
-from fbv3.triage import bundle_fingerprint
+from fbv3.harness.build import evidence
+from fbv3.common.sandbox.workspace import copy_runtime_bundle
+from fbv3.triage.triage import bundle_fingerprint
 
 
 def recorded(tmp_path, *, recipe="#!/bin/sh\n$CC $CFLAGS fuzz.c\n"):

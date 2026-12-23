@@ -3,7 +3,7 @@
 import pytest
 
 from fbv3.harness.model import ACCEPTED, FAILED, Harness, LogicGroup
-from fbv3.store import Store
+from fbv3.common.store import Store
 
 
 def test_every_step_is_saved_and_a_final_status_never_changes(tmp_path):

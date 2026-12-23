@@ -13,6 +13,15 @@ def isolate_unit_resource_defaults(request, monkeypatch):
             monkeypatch.delenv(name, raising=False)
 
 
+@pytest.fixture(autouse=True)
+def restore_constants():
+    """A test may set a constant through ``flow_helpers.fixed``; the next one gets the real value again."""
+    from fbv3.common import constants
+    saved = dict(vars(constants))
+    yield
+    vars(constants).update(saved)
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     outcome = yield

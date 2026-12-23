@@ -1,5 +1,5 @@
-from fbv3.jvm.evidence import digest, fault, save
-from fbv3.jvm.poc_evidence import PROBE_FORMAT, checked_probe
+from fbv3.core.jvm.evidence import digest, fault, save
+from fbv3.core.jvm.poc_evidence import PROBE_FORMAT, checked_probe
 
 
 def probe(root, cfg, vid, session_id, kind="java.lang.ClassCastException", expected=""):

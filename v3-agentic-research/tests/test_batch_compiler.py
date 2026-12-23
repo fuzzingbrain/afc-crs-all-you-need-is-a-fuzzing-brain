@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.build import evidence
-from fbv3.build.batch import HarnessSource, build_batch, script_for
-from fbv3.harness.environment import CLANG_IMAGE
-from fbv3.sandbox import docker
+from fbv3.harness.build import evidence
+from fbv3.harness.build.batch import HarnessSource, build_batch, script_for
+from fbv3.harness.build.environment import CLANG_IMAGE
+from fbv3.common.sandbox import docker
 
 pytestmark = pytest.mark.docker
 
@@ -51,7 +51,7 @@ def test_compiler_continues_after_bad_middle_source(tmp_path, prefix, language):
 
 
 def test_errors_in_a_further_file_belong_to_its_harness_only():
-    from fbv3.build.batch import diagnostics
+    from fbv3.harness.build.batch import diagnostics
     a, b = (HarnessSource(n, 1, f"fbv3_{n}.c", "int x;", f"fuzz_{n}", {f"fbv3_{n}_part_r.h": "int y;"}) for n in "ab")
     log = "/src/fbv3_a_part_r.h:1:5: error: unknown type name 'foo'\n"
     assert "unknown type name" in diagnostics(log, a) and not diagnostics(log, b)

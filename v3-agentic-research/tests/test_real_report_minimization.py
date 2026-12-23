@@ -4,17 +4,18 @@ import hashlib
 import json
 import os
 import re
+import tarfile
 import uuid
 from pathlib import Path
 
 import pytest
 
-from business_helpers import assert_git_source, run_cli
+from business_helpers import assert_git_source, run_cli, silent_claude
 
 pytestmark = pytest.mark.docker
 
 
-def test_recipient_minimizes_a_real_fault_without_rewriting_reviewed_evidence():
+def test_recipient_minimizes_a_real_fault_without_rewriting_reviewed_evidence(monkeypatch):
     selected = os.environ.get("FBV3_TEST_REPORT_CASE")
     if not selected:
         pytest.skip("set FBV3_TEST_REPORT_CASE to a reviewed external case JSON")
@@ -33,13 +34,14 @@ def test_recipient_minimizes_a_real_fault_without_rewriting_reviewed_evidence():
     root.mkdir(parents=True)
     log = root / "commands.log"
     unpacked = root / "report"
-    run_cli("unpack", archive, "-o", unpacked, "--json", log_path=log)
+    with tarfile.open(archive, "r:gz") as bundle:
+        bundle.extractall(unpacked, filter="data")
     finding = unpacked / "results/findings" / case["finding"]
     recipe = json.loads((finding / "build_recipe.json").read_text())
     record = json.loads((finding / "triage.json").read_text())
     for mode in ("harness", "production"):
         run_cli("reproduce", unpacked, "--finding", case["finding"],
-            *(["--harness"] if mode == "harness" else []), "--budget", "20", "--timeout", "180",
+            *(["--harness"] if mode == "harness" else []), "--time-limit", "20m", "--timeout", "180s",
             "-o", root / mode, "--json", timeout=1320, log_path=log)
     runner_image = json.loads((root / "harness/reproduction.json").read_text())["image"]["reference"]
     toolchain_image = json.loads((root / "production/reproduction.json").read_text())["image"]["reference"]
@@ -49,17 +51,18 @@ def test_recipient_minimizes_a_real_fault_without_rewriting_reviewed_evidence():
     seeds.mkdir()
     (seeds / "independently-replayed-input").write_bytes(original)
     scan = root / "scan"
+    monkeypatch.setenv("PATH", str(silent_claude(root / "silent-claude")) + os.pathsep + os.environ["PATH"])
     run_cli("scan", "--project", record["project"], "--image", toolchain_image,
         "--runner-image", runner_image, "--prebuilt", finding / "runtime", "--binary", recipe["binary"],
         "--sanitizer", recipe["sanitizer"], "--src", source, "--corpus", seeds,
-        "--mode", "baseline", "--no-triage", "--profile", "small", "--set", "directed.stop_on_crashes=1", "--budget", "20", "--duration", "60", "-o", scan,
-        timeout=240, log_path=log)
+        "--language", "c", "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "90s", "-o", scan,
+        timeout=300, log_path=log, expected=None)
     matches = [path.parent for path in (scan / "results/findings").glob("*/crash_input.bin")
                if path.read_bytes() == original]
     assert len(matches) == 1, "the fresh scan did not preserve the independently replayed input"
     before = hashlib.sha256((scan / "result.json").read_bytes()).hexdigest()
     minimized = root / "minimized"
-    run_cli("minimize", scan, "--finding", matches[0].name, "--timeout", "30", "--budget", "20",
+    run_cli("minimize", scan, "--finding", matches[0].name, "--timeout", "30s", "--time-limit", "20m",
             "-o", minimized, "--json", timeout=180, log_path=log)
     result = json.loads((minimized / "minimization.json").read_text())
     candidate = (minimized / "minimized.bin").read_bytes()

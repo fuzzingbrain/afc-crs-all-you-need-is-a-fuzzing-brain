@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.progress import Publisher, render_html, snapshot
-from fbv3.runtime.process import identity
-from fbv3.store import Store
+from fbv3.report.progress import Publisher, render_html, snapshot
+from fbv3.agent.process import identity
+from fbv3.common.store import Store
 
 pytestmark = pytest.mark.browser
 
@@ -126,7 +126,7 @@ def test_stale_local_page_explains_how_to_inspect_work_without_inventing_a_failu
 
 def test_customer_can_filter_reportable_held_and_resolved_findings_in_the_local_summary(tmp_path):
     browser_api = pytest.importorskip("playwright.sync_api")
-    from fbv3 import summary_ui
+    from fbv3.report import summary_ui
     from report_contract import verification_evidence
     def finding(name, **changes):
         return {**verification_evidence(), "id": name, "status": "confirmed",
@@ -165,7 +165,7 @@ def test_customer_can_filter_reportable_held_and_resolved_findings_in_the_local_
 
 def test_customer_can_continue_a_zero_finding_scan_from_its_offline_summary(tmp_path):
     browser_api = pytest.importorskip("playwright.sync_api")
-    from fbv3 import summary_ui
+    from fbv3.report import summary_ui
     store = Store(tmp_path)
     store.start_run("Parser with unfinished work", {})
     store.end_run("incomplete", "whole-run wall-clock budget exhausted")

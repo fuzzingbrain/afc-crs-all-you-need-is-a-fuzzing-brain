@@ -7,17 +7,18 @@ import time
 
 import pytest
 
-from fbv3 import cli, progress
-from fbv3.config import ConfigError
-from fbv3.runtime.process import identity
-from fbv3.store import Store
-from fbv3.tools import server
+from fbv3 import cli
+from fbv3.report import progress
+from fbv3.common.config import ConfigError
+from fbv3.agent.process import identity
+from fbv3.common.store import Store
+from fbv3.agent.tools import server
 
 
 def begin(root):
     store = Store(root)
     store.start_run("project <script>", {"stages": ["threat_model_discovery", "harness", "directed"],
-        "limits": {"wall_time_seconds": 120}})
+        "limits": {"time_limit_seconds": 120}})
     store._x("INSERT INTO run_metadata(key,value) VALUES ('orchestrator_process',?)",
              (json.dumps(identity(os.getpid())),))
     return store
@@ -46,7 +47,7 @@ def test_watch_reads_real_database_and_does_not_create_missing_runs(tmp_path, ca
 
 
 def test_live_and_saved_pages_show_the_lgs_worth_exploring(tmp_path):
-    from fbv3 import html_report, summary_ui
+    from fbv3.report import html_report, summary_ui
     root = tmp_path / "run"
     store = begin(root)
     directory = root / "results/threat_model"
@@ -191,7 +192,7 @@ def test_live_status_shows_the_actual_agent_session_limit(tmp_path):
     try:
         value = progress.snapshot(root, now=started + 20)
         active = value["sessions"][0]
-        assert active["budget_seconds"] == 72 and active["remaining_seconds"] == 52
+        assert active["time_limit_seconds"] == 72 and active["remaining_seconds"] == 52
         for shown in (progress.render(value), progress.render_html(value)):
             assert "0m 52s until session limit" in shown
             assert "do not display" not in shown
@@ -280,14 +281,14 @@ def test_live_budget_includes_time_already_spent_in_preflight(tmp_path):
         store._x("INSERT INTO run_metadata(key,value) VALUES ('deadline_at',?)", (str(started + 30),))
         value = progress.snapshot(root, now=started)
         assert value["elapsed_seconds"] == 0 and value["remaining_seconds"] == 30
-        assert value["budget_used_seconds"] == 90
+        assert value["time_used_seconds"] == 90
         assert 'value="75.0"' in progress.render_html(value)
     finally:
         store.close()
 
 
 def test_coverage_trend_uses_bounded_measured_samples_without_inventing_values(tmp_path):
-    from fbv3.coverage_chart import render
+    from fbv3.report.coverage_chart import render
     root = tmp_path / "run"
     store = begin(root)
     try:
@@ -348,7 +349,7 @@ def test_live_view_explains_a_provider_refusal_without_hiding_its_message(tmp_pa
 
 
 def test_retriage_is_shown_as_running_while_the_original_scan_stays_completed(tmp_path):
-    from fbv3 import operations
+    from fbv3.common import operations
     root = tmp_path / "run"
     store = Store(root)
     store.start_run("A scan that originally skipped triage", {"stages": ["directed"], "triage": {"enabled": False}})
@@ -368,12 +369,12 @@ def test_retriage_is_shown_as_running_while_the_original_scan_stays_completed(tm
 
 
 def test_crash_collection_progress_is_measured_and_belongs_to_the_active_operation(tmp_path):
-    from fbv3 import operations
+    from fbv3.common import operations
     root = tmp_path / "run"
     store = Store(root)
     store.start_run("Saved scan", {"stages":["directed"]})
     store.end_run("completed")
-    operation = operations.start(store, "collect-crashes", seconds=120)
+    operation = operations.start(store, "replay", seconds=120)
     try:
         value = {"target":"parser", "total":10, "attempted":4, "replayed":3, "remaining":7}
         assert operations.progress(store, operation, value)

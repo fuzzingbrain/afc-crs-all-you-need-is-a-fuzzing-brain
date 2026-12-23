@@ -2,8 +2,10 @@ import json
 
 import pytest
 
-from fbv3 import cli, compare, triage
-from fbv3.config import ConfigError
+from fbv3 import cli
+from fbv3.report import compare
+from fbv3.triage import triage
+from fbv3.common.config import ConfigError
 
 
 def saved(root, findings, *, project="lib", covered=1):
@@ -74,7 +76,7 @@ def test_non_github_repositories_compare_across_transport_spellings(tmp_path):
 
 
 def test_exported_comparison_is_offline_and_cleans_temporary_paths(tmp_path, capsys):
-    from fbv3.bundles import export_bundle
+    from fbv3.report.bundles import export_bundle
     root = saved(tmp_path / "old", [{"id": "a", "signatures": ["heap-buffer-overflow|parse@parse.c:42"]}])
     (root / "report.md").write_text("# report\n")
     archive = export_bundle(root)
@@ -108,17 +110,3 @@ def test_existing_duplicate_relationship_follows_its_matched_canonical_finding(t
     assert not result["only_before"]
     assert {item["id"] for item in result["seen_in_both"][0]["before"]} == {"canonical", "duplicate"}
     assert "duplicate_of:canonical" in result["seen_in_both"][0]["matched_by"]
-
-
-def test_growth_table_compares_each_run_with_its_own_baseline(tmp_path):
-    from fbv3.directed.coverage_compare import growth
-    for label, count in (("Qwen4", 20), ("Claude Code", 30)):
-        base = growth(count, 24, 100)
-        base["branches"] = growth(0, 2, 100)
-        triage._json(tmp_path / label / "result.json", {"name": label, "run_id": label,
-            "harness_runs": [{"harness": "BlobToImage", "coverage_comparison": {
-                "baseline": base, "control": {"seconds": count}}}, {"harness": "DrawImage"}]})
-    table = compare.growth_table(compare.compare(tmp_path / "Qwen4", tmp_path / "Claude Code"))
-    assert "A  Qwen4" in table and "B  Claude Code" in table
-    assert "20→24" in table and "+20.00%" in table and "-20.00%" in table
-    assert "DrawImage" in table and "n/a" in table

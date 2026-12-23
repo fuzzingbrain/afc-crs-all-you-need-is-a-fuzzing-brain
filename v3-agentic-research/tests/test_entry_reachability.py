@@ -1,5 +1,5 @@
-from fbv3.fuzz.coverage import FunctionRow
-from fbv3.harness.reachability import check_entry, feedback
+from fbv3.core.fuzz.coverage import FunctionRow
+from fbv3.harness.adversarial_probing.reachability import check_entry, feedback
 
 
 def test_exact_and_qualified_symbols_need_execution():

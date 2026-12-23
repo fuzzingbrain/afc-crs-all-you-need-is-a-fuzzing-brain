@@ -6,8 +6,9 @@ import urllib.parse
 
 import pytest
 
-from fbv3 import policy, upstream_gitlab as gitlab, upstream_repositories as repositories
-from fbv3.config import ConfigError
+from fbv3.discovery import policy
+from fbv3.triage import upstream_gitlab as gitlab, upstream_repositories as repositories
+from fbv3.common.config import ConfigError
 
 REPO = "https://gitlab.com/team/sub/lib"
 BASE = "https://gitlab.com/api/v4/projects/123"

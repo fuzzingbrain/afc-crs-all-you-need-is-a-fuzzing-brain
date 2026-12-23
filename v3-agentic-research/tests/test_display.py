@@ -6,13 +6,13 @@ import subprocess
 
 import pytest
 
-from fbv3.display import cli_command
+from fbv3.common.display import cli_command
 
 
 def test_slow_startup_stays_visible_until_the_check_finishes(caplog):
     import logging
     import threading
-    from fbv3.display import console_activity
+    from fbv3.common.display import console_activity
     observed = threading.Event()
     class Watch(logging.Handler):
         def emit(self, record):
@@ -34,7 +34,8 @@ def test_slow_startup_stays_visible_until_the_check_finishes(caplog):
 
 
 def test_reproduction_commands_display_host_paths(monkeypatch, capsys):
-    from fbv3 import cli, replay, minimize, verify_fix
+    from fbv3 import cli
+    from fbv3.triage import replay, minimize, verify_fix
     monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\Users\Owner\FBv3")
     location = "/workspace/reports/attempt one"
     monkeypatch.setattr(replay, "replay_report", lambda *a, **k:

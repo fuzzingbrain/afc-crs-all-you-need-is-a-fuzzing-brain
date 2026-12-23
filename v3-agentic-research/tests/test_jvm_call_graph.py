@@ -1,6 +1,6 @@
 import base64
 
-from fbv3.jvm.call_graph import build_graph, query
+from fbv3.core.jvm.call_graph import build_graph, query
 
 
 def record(kind, *values):

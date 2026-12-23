@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.config import ConfigError
-from fbv3.jvm.evidence import bundle_manifest, coverage_xml, fault, validate_recipe
+from fbv3.common.config import ConfigError
+from fbv3.core.jvm.evidence import bundle_manifest, coverage_xml, fault, validate_recipe
 
 
 def recipe():
@@ -30,7 +30,7 @@ def test_runtime_manifest_rejects_symlink(tmp_path):
 
 
 def test_jvm_probe_reads_only_bounded_regular_files(tmp_path):
-    from fbv3.jvm.evidence import MAX_INPUT, read_input
+    from fbv3.core.jvm.evidence import MAX_INPUT, read_input
     value = tmp_path / "input"
     value.write_bytes(b"json")
     assert read_input(value) == b"json"
@@ -44,7 +44,7 @@ def test_jvm_probe_reads_only_bounded_regular_files(tmp_path):
 
 
 def test_jvm_probe_response_keeps_full_witness_and_prioritizes_requested_method():
-    from fbv3.jvm.probe import response
+    from fbv3.core.jvm.probe import response
     methods = [f"project.Other.method{i}()V" for i in range(100)] + ["project.Parser.parse([B)V"]
     value = {"fault": {"kind": "exception"}, "witness": "/ws/fuzz/probes/abc/witness.json",
         "coverage": {"counters": {"METHOD": {"covered": 101, "total": 200}},
@@ -64,8 +64,8 @@ def test_jvm_probe_response_keeps_full_witness_and_prioritizes_requested_method(
 
 
 def test_input_coverage_keeps_every_covered_feature():
-    from fbv3.jvm.evidence import INPUT_COVERAGE_FORMAT, input_coverage
-    from fbv3.jvm.guidance import features
+    from fbv3.core.jvm.evidence import INPUT_COVERAGE_FORMAT, input_coverage
+    from fbv3.core.jvm.guidance import features
     def line(number, instructions=0, branches=0):
         return {"line": number, "instructions_covered": instructions, "instructions_missed": 2,
                 "branches_covered": branches, "branches_missed": 2}
@@ -82,7 +82,7 @@ def test_input_coverage_keeps_every_covered_feature():
 
 
 def test_sparse_xml_decoding_keeps_exact_totals_and_validates_uncovered_rows(tmp_path):
-    from fbv3.jvm.evidence import coverage_xml, input_coverage
+    from fbv3.core.jvm.evidence import coverage_xml, input_coverage
     source = tmp_path / "source"
     (source / "p").mkdir(parents=True)
     (source / "p/C.java").write_text("package p; class C {}\n")
@@ -107,7 +107,7 @@ def test_sparse_xml_decoding_keeps_exact_totals_and_validates_uncovered_rows(tmp
 
 def test_jvm_seed_coverage_defaults_to_bounded_target_evidence(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    from fbv3.jvm import guidance
+    from fbv3.core.jvm import guidance
     source = tmp_path / "src/Parser.java"
     source.parent.mkdir(parents=True)
     source.write_text("// source\n" * 200)
@@ -127,7 +127,7 @@ def test_jvm_seed_coverage_defaults_to_bounded_target_evidence(tmp_path, monkeyp
 
 def test_jvm_context_rejects_an_already_taken_exact_edge(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    from fbv3.jvm import guidance
+    from fbv3.core.jvm import guidance
     source = tmp_path / "src/Parser.java"
     source.parent.mkdir(parents=True)
     source.write_text("// source\n")
@@ -164,7 +164,7 @@ def test_jvm_recipe_cannot_omit_the_separate_harness_classpath():
 
 
 def test_jvm_priority_honors_exact_overloads_and_compiled_source_ranges():
-    from fbv3.jvm.directed import rank_frontier
+    from fbv3.core.jvm.directed import rank_frontier
     methods = [{"name": name, "file": file, "line": line, "covered": True}
         for name, file, line in (("p.A.read()V", "A.java", 1), ("p.Z.read(I)V", "Z.java", 10),
                                  ("p.Z.read([B)V", "Z.java", 40))]
@@ -189,7 +189,7 @@ def test_jvm_priority_honors_exact_overloads_and_compiled_source_ranges():
 
 
 def test_jvm_mutation_selection_uses_new_reachable_parents_and_repairs():
-    from fbv3.jvm.worker import mutation_pair
+    from fbv3.core.jvm.worker import mutation_pair
     class Ledger:
         rows = {
             "seeds": [{"sha256": "unreached", "coverage": {"lines": {}}},
@@ -211,8 +211,8 @@ def test_jvm_mutation_selection_uses_new_reachable_parents_and_repairs():
 
 
 def test_jvm_mutation_selection_stops_unproductive_chains_and_preserves_failed_replacements():
-    from fbv3.jvm.worker import mutation_pair
-    from fbv3.jvm.mutation_policy import states
+    from fbv3.core.jvm.worker import mutation_pair
+    from fbv3.core.jvm.mutation_policy import states
     def seed(name, *, covered=False):
         return {"sha256": name, "coverage": {"lines": {"Parser.java": [{"line": 7, "instructions_covered": 1}]},
                 "bytecode_branches": {"covered_ids": ["edge"] if covered else []}}}
@@ -239,7 +239,7 @@ def test_jvm_mutation_selection_stops_unproductive_chains_and_preserves_failed_r
 
 
 def test_jvm_unproven_mutators_get_a_bounded_measured_trial_window():
-    from fbv3.jvm.mutation_policy import states
+    from fbv3.core.jvm.mutation_policy import states
     mutators = [{"id": "script"}]
     trials = [{"mutator_id": "script", "status": "measured", "new_features": 0} for _ in range(5)]
     trials.extend({"mutator_id": "script", "status": "failed", "failure_stage": "measurement"}
@@ -258,8 +258,7 @@ def test_jvm_unproven_mutators_get_a_bounded_measured_trial_window():
 
 
 def test_jvm_context_worker_obeys_wall_share_and_deadline(monkeypatch):
-    from types import SimpleNamespace
-    from fbv3.jvm import worker
+    from fbv3.core.jvm import worker
     now = [0.0]
     pauses, ticks = [], []
     monkeypatch.setattr(worker.time, "monotonic", lambda: now[0])
@@ -270,8 +269,7 @@ def test_jvm_context_worker_obeys_wall_share_and_deadline(monkeypatch):
             pauses.append(seconds)
             now[0] += seconds
             return False
-    cfg = SimpleNamespace(context_slice_s=45, context_interval_s=15, context_wall_share=.1)
-    subject = worker.RuntimeGuidance(None, None, cfg, 100, Stop())
+    subject = worker.RuntimeGuidance(None, None, 100, Stop())
     subject.stop = Stop()
     def tick():
         ticks.append(now[0])
@@ -287,7 +285,7 @@ def test_jvm_context_worker_obeys_wall_share_and_deadline(monkeypatch):
 def test_jvm_context_worker_tolerates_corpus_removal_during_inventory(tmp_path, monkeypatch):
     from threading import Event
     from types import SimpleNamespace
-    from fbv3.jvm import worker
+    from fbv3.core.jvm import worker
     import time
     class DisappearingEntry:
         def stat(self, **kwargs):
@@ -300,7 +298,7 @@ def test_jvm_context_worker_tolerates_corpus_removal_during_inventory(tmp_path, 
         def close(self):
             pass
     ledger = SimpleNamespace(ctx={"jvm": {"campaign": str(tmp_path)}}, seed_hashes=lambda: set())
-    subject = worker.RuntimeGuidance(ledger, None, SimpleNamespace(context_seed_batch=1), time.monotonic() + 60, Event())
+    subject = worker.RuntimeGuidance(ledger, None, time.monotonic() + 60, Event())
     monkeypatch.setattr(worker.os, "scandir", lambda path: Scan())
     subject.sample()
     assert subject.errors == 0
@@ -342,14 +340,14 @@ def test_cli_resolves_jvm_and_rejects_afl():
     parser = build_parser()
     args = ["scan", "https://github.com/OWASP/json-sanitizer.git", "--language", "jvm", "--backend", "local"]
     value = task_from_args(parser.parse_args(args))
-    assert value.language == "jvm" and not value.agents.fallback
-    with pytest.raises(ConfigError, match="Jazzer"):
-        task_from_args(parser.parse_args(args + ["--set", "engine=afl"]))
+    assert value.language == "jvm" and value.backends_used() == {"local"}
+    with pytest.raises(ConfigError, match="--engine afl is for C"):
+        task_from_args(parser.parse_args(args + ["--engine", "afl"]))
 
 
 def test_plain_java_reproducer_matches_jazzer_fault():
-    from fbv3.triage import same_fault
-    from fbv3.fuzz.signature import compute_signature, source_frames
+    from fbv3.triage.triage import same_fault
+    from fbv3.core.fuzz.signature import compute_signature, source_frames
     trace = " at org.example.Parser.read(Parser.java:42)\n at org.example.Api.parse(Api.java:8)\n"
     jazzer = "== Java Exception: java.lang.ArrayIndexOutOfBoundsException: 4\n" + trace
     plain = 'Exception in thread "main" java.lang.ArrayIndexOutOfBoundsException: 4\n' + trace + " at App.main(App.java:3)\n"
@@ -362,9 +360,9 @@ def test_plain_java_reproducer_matches_jazzer_fault():
 
 
 def test_java_adapter_retains_kotlin_fault_and_mangled_method_identity():
-    from fbv3.triage import same_fault
-    from fbv3.fuzz.signature import compute_signature, source_frames
-    from fbv3.policy import _issue_search_term
+    from fbv3.triage.triage import same_fault
+    from fbv3.core.fuzz.signature import compute_signature, source_frames
+    from fbv3.discovery.policy import _issue_search_term
     trace = " at okio.ByteString$Companion.decodeHex-A1b2(ByteString.kt:262)\n"
     trace += " at okio.ByteString.decodeHex(ByteString.kt:1)\n"
     output = "== Java Exception: java.lang.IllegalArgumentException: bad hex\n" + trace
@@ -381,7 +379,7 @@ def test_java_adapter_retains_kotlin_fault_and_mangled_method_identity():
 
 
 def test_jvm_reviews_distinguish_checked_exceptions_from_native_memory_faults():
-    from fbv3 import prompts
+    from fbv3.agent import prompts
     security, _ = prompts.security_reviewer(project="parser", binary="fuzz_parse", evidence={"language": "jvm"})
     production, _ = prompts.production_reviewer(project="parser", binary="fuzz_parse", evidence={"language": "jvm"})
     assert "bounds-check" in security and "actual native-memory violation" in security
@@ -394,7 +392,7 @@ def test_jvm_reviews_distinguish_checked_exceptions_from_native_memory_faults():
     ("poc", "submit_report", "report.md"),
 ])
 def test_local_jvm_sessions_finish_only_on_accepted_artifacts(tmp_path, role, tool, artifact):
-    from fbv3.runtime.local_worker import accepted_submission
+    from fbv3.agent.own_agent import accepted_submission
     (tmp_path / "out").mkdir()
     assert not accepted_submission(role, tool, '{"ok":true}', tmp_path, language="jvm")
     (tmp_path / "out" / artifact).write_text("{}")
@@ -404,7 +402,7 @@ def test_local_jvm_sessions_finish_only_on_accepted_artifacts(tmp_path, role, to
 
 
 def test_jacoco_guidance_never_invents_branch_sides():
-    from fbv3.jvm.guidance import features
+    from fbv3.core.jvm.guidance import features
     value = features({"covered_methods": ["Parser.read([B)V"], "lines": {"Parser.java": [
         {"line": 9, "instructions_covered": 2, "branches_covered": 1}]}})
     decoded = [json.loads(item) for item in value]
@@ -413,7 +411,7 @@ def test_jacoco_guidance_never_invents_branch_sides():
 
 
 def test_small_jvm_heap_leaves_space_for_instrumentation():
-    from fbv3.jvm.evidence import vm_options
+    from fbv3.core.jvm.evidence import vm_options
     assert "-Xmx128m" in vm_options(512, 1)
     assert r"-XX\:+UseSerialGC" in vm_options(512, 1)
     assert r"-XX\:ActiveProcessorCount=2" in vm_options(2048, 1.5)

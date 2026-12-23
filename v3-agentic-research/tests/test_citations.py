@@ -1,6 +1,6 @@
 import pytest
 
-from fbv3.citations import source_citation
+from fbv3.common.citations import source_citation
 
 
 def test_a_citation_names_real_lines_inside_the_snapshot(tmp_path):

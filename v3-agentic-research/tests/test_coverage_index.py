@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from fbv3.fuzz import coverage, symbols
+from fbv3.core.fuzz import coverage, symbols
 
 EXPORT = {
     "data": [{
@@ -157,7 +157,7 @@ def test_harness_file_resolution_does_not_erase_same_named_library_files():
 
 
 def test_untaken_branch_side_can_share_a_line_with_executed_code(tmp_path):
-    from fbv3.fuzz.seed_coverage import location_hit, summarize
+    from fbv3.core.fuzz.seed_coverage import location_hit, summarize
     exported = {"data":[{"files":[{"filename":"/src/a.c", "segments":[
         [1,1,5,True,True,False],[4,1,0,False,False,False]]}],"functions":[{
         "name":"parse","count":5,"filenames":["/src/a.c"],
@@ -284,7 +284,7 @@ def test_coverage_measurement_keeps_the_real_corpus_sampling_limits(tmp_path):
 def test_agent_and_orchestrator_exports_share_one_process_lock(tmp_path):
     script = '''import sys, time
 from pathlib import Path
-from fbv3.locks import file_lock
+from fbv3.common.locks import file_lock
 root = Path(sys.argv[1])
 with file_lock(root / "coverage/.fbv3-export.lock", "other coverage process"):
     (root / "ready").touch()
@@ -382,7 +382,7 @@ def test_symbols_report_a_failed_command(tmp_path):
 
 def test_a_prebuilt_target_is_made_executable(tmp_path):
     """A benchmark case or an archive can hand us a target with no exec bit."""
-    from fbv3.sandbox.workspace import copy_runtime_bundle
+    from fbv3.common.sandbox.workspace import copy_runtime_bundle
 
     src = tmp_path / "prebuilt"
     src.mkdir()
@@ -393,7 +393,7 @@ def test_a_prebuilt_target_is_made_executable(tmp_path):
 
 
 def test_a_missing_prebuilt_target_is_reported(tmp_path):
-    from fbv3.sandbox.workspace import copy_runtime_bundle
+    from fbv3.common.sandbox.workspace import copy_runtime_bundle
 
     (tmp_path / "prebuilt").mkdir()
     with pytest.raises(FileNotFoundError):
@@ -401,7 +401,7 @@ def test_a_missing_prebuilt_target_is_reported(tmp_path):
 
 
 def test_declared_runtime_assets_survive_packaging_without_build_scratch(tmp_path):
-    from fbv3.sandbox.workspace import copy_runtime_bundle
+    from fbv3.common.sandbox.workspace import copy_runtime_bundle
     source, output = tmp_path / "build", tmp_path / "runtime"
     (source / "share/project").mkdir(parents=True)
     (source / "fuzz").write_bytes(b"\x7fELF")
@@ -417,7 +417,7 @@ def test_declared_runtime_assets_survive_packaging_without_build_scratch(tmp_pat
 
 @pytest.mark.parametrize("name", ["../outside", "/etc/passwd", "C:/outside", "share/../../outside", "missing", "share\\outside"])
 def test_runtime_asset_manifest_cannot_select_files_outside_build(tmp_path, name):
-    from fbv3.sandbox.workspace import copy_runtime_bundle
+    from fbv3.common.sandbox.workspace import copy_runtime_bundle
     source = tmp_path / "build"
     source.mkdir()
     (source / "fuzz").write_bytes(b"\x7fELF")
@@ -427,7 +427,7 @@ def test_runtime_asset_manifest_cannot_select_files_outside_build(tmp_path, name
 
 
 def test_runtime_asset_manifest_rejects_external_and_cyclic_symlinks(tmp_path):
-    from fbv3.sandbox.workspace import copy_runtime_bundle
+    from fbv3.common.sandbox.workspace import copy_runtime_bundle
     source = tmp_path / "build"
     (source / "share").mkdir(parents=True)
     (source / "fuzz").write_bytes(b"\x7fELF")
@@ -506,8 +506,8 @@ def test_short_region_rows_are_tolerated():
 
 def test_losing_the_container_log_does_not_fail_the_shutdown(tmp_path, monkeypatch):
     """A run whose directory was moved aside still shuts down cleanly."""
-    from fbv3.sandbox import docker as dockermod
-    from fbv3.sandbox.workspace import Workspace
+    from fbv3.common.sandbox import docker as dockermod
+    from fbv3.common.sandbox.workspace import Workspace
 
     ws = Workspace(root=tmp_path / "gone", run_id="r1")
     ws.container = "fbv3-ws-test"
@@ -523,7 +523,7 @@ def test_mangled_cpp_names_are_turned_back_into_source_names(tmp_path):
     """llvm-cov only demangles when its -Xdemangler run succeeds; json11's index
     came out with 141 of 142 names mangled, which no agent reading the source
     would recognise."""
-    from fbv3.fuzz.coverage import FunctionRow, demangle
+    from fbv3.core.fuzz.coverage import FunctionRow, demangle
 
     table = {"_ZNK6json1110JsonDouble9int_valueEv": "json11::JsonDouble::int_value() const",
              "_ZN6json114Json5parseERKNSt3__112basic_stringIcEE": "json11::Json::parse(std::string const&)"}
@@ -547,7 +547,7 @@ def test_mangled_cpp_names_are_turned_back_into_source_names(tmp_path):
 
 
 def test_demangling_is_skipped_when_nothing_is_mangled(tmp_path):
-    from fbv3.fuzz.coverage import FunctionRow, demangle
+    from fbv3.core.fuzz.coverage import FunctionRow, demangle
 
     class WS:
         def exec(self, *a, **kw):
@@ -558,7 +558,7 @@ def test_demangling_is_skipped_when_nothing_is_mangled(tmp_path):
 
 
 def test_a_demangler_that_loses_lines_keeps_the_mangled_names(tmp_path):
-    from fbv3.fuzz.coverage import FunctionRow, demangle
+    from fbv3.core.fuzz.coverage import FunctionRow, demangle
 
     class WS:
         def exec(self, argv, *, timeout=120, stdin=None, **kw):
@@ -569,7 +569,7 @@ def test_a_demangler_that_loses_lines_keeps_the_mangled_names(tmp_path):
 
 
 def test_frontier_workspace_forwards_cpp_symbols(tmp_path, monkeypatch):
-    from fbv3.tools import server
+    from fbv3.agent.tools import server
     monkeypatch.setattr(server, "CTX", {"container": "ws", "ws_root": str(tmp_path),
                                        "coverage_bin": "/ws/bin", "union_corpus": "/ws/corpus"})
     calls = []
@@ -592,7 +592,7 @@ def test_frontier_workspace_forwards_cpp_symbols(tmp_path, monkeypatch):
 
 
 def test_the_export_script_reports_why_demangling_fell_back():
-    from fbv3.fuzz import coverage as cov
+    from fbv3.core.fuzz import coverage as cov
 
     s = cov.export_script("/cov/fuzz", "/corpus", "/ws/coverage/p")
     assert "demangling export failed" in s and "export.err" in s
@@ -615,7 +615,7 @@ def test_source_function_aliases_keep_original_identity(symbol, alias):
 
 
 def test_submit_functions_resolves_unique_cpp_aliases_and_rejects_overloads(tmp_path, monkeypatch):
-    from fbv3.tools import server
+    from fbv3.agent.tools import server
     indexed = [coverage.FunctionRow("ns::parse(int)", "/src/a.cc", 10, 15, 1).to_dict(),
                coverage.FunctionRow("ns::parse(char const*)", "/src/a.cc", 20, 25, 0).to_dict(),
                coverage.FunctionRow("ns::read(std::string const&)", "/src/b.cc", 30, 35, 1).to_dict()]
@@ -632,7 +632,7 @@ def test_submit_functions_resolves_unique_cpp_aliases_and_rejects_overloads(tmp_
 
 
 def test_cpp_frontier_keeps_both_overloads_and_their_source_locations(tmp_path, monkeypatch):
-    from fbv3.tools import server
+    from fbv3.agent.tools import server
     rows = [coverage.FunctionRow("ns::entry()", "/src/a.cc", 1, 5, 12),
             coverage.FunctionRow("ns::parse(int)", "/src/a.cc", 10, 15, 0),
             coverage.FunctionRow("ns::parse(char const*)", "/src/a.cc", 20, 25, 0),
@@ -657,7 +657,7 @@ def test_cpp_frontier_keeps_both_overloads_and_their_source_locations(tmp_path, 
 
 def test_frontier_uses_recent_measured_index_and_explicit_refresh(tmp_path, monkeypatch):
     import os
-    from fbv3.tools import server
+    from fbv3.agent.tools import server
     rows = [coverage.FunctionRow("parse", "/src/a.c", 1, 5, 1, branches_total=4, branches_covered=2)]
     index = tmp_path / "index.json"
     coverage.write_index(rows, index)
@@ -683,7 +683,7 @@ def test_frontier_uses_recent_measured_index_and_explicit_refresh(tmp_path, monk
 
 
 def test_frontier_keeps_functions_with_only_macro_branches_left(tmp_path, monkeypatch):
-    from fbv3.tools import server
+    from fbv3.agent.tools import server
     row=coverage.FunctionRow('parse','/src/a.c',10,20,5,regions_total=1,regions_covered=1,
         expanded_branches_total=2,expanded_branches_covered=1,
         uncovered_expanded_branches=(('/src/detail/macros.h',3,2,3,8,1,'parse',1,0),))

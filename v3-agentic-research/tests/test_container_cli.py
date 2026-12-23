@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 
 from fbv3 import container_cli
-from fbv3.config import ConfigError
+from fbv3.common.config import ConfigError
 
 
 @pytest.fixture(autouse=True)
 def command_registry(tmp_path, monkeypatch):
-    from fbv3 import instance_activity
+    from fbv3.common import instance_activity
     monkeypatch.setattr(instance_activity, "directory", lambda: tmp_path / "activity")
 
 
@@ -36,22 +36,6 @@ def test_outside_paths_are_rejected(host, value):
         container_cli.workspace_path(value, host)
 
 
-def test_windows_authored_task_paths_are_mapped_and_relative_to_task_file():
-    data = {"source_dir": r"C:\work\lib", "output": "runs/result", "prebuilt": [{
-        "asan_out": "../build", "harness_sources": [r"C:\work\harness.c"], "corpus_dirs": ["../seeds"]}],
-        "directed": {"corpus_dirs": [r"C:\work\more-seeds"]},
-        "triage": {"security_proxy": "policy.yaml"}}
-    got = container_cli.map_task_config(data, r"C:\work", Path("/workspace/config"))
-    assert got["source_dir"] == "/workspace/lib"
-    assert got["output"] == "/workspace/config/runs/result"
-    assert got["prebuilt"][0]["asan_out"] == "/workspace/build"
-    assert got["prebuilt"][0]["harness_sources"] == ["/workspace/harness.c"]
-    assert got["prebuilt"][0]["corpus_dirs"] == ["/workspace/seeds"]
-    assert got["directed"]["corpus_dirs"] == ["/workspace/more-seeds"]
-    assert got["triage"]["security_proxy"] == "/workspace/config/policy.yaml"
-    assert data["source_dir"] == r"C:\work\lib"
-
-
 def test_container_login_uses_subscription_authentication(monkeypatch):
     calls = []
     monkeypatch.setattr(container_cli.subprocess, "call", lambda argv, **kw: calls.append((argv, kw)) or 0)
@@ -63,19 +47,21 @@ def test_container_login_uses_subscription_authentication(monkeypatch):
     assert calls[1][0] == ["claude", "auth", "login", "--claudeai"]
 
 
-def test_setup_prepares_only_what_every_project_shares(monkeypatch, capsys):
+def test_setup_prepares_only_what_every_project_shares(monkeypatch):
+    from fbv3 import welcome
     calls = []
     monkeypatch.setattr(container_cli.image, "ensure_image", lambda: calls.append("workspace"))
+    monkeypatch.setattr(welcome, "show", lambda: calls.append("screen"))
     monkeypatch.setattr(container_cli.subprocess, "call", lambda *a, **k: pytest.fail("setup prepared a project's image"))
     assert container_cli.main(["setup"]) == 0
-    assert calls == ["workspace"] and "Ready" in capsys.readouterr().out
+    assert calls == ["workspace", "screen"]
 
 
 @pytest.fixture
 def image_builds(monkeypatch):
     """Every image build that Java asks for: its arguments, its files and its environment."""
     from types import SimpleNamespace
-    from fbv3.jvm import toolchain
+    from fbv3.harness.build.jvm import toolchain
     calls = []
 
     def build(argv, *, env, **_):
@@ -90,7 +76,7 @@ def image_builds(monkeypatch):
 
 
 def test_a_target_jdk_is_added_to_the_pinned_jazzer(monkeypatch, image_builds):
-    from fbv3.jvm import jdks, toolchain
+    from fbv3.harness.build.jvm import jdks, toolchain
     monkeypatch.setattr(toolchain, "ensure_image", lambda **_: toolchain.IMAGE)
     assert jdks.ensure(8) == toolchain.IMAGE + "-jdk8"
     call, = image_builds
@@ -102,7 +88,7 @@ def test_a_target_jdk_is_added_to_the_pinned_jazzer(monkeypatch, image_builds):
 
 
 def test_java27_has_an_engine_of_its_own(monkeypatch, image_builds):
-    from fbv3.jvm import jdks, toolchain
+    from fbv3.harness.build.jvm import jdks, toolchain
     monkeypatch.setattr(toolchain, "ensure_java27_image", lambda **_: toolchain.JAVA27_IMAGE)
     assert jdks.ensure(27) == toolchain.JAVA27_IMAGE + "-jdk27"
     assert "BASE_IMAGE=" + toolchain.JAVA27_IMAGE in image_builds[0].argv
@@ -110,7 +96,7 @@ def test_java27_has_an_engine_of_its_own(monkeypatch, image_builds):
 
 
 def test_java27_build_budget_does_not_block_an_existing_image(monkeypatch):
-    from fbv3.jvm import toolchain
+    from fbv3.harness.build.jvm import toolchain
     monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
     monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (1024, 1))
     with pytest.raises(ConfigError, match="4096 MiB"):
@@ -120,7 +106,7 @@ def test_java27_build_budget_does_not_block_an_existing_image(monkeypatch):
 
 
 def test_existing_java27_engine_gets_log_upgrade_with_small_limits(monkeypatch):
-    from fbv3.jvm import toolchain
+    from fbv3.harness.build.jvm import toolchain
     calls = []
     monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: image == toolchain.JAVA27_BASE_IMAGE)
     monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (1024, 1))
@@ -137,7 +123,7 @@ def test_existing_java27_engine_gets_log_upgrade_with_small_limits(monkeypatch):
 
 
 def test_existing_java27_unsafe_engine_only_copies_corrected_hooks(monkeypatch):
-    from fbv3.jvm import toolchain
+    from fbv3.harness.build.jvm import toolchain
     base = toolchain.JAVA27_UNSAFE_IMAGE
     calls = []
     monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: image == base)
@@ -150,16 +136,8 @@ def test_existing_java27_unsafe_engine_only_copies_corrected_hooks(monkeypatch):
         "build_args": {"BASE_IMAGE": base, "HOOKS_IMAGE": toolchain.IMAGE}})]
 
 
-def test_jvm_inventory_maps_windows_source_path(monkeypatch):
-    seen = []
-    monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\work")
-    monkeypatch.setattr(container_cli.cli, "dispatch", lambda args: seen.append(args.source) or 0)
-    assert container_cli.main(["inspect-jvm", r"C:\work\java-project", "--json"]) == 0
-    assert seen == ["/workspace/java-project"]
-
-
 def test_the_jazzer_recipe_is_packaged_and_uses_the_selected_engine(monkeypatch, image_builds):
-    from fbv3.jvm import toolchain
+    from fbv3.harness.build.jvm import toolchain
     monkeypatch.setenv("DOCKER_HOST", "unix:///selected-engine.sock")
     assert toolchain.ensure_image() == toolchain.IMAGE
     upstream, coverage, utf8, faults, unsafe, hooks = image_builds
@@ -185,7 +163,7 @@ def test_the_jazzer_recipe_is_packaged_and_uses_the_selected_engine(monkeypatch,
 
 
 def test_jazzer_needs_memory_unless_it_is_already_there(monkeypatch, image_builds):
-    from fbv3.jvm import toolchain
+    from fbv3.harness.build.jvm import toolchain
     monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: image == toolchain.COVERAGE_IMAGE)
     monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (1024, 1))
     with pytest.raises(ConfigError, match="4096 MiB"):
@@ -196,7 +174,7 @@ def test_jazzer_needs_memory_unless_it_is_already_there(monkeypatch, image_build
 
 
 def test_jvm_coverage_build_fails_before_download_when_memory_cap_is_too_small(monkeypatch):
-    from fbv3.jvm import toolchain
+    from fbv3.harness.build.jvm import toolchain
     monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
     monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (1024, 1))
     monkeypatch.setattr(toolchain.subprocess, "run", lambda *args, **kwargs: pytest.fail("started a doomed build"))
@@ -220,12 +198,12 @@ def test_repository_url_is_not_mapped_as_a_windows_file(monkeypatch):
     selected = []
     monkeypatch.setenv("FBV3_HOST_WORKSPACE", r"C:\work")
     monkeypatch.setattr(container_cli.cli, "dispatch", lambda args: selected.append(args) or 0)
-    assert container_cli.main(["scan", "https://github.com/rxi/microtar", "--revision", "main", "--dry-run"]) == 0
-    assert selected[0].task == "https://github.com/rxi/microtar" and selected[0].revision == "main"
+    assert container_cli.main(["scan", "--language", "c", "--backend", "claude,codex", "https://github.com/rxi/microtar", "--revision", "main", "--check-only"]) == 0
+    assert selected[0].source == "https://github.com/rxi/microtar" and selected[0].revision == "main"
 
 
 def test_container_commands_register_activity_and_remove_it_on_failure(monkeypatch, capsys):
-    from fbv3 import instance_activity
+    from fbv3.common import instance_activity
     monkeypatch.setattr(instance_activity, "identity", lambda pid: {"pid": pid})
     monkeypatch.setattr(instance_activity, "owner_state", lambda owner: "owned")
     def failed(args):
@@ -233,7 +211,7 @@ def test_container_commands_register_activity_and_remove_it_on_failure(monkeypat
         assert container_cli.main(["active-jobs"]) == 0
         raise ConfigError("expected failure")
     monkeypatch.setattr(container_cli.cli, "dispatch", failed)
-    assert container_cli.main(["scan", "project"]) == 2
+    assert container_cli.main(["scan", "--language", "c", "--backend", "claude,codex", "project"]) == 2
     assert "scan (pid " in capsys.readouterr().out
     assert not list(instance_activity.directory().glob("*.json"))
 
@@ -248,7 +226,7 @@ def test_comparison_maps_both_windows_report_paths(monkeypatch):
 
 
 def test_report_generation_is_registered_before_toolbox_replacement(monkeypatch):
-    from fbv3 import instance_activity
+    from fbv3.common import instance_activity
     monkeypatch.setattr(instance_activity, "identity", lambda pid: {"pid": pid})
     monkeypatch.setattr(instance_activity, "owner_state", lambda owner: "owned")
     observed = []
@@ -256,10 +234,10 @@ def test_report_generation_is_registered_before_toolbox_replacement(monkeypatch)
         observed.append([item["command"] for item in instance_activity.active()])
         return 0
     monkeypatch.setattr(container_cli.cli, "dispatch", dispatched)
-    assert container_cli.main(["view", "report.tar.gz", "--html"]) == 0
-    assert container_cli.main(["view", "run", "--write"]) == 0
-    assert container_cli.main(["view", "run", "--json"]) == 0
-    assert observed == [["view"], ["view"], []]
+    assert container_cli.main(["triage", "run"]) == 0
+    assert container_cli.main(["export", "run"]) == 0
+    assert container_cli.main(["findings", "run", "--json"]) == 0
+    assert observed == [["triage"], ["export"], []]
 
 
 def test_import_login_restores_previous_credential_on_auth_failure(tmp_path, monkeypatch):

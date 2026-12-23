@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.fuzz.fuzzer import CrashMonitor, is_afl_target
-from fbv3.store import Store
+from fbv3.core.fuzz.fuzzer import CrashMonitor, is_afl_target
+from fbv3.common.store import Store
 
 ASAN = """\
 ==7==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x60300000eff8
@@ -104,7 +104,7 @@ def test_incomplete_replay_is_deferred_without_discarding_the_input(tmp_path, ou
 
 def test_caller_replay_deadline_can_only_shorten_monitor_budget(tmp_path, monkeypatch):
     import time
-    from fbv3.fuzz import fuzzer
+    from fbv3.core.fuzz import fuzzer
     calls = []
     monkeypatch.setattr(fuzzer, "reproduce", lambda **kw: calls.append(kw["timeout_s"]) or (ASAN, 1))
     m, _ = monitor(tmp_path, deadline=time.monotonic() + 60)
@@ -169,14 +169,6 @@ def test_two_bugs_in_one_function_stay_apart(tmp_path):
     assert len(store.crashes("assimp_fuzzer")) == 2
 
 
-def test_only_a_new_crash_calls_back(tmp_path):
-    seen = []
-    m, _ = monitor(tmp_path, on_new=seen.append)
-    m.handle("global", artifact(tmp_path, "a"), output=ASAN)
-    m.handle("global", artifact(tmp_path, "b"), output=ASAN)
-    assert len(seen) == 1
-
-
 def test_a_crash_from_a_poc_agent_is_linked_to_its_hypothesis(tmp_path):
     m, store = monitor(tmp_path)
     rec = m.handle("poc_agent", artifact(tmp_path), vh_id="vh42", output=ASAN)
@@ -235,7 +227,7 @@ SUMMARY: AddressSanitizer: allocation-size-too-big /src/libpng/png.c:600:5
 
 def test_exhausting_the_allocator_is_not_a_bug(tmp_path):
     """ASan writes "out of memory" with spaces, so the class parsed as "out"."""
-    from fbv3.fuzz import signature as sigmod
+    from fbv3.core.fuzz import signature as sigmod
 
     assert sigmod.extract_class(ASAN_OOM) == "out-of-memory"
     m, store = monitor(tmp_path)
@@ -277,7 +269,7 @@ SUMMARY: AddressSanitizer: stack-overflow /usr/lib/allocator.h:105:9 in allocate
 
 
 def test_the_recursion_cycle_is_recorded_for_a_stack_overflow(tmp_path):
-    from fbv3.fuzz import signature as sigmod
+    from fbv3.core.fuzz import signature as sigmod
 
     assert sigmod.recursion_cycle(STACK_OVERFLOW_A, ["fuzz"]) == ["skip_array_like<char>"]
     assert sigmod.recursion_cycle(STACK_OVERFLOW_B, ["fuzz"]) == [
@@ -288,13 +280,13 @@ def test_the_recursion_cycle_is_recorded_for_a_stack_overflow(tmp_path):
 
 
 def test_same_named_functions_in_distinct_files_are_not_a_recursion_cycle():
-    from fbv3.fuzz.signature import recursion_cycle
+    from fbv3.core.fuzz.signature import recursion_cycle
     trace = "    #0 0x1 in parse /src/first.c:10:1\n    #1 0x2 in parse /src/second.c:10:1\n"
     assert recursion_cycle(trace) == []
 
 
 def test_long_diagnostics_keep_recursive_identity_after_reopening_the_run(tmp_path):
-    from fbv3 import triage
+    from fbv3.triage import triage
     helpers = ''.join(f"    #{i} 0x123 in helper{i} /src/helpers.c:{20+i}:1\n" for i in range(3))
     original = STACK_OVERFLOW_A.replace("\n", "\n" + helpers, 1) + "diagnostic detail\n" * 1000
     m, store = monitor(tmp_path)
@@ -314,8 +306,9 @@ def test_long_diagnostics_keep_recursive_identity_after_reopening_the_run(tmp_pa
 
 
 def test_recursion_groups_keep_same_named_functions_in_separate_modules(tmp_path):
-    from fbv3 import report, triage
-    from fbv3.fuzz.signature import recursion_locations
+    from fbv3.report import report
+    from fbv3.triage import triage
+    from fbv3.core.fuzz.signature import recursion_locations
     def trace(module, line):
         return ("ERROR: AddressSanitizer: stack-overflow\n"
                 f"    #0 0x1 in parse /src/{module}/parser.c:{line}:1\n"
@@ -334,7 +327,7 @@ def test_recursion_groups_keep_same_named_functions_in_separate_modules(tmp_path
 def test_one_unbounded_recursion_is_one_bug_however_many_signatures(tmp_path):
     """toml11 gave two signatures for one defect: the stack ran out in different
     places, so the top frames differed."""
-    from fbv3 import report
+    from fbv3.report import report
 
     m, store = monitor(tmp_path)
     a = m.handle("global", artifact(tmp_path, "a"), output=STACK_OVERFLOW_A)
@@ -348,7 +341,7 @@ def test_one_unbounded_recursion_is_one_bug_however_many_signatures(tmp_path):
 
 
 def test_unrelated_crashes_are_not_merged(tmp_path):
-    from fbv3 import report
+    from fbv3.report import report
 
     m, store = monitor(tmp_path)
     m.handle("global", artifact(tmp_path, "a"), output=STACK_OVERFLOW_A)
@@ -360,7 +353,7 @@ def test_unrelated_crashes_are_not_merged(tmp_path):
 def test_a_class_is_read_from_the_summary_line_too():
     """A deep trace pushes the ERROR line out of a bounded capture; without the
     class the monitor would drop a real crash as "no sanitizer report"."""
-    from fbv3.fuzz import signature as sigmod
+    from fbv3.core.fuzz import signature as sigmod
 
     only_summary = ("    #256 0x1 in skip_array_like /src/toml11/skip.hpp:187:13\n"
                     "SUMMARY: AddressSanitizer: stack-overflow /src/toml11/location_fwd.hpp:40:5\n")
@@ -411,7 +404,7 @@ def test_a_printed_report_outranks_the_exit_code(tmp_path):
 
 
 def test_the_exit_code_decides_only_what_the_output_leaves_open():
-    from fbv3.fuzz import signature as sigmod
+    from fbv3.core.fuzz import signature as sigmod
 
     assert sigmod.signal_class(None) == ""
     assert sigmod.signal_class(0) == ""
@@ -445,9 +438,9 @@ def test_a_timeout_deadly_signal_is_not_a_crash(tmp_path):
     assert m.skipped == {"timeout": 1}
 
 
-def test_stopping_at_the_crash_limit_preserves_unreplayed_inputs(tmp_path, monkeypatch):
+def test_stopping_without_draining_preserves_unreplayed_inputs(tmp_path, monkeypatch):
     import threading
-    from fbv3.fuzz import fuzzer
+    from fbv3.core.fuzz import fuzzer
 
     found = threading.Event()
     m, store = monitor(tmp_path, poll_s=0.01)
@@ -459,14 +452,11 @@ def test_stopping_at_the_crash_limit_preserves_unreplayed_inputs(tmp_path, monke
 
     def replay(**kw):
         calls.append(kw["artifact"].name)
+        found.set()
+        assert m._abort_scan.wait(5)
         return ASAN, 1
 
-    def stop_after_one(rec):
-        m.request_stop(drain=False)
-        found.set()
-
     monkeypatch.setattr(fuzzer, "reproduce", replay)
-    m.on_new = stop_after_one
     m.watch("global", watched)
     m.start()
     try:
@@ -479,7 +469,7 @@ def test_stopping_at_the_crash_limit_preserves_unreplayed_inputs(tmp_path, monke
 
 
 def test_signature_keeps_source_locations_with_spaces_colons_and_windows_drives():
-    from fbv3.fuzz import signature as sigmod
+    from fbv3.core.fuzz import signature as sigmod
     output = """ERROR: AddressSanitizer: heap-buffer-overflow
     #0 0x1234 in Parser::read(unsigned long) /src/source path:with spaces/real parser.cc:42:9
     #1 0x1235 in load_file C:\\project path\\fuzz_parser.c:88:2
@@ -493,7 +483,7 @@ def test_signature_keeps_source_locations_with_spaces_colons_and_windows_drives(
 
 
 def test_mangled_cpp_project_symbols_remain_located_crash_evidence():
-    from fbv3.fuzz import signature as sigmod
+    from fbv3.core.fuzz import signature as sigmod
     output = """ERROR: AddressSanitizer: heap-buffer-overflow
     #0 0x1234 in _Znwm /src/llvm-project/compiler-rt/asan_new_delete.cpp:95:3
     #1 0x1235 in _ZNK6Parser4readEm /src/parser/reader.cc:42:9

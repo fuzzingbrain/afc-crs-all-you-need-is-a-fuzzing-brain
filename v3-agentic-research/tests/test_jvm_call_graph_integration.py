@@ -3,9 +3,9 @@ import os
 
 import pytest
 
-from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph, query
-from fbv3.sandbox import docker
-from fbv3.jvm.toolchain import IMAGE
+from fbv3.core.jvm.call_graph import INVENTORY_SOURCE, build_graph, query
+from fbv3.common.sandbox import docker
+from fbv3.harness.build.jvm.toolchain import IMAGE
 
 pytestmark = pytest.mark.docker
 

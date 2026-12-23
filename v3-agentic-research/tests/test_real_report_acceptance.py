@@ -16,13 +16,13 @@ from pathlib import Path
 
 import pytest
 
-from business_helpers import assert_git_source, inspect_archive, run_cli
+from business_helpers import assert_git_source, inspect_archive, run_cli, silent_claude
 from sarif_contract import validate_if_selected
 
 pytestmark = pytest.mark.docker
 
 
-def test_recipient_replays_real_fault_and_verifies_upstream_fix():
+def test_recipient_replays_real_fault_and_verifies_upstream_fix(monkeypatch):
     selected = os.environ.get("FBV3_TEST_REPORT_CASE")
     if not selected:
         pytest.skip("set FBV3_TEST_REPORT_CASE to a reviewed external case JSON")
@@ -55,17 +55,13 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
     assert hashlib.sha256(original).hexdigest() == record["input_sha256"]
     assert case["upstream_url"] in text
 
-    run_cli("verify-report", archive, "--finding", case["finding"], "--json", log_path=log)
-    held = run_cli("verify-report", archive, "--finding", case["finding"], "--require-reportable", "--json",
-                   log_path=log, expected=None)
-    assert held.returncode != 0 and not json.loads(held.stdout)["ok"]
     inspected = json.loads(run_cli("findings", archive, case["finding"], "--json", log_path=log).stdout)[0]
     assert not inspected["reportable"] and inspected["blocked_by"] == ["new_upstream_issue"]
 
     for mode in ("harness", "production"):
         destination = root / mode
         run_cli("reproduce", archive, "--finding", case["finding"],
-            *(["--harness"] if mode == "harness" else []), "--budget", "20", "--timeout", "180",
+            *(["--harness"] if mode == "harness" else []), "--time-limit", "20m", "--timeout", "180s",
             "-o", destination, "--json", timeout=1320, log_path=log)
         result = json.loads((destination / "reproduction.json").read_text())
         trace = (destination / "output.log").read_text()
@@ -76,10 +72,11 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
         if mode == "production":
             assert_git_source(destination / "source/src", case["source_commit"])
 
-    # A user-requested stop after a genuine crash is successful termination,
-    # even though deliberate cleanup ends the still-running fuzzer process.
+    # The crash of a new scan is kept with everything needed to replay it, also when no agent reviews it.
+    monkeypatch.setenv("PATH", str(silent_claude(root / "silent-claude")) + os.pathsep + os.environ["PATH"])
     unpacked = root / "unpacked"
-    run_cli("unpack", archive, "-o", unpacked, "--json", log_path=log)
+    with tarfile.open(archive, "r:gz") as bundle:
+        bundle.extractall(unpacked, filter="data")
     finding = unpacked / prefix
     recipe = json.loads((finding / "build_recipe.json").read_text())
     toolchain_image = json.loads((root / "production/reproduction.json").read_text())["image"]["reference"]
@@ -92,10 +89,9 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
         "--runner-image", runner_image, "--prebuilt", finding / "runtime",
         "--binary", recipe["binary"], "--sanitizer", recipe["sanitizer"],
         "--src", root / "production/source/src", "--corpus", seeds,
-        "--mode", "baseline", "--no-triage", "--profile", "small", "--set", "directed.stop_on_crashes=1", "--budget", "20", "--duration", "60", "-o", stopped,
-        timeout=240, log_path=log)
+        "--language", "c", "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "90s", "-o", stopped,
+        timeout=300, log_path=log, expected=None)
     result = json.loads((stopped / "result.json").read_text())
-    assert result["status"] == "completed" and not result["sessions"]["total"]
     assert result["harness_runs"][0]["crashes"] >= 1
     assert not result["harness_runs"][0].get("fuzzer_errors")
     assert any(path.is_file() and path.read_bytes() == original
@@ -114,11 +110,7 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
             assert any(path.read_bytes() == data for path in (stopped / "results/raw-crashes").rglob("*.bin"))
             fresh_crashes[saved.parent.name] = data
     assert fresh_crashes, "the fresh scan did not retain the independently known real fault"
-    all_findings = root / "all-findings.sarif"
-    run_cli("sarif", stopped, "--all", "-o", all_findings, log_path=log)
-    sarif = json.loads(all_findings.read_text())
-    assert sarif["runs"][0]["results"], "the actual crash is missing from SARIF"
-    validate_if_selected(sarif)
+    validate_if_selected(json.loads((stopped / "results.sarif").read_text()))
 
     # The fresh scan's standalone script must survive export and extraction;
     # recipients should not need FBv3's installation path to execute it.
@@ -126,7 +118,8 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
     run_cli("export", stopped, "-o", fresh_archive, log_path=log)
     inspect_archive(fresh_archive)
     fresh = root / "fresh-recipient"
-    run_cli("unpack", fresh_archive, "-o", fresh, "--json", log_path=log)
+    with tarfile.open(fresh_archive, "r:gz") as bundle:
+        bundle.extractall(fresh, filter="data")
     scripts = [script for script in (fresh / "results/findings").glob("*/replay.sh")
                if script.parent.name in fresh_crashes
                and (script.parent / "crash_input.bin").read_bytes() == fresh_crashes[script.parent.name]]
@@ -141,7 +134,7 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
 
     destination = root / "fix"
     run_cli("verify-fix", archive, "--finding", case["finding"], "--patch", patch,
-        "--budget", "20", "--timeout", "180", "--attempts", "3", "-o", destination,
+        "--time-limit", "20m", "--timeout", "180s", "--attempts", "3", "-o", destination,
         "--json", timeout=1320, log_path=log)
     result = json.loads((destination / "fix-verification.json").read_text())
     assert result["candidate_passes"] and result["baseline"]["matched"]

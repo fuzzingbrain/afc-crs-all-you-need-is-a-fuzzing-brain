@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from fbv3.harness import checks
-from fbv3.tools import server
+from fbv3.harness.adversarial_probing import checks
+from fbv3.agent.tools import server
 
 GOOD = ("#include <stdint.h>\n#include <stddef.h>\n#include \"api.h\"\n"
         "int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) { api_parse(data, size); return 0; }\n")

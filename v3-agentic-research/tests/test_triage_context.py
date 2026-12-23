@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3 import prompts
-from fbv3.triage import _model_evidence
+from fbv3.agent import prompts
+from fbv3.triage.triage import _model_evidence
 
 
 def workspace(root):
@@ -22,7 +22,6 @@ def test_indexed_triage_preserves_complete_fields_and_previous_contexts(tmp_path
         "path_audit": {"principles": {"P1": {"verdict": "pass", "evidence": "source proof " * 1000}}},
         "stable_replay": {"passed": True, "attempts": [{"matched": True, "output": "complete log " * 1000}] * 3},
         "security_proxy": {"active_rules": [{"id": "TB-1", "statement": "full binding rule " * 1000}], "inactive_rules": []},
-        "upstream_feedback": [{"id": "feedback-1", "decision": "needs_info", "body": "maintainer statement " * 1000}],
         "upstream_lookup": {"repository": "o/r", "candidates": [{"url": "https://github.com/o/r/issues/1",
             "title": "Parser issue", "body": "full discussion " * 10000},
             {"url": "https://github.com/advisories/GHSA-xqfj-vm6h-2x34", "title": "Length inconsistency",
@@ -32,7 +31,6 @@ def test_indexed_triage_preserves_complete_fields_and_previous_contexts(tmp_path
     first = _model_evidence(ws, "finding", "triage", original, compact_fields=True)
     assert len(json.dumps(first)) < 10000
     assert first["security_proxy"]["active_rule_ids"] == ["TB-1"]
-    assert first["upstream_feedback"][0]["id"] == "feedback-1"
     assert first["stable_replay"] == {"passed": True, "attempt_count": 3}
     advisory = first["upstream_lookup"]["candidates"][1]
     assert advisory["description_excerpt"] == original["upstream_lookup"]["candidates"][1]["body"]
@@ -58,7 +56,7 @@ def test_indexed_triage_preserves_complete_fields_and_previous_contexts(tmp_path
 
 
 def test_portable_triage_context_rechecks_every_field_before_copying(tmp_path):
-    from fbv3.triage_context import retain
+    from fbv3.triage.triage_context import retain
     ws = workspace(tmp_path / "shared")
     value = {"language": "jvm", "input": "/ws/input", "path_audit": {"principles": {}},
              "upstream_lookup": {"candidates": []}}
@@ -76,7 +74,7 @@ def test_portable_triage_context_rechecks_every_field_before_copying(tmp_path):
 
 
 def test_portable_triage_context_rejects_changed_index_receipt(tmp_path):
-    from fbv3.triage_context import retain
+    from fbv3.triage.triage_context import retain
     ws = workspace(tmp_path / "shared")
     index = _model_evidence(ws, "finding", "triage", {"input": "/ws/input"}, compact_fields=True)
     index["evidence_index_sha256"] = "0" * 64

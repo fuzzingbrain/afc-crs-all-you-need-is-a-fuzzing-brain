@@ -18,10 +18,10 @@ from pathlib import Path
 
 import pytest
 
-from business_helpers import assert_git_source, inspect_archive, run_cli
+from business_helpers import assert_git_source, inspect_archive, only_read_rules, run_cli, silent_claude
 from build_helpers import build_harness
-from fbv3.sandbox import docker
-from fbv3.sandbox.workspace import Workspace
+from fbv3.common.sandbox import docker
+from fbv3.common.sandbox.workspace import Workspace
 
 pytestmark = pytest.mark.docker
 
@@ -29,6 +29,12 @@ IMAGE = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
 REVISION = "e3dc0a85b7032e98380dec011bc8f2c2ee0d8fca"
 INCOMPATIBLE_IMAGE = os.environ.get("FBV3_TEST_INCOMPATIBLE_IMAGE",
     "alpine@sha256:6baf43584bcb78f2e5847d1de515f23499913ac9f12bdf834811a3145eb11ca1")
+
+
+@pytest.fixture(autouse=True)
+def _no_model(tmp_path, monkeypatch):
+    """A `claude` that is logged in and never does anything: these journeys are about what works without a model."""
+    monkeypatch.setenv("PATH", str(silent_claude(tmp_path / "silent-claude")) + os.pathsep + os.environ["PATH"])
 
 
 @pytest.mark.parametrize("backend", ["codex", "claude"])
@@ -75,8 +81,8 @@ else:
         env = {**os.environ, "PATH": str(providers) + os.pathsep + os.environ.get("PATH", ""),
                "FBV3_TEST_PROVIDER_CALLS": str(commands)}
         run = tmp_path / "refused scan"
-        shown = run_cli("scan", "--project", "zlib", "--image", IMAGE, "--src", source,
-            "--stage", "threat_model_discovery", "--backend", backend, "--profile", "small", "--budget", "20", "-o", run, cwd=tmp_path, env=env, timeout=120,
+        shown = run_cli("scan", source, "--project", "zlib", "--language", "c", "--image", IMAGE,
+            "--stage", "threat_model_discovery", "--backend", backend, "--profile", "small", "--time-limit", "20m", "-o", run, cwd=tmp_path, env=env, timeout=120,
             log_path=tmp_path / "commands.log", expected=1)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])
@@ -96,7 +102,7 @@ else:
             docker.kill_run_containers(owned)
 
 
-@pytest.mark.parametrize("operation", ["cancel", "recover"])
+@pytest.mark.parametrize("operation", ["cancel", "crash"])
 def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeypatch, operation):
     if not docker.image_exists(IMAGE):
         if os.environ.get("FBV3_TEST_IMAGE"):
@@ -128,15 +134,15 @@ def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeyp
         seeds.mkdir()
         original = b"preserve this customer's corpus" * 20
         (seeds / "customer-input").write_bytes(original)
-        argv = ["timeout", "180", sys.executable, "-m", "fbv3", "scan", "--project", "zlib",
+        argv = ["timeout", "420", sys.executable, "-m", "fbv3", "scan", "--project", "zlib", "--language", "c",
             "--image", IMAGE, "--prebuilt", built.out_dir, "--binary", "compress_fuzzer",
             "--src", str(source), "--harness", str(harness), "--corpus", str(seeds),
-            "--mode", "baseline", "--no-triage", "--profile", "small", "--budget", "3", "-o", str(run)]
+            "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "5m", "-o", str(run)]
         with log.open("w") as output:
             process = subprocess.Popen(argv, cwd=tmp_path, stdout=output, stderr=subprocess.STDOUT,
                                        start_new_session=True)
             fuzzer_log = run / "harnesses/compress_fuzzer/fuzz/global/fuzzer.log"
-            deadline = time.monotonic() + 60
+            deadline = time.monotonic() + 180  # the first scan of an image installs the tools it lacks
             while time.monotonic() < deadline:
                 if fuzzer_log.is_file() and "INFO: Loaded" in fuzzer_log.read_text(errors="replace"):
                     break
@@ -155,7 +161,7 @@ def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeyp
             assert live["run_id"] == active_id and live["remaining_seconds"] > 0
             assert (run / "live.html").is_file() and (run / "progress.json").is_file()
             if operation == "cancel":
-                cancelled = json.loads(run_cli("cancel", run, "--wait", "30", "--json",
+                cancelled = json.loads(run_cli("cancel", run, "--wait", "30s", "--json",
                                               cwd=tmp_path, timeout=60).stdout)
                 assert cancelled["requested"] and cancelled["status"] == "cancelled"
                 assert process.wait(timeout=30) == 1, log.read_text()[-3000:]
@@ -165,12 +171,10 @@ def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeyp
                 # child. A hard exit leaves cleanup and finalization to recover.
                 os.kill(owner["pid"], signal.SIGKILL)
                 assert process.wait(timeout=30) != 0
-                recovered = json.loads(run_cli("recover", run, "--json", cwd=tmp_path, timeout=90).stdout)
-                assert recovered["recovered"] and recovered["status"] == "incomplete"
-                assert recovered["removed_containers"] >= 1
+                run_cli("export", run, "-o", tmp_path / "after the crash.tar.gz", cwd=tmp_path, timeout=90)
                 expected_status = "incomplete"
         result = json.loads((run / "result.json").read_text())
-        assert result["status"] == expected_status and not result["sessions"]["total"]
+        assert result["status"] == expected_status and only_read_rules(result)
         assert not list(run.glob(".fbv3-reserve-*")), "stopped hunts retained their disk reserve"
         assert result["harness_runs"][0]["binary"] == "compress_fuzzer"
         assert result["harness_runs"][0]["corpus_inputs"] >= 1
@@ -183,8 +187,7 @@ def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeyp
         run_cli("export", run, "-o", archive, cwd=tmp_path)
         assert inspect_archive(archive)["documents"]["result.json"]["status"] == expected_status
         continued = tmp_path / "continued scan"
-        run_cli("resume", run, "--mode", "baseline", "--no-triage", "--budget",
-            "1.5", "-o", continued, cwd=tmp_path, timeout=240)
+        run_cli("resume", run, "--mode", "baseline", "--time-limit", "90s", "-o", continued, cwd=tmp_path, timeout=240)
         resumed = json.loads((continued / "result.json").read_text())
         owned_runs.append(resumed["run_id"])
         assert resumed["status"] == "completed" and resumed["parent_run_id"] == active_id
@@ -242,10 +245,10 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
         # target budget also includes copying the saved binary and preparing
         # its container, which can exceed eight seconds on a mounted drive.
         # Separate undersized-budget tests cover interrupted startup.
-        scanned = run_cli("scan", "--project", "zlib", "--image", IMAGE, "--prebuilt", binary.parent,
-            "--binary", binary.name, "--sanitizer", sanitizer, "--set", f"engine={engine}",
-            "--src", source, "--harness", harness, "--entry", "compress2", "--corpus", seed,
-            "--mode", "baseline", "--no-triage", "--profile", "small", "--budget", "1", "-o", run, cwd=tmp_path,
+        scanned = run_cli("scan", "--project", "zlib", "--language", "c", "--image", IMAGE, "--prebuilt", binary.parent,
+            "--binary", binary.name, "--sanitizer", sanitizer, "--engine", engine,
+            "--src", source, "--harness", harness, "--corpus", seed,
+            "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "60s", "-o", run, cwd=tmp_path,
             timeout=240, log_path=log, expected=None)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])
@@ -253,7 +256,7 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
         assert scanned.returncode == 0 and result["status"] == "completed", (
             scanned.stdout[-2000:] + scanned.stderr[-1000:] +
             (execution / "fuzzer.log").read_text(errors="replace")[-4000:])
-        assert not result["sessions"]["total"]
+        assert only_read_rules(result)
         assert result["harness_runs"][0]["sanitizer"] == sanitizer
         if engine == "afl":
             stats = list((execution / "afl_out").rglob("fuzzer_stats"))
@@ -268,8 +271,7 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
             assert "INFO: Loaded" in trace, "libFuzzer never initialized the real target"
             assert "Dictionary: 1 entries" in trace, "libFuzzer did not load the saved dictionary"
         continued = tmp_path / "continued"
-        run_cli("resume", run, "--mode", "baseline", "--no-triage", "--budget",
-            "1.5", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
+        run_cli("resume", run, "--mode", "baseline", "--time-limit", "90s", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
         resumed = json.loads((continued / "result.json").read_text())
         owned_runs.append(resumed["run_id"])
         assert resumed["status"] == "completed" and resumed["parent_run_id"] == result["run_id"]
@@ -312,10 +314,10 @@ def test_incompatible_runner_cannot_be_reported_as_a_successful_scan(tmp_path, m
         assert direct.returncode != 0
         assert b"no such file or directory" in (direct.stdout + direct.stderr).lower()
         run = tmp_path / "failed scan"
-        shown = run_cli("scan", "--project", "zlib", "--image", IMAGE,
+        shown = run_cli("scan", "--project", "zlib", "--language", "c", "--image", IMAGE,
             "--runner-image", INCOMPATIBLE_IMAGE, "--prebuilt", built.out_dir,
             "--binary", "compress_fuzzer", "--src", source, "--harness", harness,
-            "--mode", "baseline", "--no-triage", "--profile", "small", "--budget", "1.5", "-o", run, cwd=tmp_path,
+            "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "90s", "-o", run, cwd=tmp_path,
             timeout=120, log_path=tmp_path / "commands.log", expected=1)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])
@@ -361,9 +363,9 @@ def test_continuation_keeps_the_original_image_when_its_tag_moves(tmp_path, monk
             sanitizer="address", timeout_s=180, memory_mb=1024, cpus=1)
         assert built.ok, built.feedback()
         run = tmp_path / "original"
-        run_cli("scan", "--project", "zlib", "--image", alias, "--prebuilt", built.out_dir,
+        run_cli("scan", "--project", "zlib", "--language", "c", "--image", alias, "--prebuilt", built.out_dir,
             "--binary", "compress_fuzzer", "--src", source, "--harness", harness,
-            "--mode", "baseline", "--no-triage", "--profile", "small", "--budget", "1", "-o", run, cwd=tmp_path, timeout=240, log_path=log)
+            "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "60s", "-o", run, cwd=tmp_path, timeout=240, log_path=log)
         first = json.loads((run / "result.json").read_text())
         owned_runs.append(first["run_id"])
         assert first["status"] == "completed" and not first["crashes"]
@@ -373,15 +375,13 @@ def test_continuation_keeps_the_original_image_when_its_tag_moves(tmp_path, monk
         changed = docker.run(["docker", "image", "tag", INCOMPATIBLE_IMAGE, alias], timeout=30)
         assert changed.returncode == 0, changed.stderr.decode(errors="replace")
         continued = tmp_path / "continued"
-        run_cli("resume", run, "--mode", "baseline", "--no-triage", "--budget",
-            # Importing the saved real corpus is part of this target budget.
-            "1.5", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
+        run_cli("resume", run, "--mode", "baseline", "--time-limit", "90s", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
         second = json.loads((continued / "result.json").read_text())
         owned_runs.append(second["run_id"])
         assert second["status"] == "completed" and second["parent_run_id"] == first["run_id"]
         assert "INFO: Loaded" in (continued / "harnesses/compress_fuzzer/fuzz/global/fuzzer.log").read_text()
         images = json.loads((continued / "results/runtime-environment.json").read_text())["images"]
-        assert [image["id"] for image in images.values()] == [original_id]
+        assert original_id in [image["id"] for image in images.values()] and alias not in images
         assert_git_source(continued / "shared/src", REVISION)
     finally:
         for owned in owned_runs:
@@ -431,11 +431,11 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         shim.chmod(0o755)
         slow_environment = {**os.environ, "PATH": str(delayed) + os.pathsep + os.environ.get("PATH", "")}
         short = tmp_path / "undersized scan"
-        attempt = run_cli("scan", "--project", "zlib", "--image", IMAGE,
+        attempt = run_cli("scan", "--project", "zlib", "--language", "c", "--image", IMAGE,
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer",
             "--coverage-build", builds["coverage"], "--src", source, "--harness", harness,
-            "--entry", "compress2", "--corpus", seed, "--mode", "baseline", "--no-triage",
-            "--profile", "small", "--budget", "0.3",
+            "--corpus", seed, "--mode", "baseline", "--backend", "claude",
+            "--profile", "small", "--time-limit", "18s",
             "-o", short, cwd=tmp_path, timeout=120, log_path=log, expected=None, env=slow_environment)
         short_result = json.loads((short / "result.json").read_text())
         preparation = [json.loads(line) for line in (short / "events.jsonl").read_text().splitlines()]
@@ -448,19 +448,19 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
                 "the scan claimed success without starting its fuzzer")
         else:
             assert attempt.returncode == 1 and short_result["status"] == "incomplete"
-            assert "budget" in short_result["end_reason"]
+            assert "time" in short_result["end_reason"]
         delayed_fuzzer = tmp_path / "slow fuzzer startup"
-        attempt = run_cli("scan", "--project", "zlib", "--image", IMAGE,
+        attempt = run_cli("scan", "--project", "zlib", "--language", "c", "--image", IMAGE,
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer", "--src", source,
-            "--corpus", seed, "--mode", "baseline", "--no-triage", "--profile", "small",
-            "--budget", "0.4", "-o", delayed_fuzzer,
+            "--corpus", seed, "--mode", "baseline", "--backend", "claude", "--profile", "small",
+            "--time-limit", "24s", "-o", delayed_fuzzer,
             cwd=tmp_path, timeout=120, log_path=log, expected=None,
             env={**slow_environment, "FBV3_TEST_DELAY_KIND": "fuzzer", "FBV3_TEST_DELAY_SECONDS": "40"})
         delayed_result = json.loads((delayed_fuzzer / "result.json").read_text())
         owned_runs.append(delayed_result["run_id"])
         assert attempt.returncode == 1 and delayed_result["status"] == "incomplete", (
             "the scan claimed success while its Docker client was still starting")
-        assert "budget" in delayed_result["end_reason"]
+        assert "time" in delayed_result["end_reason"]
         remaining = docker.run(["docker", "ps", "-aq", "--filter",
                                 "label=fbv3.run=" + delayed_result["run_id"]], timeout=30)
         assert remaining.returncode == 0 and not remaining.stdout.strip()
@@ -468,15 +468,15 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         # This successful journey also requires a fresh LLVM export. Leave
         # room for Docker startup and shutdown on a busy host; the deliberately
         # undersized budgets above still exercise the incomplete-run contract.
-        run_cli("scan", "--project", "zlib", "--image", IMAGE, "--runner-image", IMAGE,
+        run_cli("scan", "--project", "zlib", "--language", "c", "--image", IMAGE, "--runner-image", IMAGE,
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer",
             "--coverage-build", builds["coverage"], "--src", source, "--harness", harness,
-            "--entry", "compress2", "--corpus", seed, "--mode", "baseline", "--no-triage",
-            "--profile", "small", "--budget", "1.5",
+            "--corpus", seed, "--mode", "baseline", "--backend", "claude",
+            "--profile", "small", "--time-limit", "90s",
             "-o", run, cwd=tmp_path, timeout=240, log_path=log)
         first = json.loads((run / "result.json").read_text())
         owned_runs.append(first["run_id"])
-        assert first["status"] == "completed" and not first["sessions"]["total"]
+        assert first["status"] == "completed" and only_read_rules(first)
         assert first["source"]["source_commit"] == REVISION
         assert_git_source(run / "shared/src", REVISION)
         assert (run / "harnesses/compress_fuzzer/out/address/compress_fuzzer").is_file()
@@ -504,7 +504,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         compiler_branches = {(*branch[:4], direction): branch[direction] > 0
             for row in compiler_rows for branch in row["branches"] if branch[6] == 0
             for direction in (4, 5)}
-        from fbv3.fuzz.coverage import parse_export
+        from fbv3.core.fuzz.coverage import parse_export
         indexed = next(row for row in parse_export(raw_coverage) if row.name == "compress2_z")
         assert indexed.branches_total == len(compiler_branches) > 0
         assert indexed.branches_covered == sum(compiler_branches.values()) > 0
@@ -526,12 +526,11 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         run.rename(moved)
         fixture.rename(tmp_path / "original inputs unavailable")
         continued = tmp_path / "continued scan"
-        run_cli("resume", moved, "--mode", "baseline", "--no-triage", "--budget",
-            "1.5", "-o", continued, cwd=tmp_path, timeout=300, log_path=log)
+        run_cli("resume", moved, "--mode", "baseline", "--time-limit", "90s", "-o", continued, cwd=tmp_path, timeout=300, log_path=log)
         second = json.loads((continued / "result.json").read_text())
         owned_runs.append(second["run_id"])
         assert second["status"] == "completed" and second["parent_run_id"] == first["run_id"]
-        assert not second["sessions"]["total"]
+        assert only_read_rules(second)
         assert_git_source(continued / "shared/src", REVISION)
         assert hashlib.sha256((moved / "result.json").read_bytes()).hexdigest() == before
         corpus = continued / "harnesses/compress_fuzzer/fuzz/global/corpus"
@@ -546,11 +545,9 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         assert not any("unpublished" in name for name in delivered["names"])
         assert delivered["documents"]["results/source.json"]["source_commit"] == REVISION
         assert delivered["documents"]["result.json"]["run_id"] == second["run_id"]
-        run_cli("verify-bundle", archive, "--json", cwd=tmp_path, log_path=log)
         # The recipient has only the archive. No live run directory is needed.
         shutil.rmtree(continued)
-        shown = run_cli("summary", archive, "--json", cwd=tmp_path, log_path=log)
-        assert json.loads(shown.stdout)["run_id"] == second["run_id"]
+        assert json.loads(run_cli("findings", archive, "--json", cwd=tmp_path, log_path=log).stdout) == []
 
         # Transit corruption must fail independently of the manifest producer.
         corrupted = tmp_path / "damaged report.tar.gz"
@@ -562,8 +559,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
                     member.size = len(data)
                     stream = io.BytesIO(data)
                 changed.addfile(member, stream)
-        run_cli("verify-bundle", corrupted, "--json", cwd=tmp_path, log_path=log, expected=2)
-        run_cli("summary", corrupted, cwd=tmp_path, log_path=log, expected=2)
+        run_cli("findings", corrupted, "--json", cwd=tmp_path, log_path=log, expected=2)
     finally:
         for owned in owned_runs:
             docker.kill_run_containers(owned)

@@ -7,9 +7,9 @@ import uuid
 
 import pytest
 
-from fbv3.fuzz.coverage import parse_export, project_functions
-from fbv3.harness.reachability import check_entry
-from fbv3.sandbox import docker
+from fbv3.core.fuzz.coverage import parse_export, project_functions
+from fbv3.harness.adversarial_probing.reachability import check_entry
+from fbv3.common.sandbox import docker
 
 pytestmark = pytest.mark.docker
 

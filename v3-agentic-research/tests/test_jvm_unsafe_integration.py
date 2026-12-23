@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.jvm.evidence import digest, save, vm_options
-from fbv3.sandbox import docker
-from fbv3.source import git_metadata
-from fbv3.jvm.toolchain import IMAGE
+from fbv3.core.jvm.evidence import digest, save, vm_options
+from fbv3.common.sandbox import docker
+from fbv3.common.source import git_metadata
+from fbv3.harness.build.jvm.toolchain import IMAGE
 
 pytestmark = pytest.mark.docker
 

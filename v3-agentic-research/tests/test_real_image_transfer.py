@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 
 from business_helpers import run_cli
+from fbv3.common.config import ConfigError
+from fbv3.triage.image_transfer import images_beside, import_images
 
 pytestmark = pytest.mark.docker
 
@@ -38,8 +40,9 @@ def test_offline_images_keep_the_real_recorded_execution_environment(tmp_path):
     bundle = Path(preexported).resolve(strict=True) if preexported else root / ("image recipient-" + uuid.uuid4().hex[:12])
     log = tmp_path / "commands.log"
     if not preexported:
-        run_cli("export-images", report, "--budget", "20", "-o", bundle, "--json",
-                timeout=1320, log_path=log)
+        exported = bundle.with_name(bundle.name + ".tar.gz")
+        run_cli("export", report, "--with-images", "--time-limit", "20m", "-o", exported, timeout=1320, log_path=log)
+        bundle = images_beside(exported)
     manifest = json.loads((bundle / "images.json").read_text())
     assert manifest["archive"] == "images.tar.gz"
     archive = bundle / manifest["archive"]
@@ -54,8 +57,7 @@ def test_offline_images_keep_the_real_recorded_execution_environment(tmp_path):
     tags = {tag.removeprefix("docker.io/library/") for item in docker_manifest for tag in item["RepoTags"]}
     assert tags == references
     assert all(inspect_image(reference) in originals for reference in references)
-    loaded = json.loads(run_cli("import-images", bundle, "--budget", "20", "--json",
-                                timeout=1320, log_path=log).stdout)
+    loaded = import_images(bundle)
     assert {item["reference"] for item in loaded["images"]} == references
     assert all(inspect_image(reference) in originals for reference in references)
 
@@ -63,6 +65,6 @@ def test_offline_images_keep_the_real_recorded_execution_environment(tmp_path):
     corrupt.mkdir()
     (corrupt / "images.json").write_text(json.dumps(manifest))
     (corrupt / "images.tar.gz").write_bytes(b"corrupt")
-    failed = run_cli("import-images", corrupt, "--json", expected=2, log_path=log)
-    assert "SHA-256" in failed.stderr
+    with pytest.raises(ConfigError, match="SHA-256"):
+        import_images(corrupt)
     assert all(inspect_image(reference) in originals for reference in references)

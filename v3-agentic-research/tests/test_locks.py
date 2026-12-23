@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.config import ConfigError
-from fbv3.locks import file_lock, run_lock, lock_held
+from fbv3.common.config import ConfigError
+from fbv3.common.locks import file_lock, run_lock, lock_held
 
 
 def test_second_process_cannot_edit_the_same_run_and_exit_releases_lock(tmp_path):
     lock = tmp_path / "edit.lock"
-    code = ("import sys,time; from pathlib import Path; from fbv3.locks import file_lock; "
+    code = ("import sys,time; from pathlib import Path; from fbv3.common.locks import file_lock; "
             "ctx=file_lock(Path(sys.argv[1]), 'worker'); ctx.__enter__(); "
             "print('locked', flush=True); time.sleep(15)")
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
@@ -45,7 +45,7 @@ def test_run_lock_does_not_create_an_unknown_run(tmp_path):
 def test_recovery_can_wait_for_the_actual_owner_to_release_its_lock(tmp_path):
     (tmp_path / "fbv3.sqlite").touch()
     lock = tmp_path / ".fbv3-edit.lock"
-    code = ("import sys,time; from pathlib import Path; from fbv3.locks import file_lock; "
+    code = ("import sys,time; from pathlib import Path; from fbv3.common.locks import file_lock; "
             "ctx=file_lock(Path(sys.argv[1]), 'worker'); ctx.__enter__(); "
             "print('locked', flush=True); sys.stdin.readline(); time.sleep(.1); ctx.__exit__(None,None,None)")
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}

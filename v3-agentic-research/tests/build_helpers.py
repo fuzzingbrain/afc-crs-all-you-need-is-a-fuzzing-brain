@@ -3,8 +3,8 @@
 import tempfile
 from pathlib import Path
 
-from fbv3.build.batch import HarnessSource, build_batch, script_for
-from fbv3.sandbox.workspace import Workspace
+from fbv3.harness.build.batch import HarnessSource, build_batch, script_for
+from fbv3.common.sandbox.workspace import Workspace
 
 
 def build_harness(*, builder_image, harness_path, source, build_dir, run_id="", sanitizer="address", engine="libfuzzer",

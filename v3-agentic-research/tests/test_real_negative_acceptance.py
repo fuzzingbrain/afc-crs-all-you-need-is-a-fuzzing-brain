@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from business_helpers import assert_git_source, inspect_archive, local_settings_args, run_cli
+from business_helpers import assert_git_source, inspect_archive, run_cli
 
 pytestmark = pytest.mark.agent
 
@@ -66,11 +66,10 @@ def test_real_nonsecurity_event_is_replayed_and_resolved_without_false_impact():
             return dict(db.execute("SELECT id,backend FROM sessions"))
 
     previous_sessions = sessions()
-    run_cli("triage", run, "--finding", case["finding"], "--budget", str(minutes),
-        "--backend", backend, "--set", "agents.fallback=false",
+    run_cli("triage", run, "--finding", case["finding"], "--time-limit", f"{minutes}m",
+        "--backend", backend,
         *(["--local-url", case["local_url"]] if case.get("local_url") else []),
         *(["--local-model", case["local_model"]] if case.get("local_model") else []),
-        *local_settings_args(backend, case.get("local_settings", {})),
         *(["--daybreak"] if case.get("daybreak") else []), timeout=minutes * 60 + 120, log_path=log)
     record = json.loads((finding / "triage.json").read_text())
     assert record["status"] in expected, record.get("reason")

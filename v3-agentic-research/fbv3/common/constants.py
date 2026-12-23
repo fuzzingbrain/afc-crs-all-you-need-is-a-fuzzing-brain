@@ -1,0 +1,63 @@
+"""Every fixed number of FBv3, in one place and by name.
+
+What a user may choose is an option of ``fbv3 scan`` and nothing else. The
+settings of the agents are in ``agents.yaml``. What depends on the resource
+profile is in ``config.py``.
+"""
+
+from __future__ import annotations
+
+# -- time ----------------------------------------------------------------------------------------
+SECONDS_PER_HARNESS = 1800  # fuzzing per harness when the scan has no time limit
+COMMAND_SECONDS = 1200  # commands on a saved run: export, reproduce, compare, ...
+CLOSING_SECONDS = 20  # after the last fuzzer: stop its container, write the summary and the report
+TRIAGE_RESERVE_SECONDS = 600  # kept for replay, production and security review
+RESERVE_DECISION_SECONDS = 300  # so long before that reserve starts, fuzzing gets it when no crash waits for review
+RATE_LIMIT_BACKOFF_S = 300  # first wait when a backend is rate limited; it doubles
+RATE_LIMIT_BACKOFF_MAX_S = 3600
+MODEL_RETRIES = 5  # of one request, when a model service is busy or does not answer; the wait starts at 2 s and doubles
+PRICE_TABLE_SECONDS = 30  # download of the model prices
+
+# -- threat model discovery ----------------------------------------------------------------------
+MAX_LGS = 2  # the most new LGs one scan chooses
+LG_SECONDS = 300  # each round's session window
+
+# -- harness stage -------------------------------------------------------------------------------
+MAX_ROUNDS_BEFORE_ADVERSARIAL_PROBING = 5  # versions written before one builds
+MAX_ADVERSARIAL_PROBING_ROUNDS = 5  # test, seed, smoke and review rounds of one harness
+MAX_RETRIES_PER_BUILD = 5  # missing or wrong recipes and infrastructure failures, counted per build
+MAX_HARNESSES_PER_BUILD = 8  # harnesses one build command compiles
+SMOKE_SECONDS = 180  # the mandatory fuzz run of every Adversarial Probing round
+BUILD_TIMEOUT_S = 3600
+
+# -- directed stage ------------------------------------------------------------------------------
+STAGNATION_S = 900  # hand off after measured stagnation, 0 disables
+PLANNING_MODE = "auto"  # auto | model | coverage
+PHASE1_MAX_FUNCTIONS = 12
+MAX_FUNCTIONS = 0  # 0: no limit
+COVERAGE_INTERVAL_S = 180
+VERIFY_THRESHOLD = 0.3
+POC_THRESHOLD = 0.5
+MAX_POC_ATTEMPTS = 2
+BREAKER = True
+BREAKER_MAX_ROUNDS = 0  # 0: until the deadline
+BREAKER_STAGNANT_ROUNDS = 2  # pause after this many measured no-gain pushes; 0 disables
+BREAKER_FINDER_INTERVAL = 12  # completed analyses between bounded plateau exploration; 0 disables
+BREAKER_SLICE_S = 120  # session ceiling when exploration interrupts a nonempty finder queue
+PER_INPUT_TIMEOUT_S = 25
+JAVA_MAX_CRASHES = 20  # distinct failures after which one Jazzer engine starts again
+CONTEXT_GUIDANCE = False  # runtime seed/condition/mutator cooperation
+CONTEXT_WALL_SHARE = 0.1  # target fraction of directed wall time used by the extra worker
+CONTEXT_INTERVAL_S = 15
+CONTEXT_SLICE_S = 45
+CONTEXT_SEED_BATCH = 2
+CONTEXT_MUTATOR_BATCH = 4
+
+# -- triage --------------------------------------------------------------------------------------
+TRIAGE_MAX_ROUNDS = 3
+REPLAY_ATTEMPTS = 3
+REPRODUCE_TIMEOUT_S = 600
+REPLAY_SECONDS = 120  # one replay of a saved crash input
+MINIMIZE_TIMEOUT_S = 120
+UPSTREAM_CACHE_SECONDS = 300
+UPSTREAM_LOOKUP_LIMIT = 5

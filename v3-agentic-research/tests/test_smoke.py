@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from fbv3.harness import smoke
+from fbv3.harness.adversarial_probing import smoke
 
 pytestmark = pytest.mark.skipif(not shutil.which("bash") or not shutil.which("timeout") or os.name == "nt",
                                 reason="requires a POSIX shell and timeout")

@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from fbv3.jvm.java_tools import command, jar_view_args, versions
+from fbv3.core.jvm.java_tools import command, jar_view_args, versions
 
 
 def test_analysis_jdk_preserves_target_version_and_literal_arguments(tmp_path):

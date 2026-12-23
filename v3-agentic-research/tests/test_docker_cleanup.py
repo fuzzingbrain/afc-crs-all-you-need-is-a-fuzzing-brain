@@ -1,5 +1,6 @@
 """A dead Docker client must not leave its foreground container running."""
 
+import shutil
 import subprocess
 import csv
 import os
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.sandbox import docker
+from fbv3.common.sandbox import docker
 
 
 def test_sanitizer_profile_retains_the_pinned_moby_syscall_policy():
@@ -81,16 +82,16 @@ def test_normal_container_exits_need_no_extra_removal(monkeypatch):
 
 def test_cancelled_foreground_container_removes_only_its_generated_name(monkeypatch):
     import threading
-    from fbv3 import budget
+    from fbv3.common import time_limit
     calls = []
     def interrupted(argv, **kwargs):
         calls.append(argv)
         assert kwargs["stopped"].is_set()
-        raise budget.BudgetExpired("cancelled")
+        raise time_limit.TimeLimitReached("cancelled")
     def cleanup(argv, **kwargs):
         calls.append(argv)
         return subprocess.CompletedProcess(argv, 0, b"", b"")
-    monkeypatch.setattr(budget, "run_process", interrupted)
+    monkeypatch.setattr(time_limit, "run_process", interrupted)
     monkeypatch.setattr(docker, "run", cleanup)
     stopped = threading.Event()
     stopped.set()
@@ -111,3 +112,27 @@ def test_session_cleanup_requires_both_identity_labels(monkeypatch):
     assert docker.kill_session_containers("r1", "s1") == 1
     assert calls == [["docker", "ps", "-aq", "--filter", "label=fbv3.run=r1", "--filter", "label=fbv3.session=s1"],
                      ["docker", "rm", "-f", "-v", "owned-container"]]
+
+
+def test_clean_keeps_the_images_of_saved_runs(tmp_path, monkeypatch, capsys):
+    from fbv3 import cli
+    from fbv3.common import provenance
+    from fbv3.triage import triage
+    users = tmp_path / "image_users.jsonl"
+    monkeypatch.setattr(provenance, "_image_users", lambda: users)
+    monkeypatch.setattr(triage, "_image_ref", lambda name, **kw: {"id": "sha256:" + name})
+    for run, image in (("kept", "a"), ("deleted", "b"), ("deleted", "a")):
+        (tmp_path / run).mkdir(exist_ok=True)
+        provenance.record_image(tmp_path / run, image)
+    shutil.rmtree(tmp_path / "deleted")
+    removed = []
+
+    def run(argv, **kw):
+        if argv[1:3] == ["image", "ls"]:
+            return subprocess.CompletedProcess(argv, 0, b"fbv3-project:one sha256:a\nfbv3-project:two sha256:b\n", b"")
+        removed.append(argv[-1])
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+    monkeypatch.setattr(docker, "run", run)
+    assert cli.main(["clean"]) == 0
+    assert removed == ["fbv3-project:two"] and "removed 1 project image(s)" in capsys.readouterr().out
+    assert "deleted" not in users.read_text()

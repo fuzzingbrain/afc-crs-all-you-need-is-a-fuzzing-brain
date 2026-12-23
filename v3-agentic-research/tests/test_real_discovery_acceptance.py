@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from business_helpers import assert_git_source, inspect_archive, local_settings_args, run_cli
+from business_helpers import assert_git_source, inspect_archive, run_cli
 
 pytestmark = pytest.mark.agent
 
@@ -20,7 +20,7 @@ def test_real_known_defect_is_discovered_without_a_supplied_crash():
         pytest.skip("set FBV3_TEST_DISCOVERY_CASE to an independently checked upstream case")
     case_path = Path(selected).resolve(strict=True)
     case = json.loads(case_path.read_text())
-    required = {"repository", "source_commit", "backend", "crash_classes", "fault_function",
+    required = {"repository", "source_commit", "language", "backend", "crash_classes", "fault_function",
                 "fault_file", "fault_line", "upstream_url", "oracle_files"}
     assert required <= case.keys(), required - case.keys()
     backend = case["backend"]
@@ -33,19 +33,16 @@ def test_real_known_defect_is_discovered_without_a_supplied_crash():
         path = (case_path.parent / item["path"]).resolve(strict=True)
         with path.open("rb") as stream:
             assert hashlib.file_digest(stream, "sha256").hexdigest() == item["sha256"]
-    minutes, duration = float(case.get("budget_minutes", 20)), int(case.get("duration_seconds", 600))
-    assert math.isfinite(minutes) and minutes > 0 and 0 < duration <= 1800
+    minutes = float(case.get("budget_minutes", 20))
+    assert math.isfinite(minutes) and minutes > 0
     output = Path(os.environ.get("FBV3_TEST_DISCOVERY_OUTPUT", "runs/discovery-tests")).resolve()
     root = output / ("discovery-" + uuid.uuid4().hex[:12])
     root.mkdir(parents=True)
     run, log = root / "run", root / "commands.log"
     # Only the repository and revision reach the agent. The independently
     # reviewed defect, patch, and triggering inputs remain outside its run.
-    args = ["scan", case["repository"], "--revision", case["source_commit"],
-            "--backend", backend, "--profile", "small", "--budget", str(minutes), "--duration", str(duration),
-            "--set", "agents.fallback=false", *local_settings_args(backend, case.get("local_settings", {}))]
-    if case.get("context_guidance"):
-        args += ["--set", "directed.context_guidance=true"]
+    args = ["scan", case["repository"], "--language", case["language"], "--revision", case["source_commit"],
+            "--backend", backend, "--profile", "small", "--time-limit", f"{round(minutes * 60)}s"]
     if backend == "local":
         for key in ("local_url", "local_model"):
             if case.get(key):
@@ -74,7 +71,6 @@ def test_real_known_defect_is_discovered_without_a_supplied_crash():
     checked = json.loads(run_cli("findings", run, finding["id"], "--json", log_path=log).stdout)[0]
     assert checked["blocked_by"] == ["new_upstream_issue"] and not checked["reportable"]
     assert case["upstream_url"] in (run / "results/findings" / finding["id"] / "report.md").read_text()
-    run_cli("verify-report", run, "--finding", finding["id"], "--json", log_path=log)
     archive = root / "discovered-report.tar.gz"
     run_cli("export", run, "--finding", finding["id"], "-o", archive, log_path=log)
     delivered = inspect_archive(archive)

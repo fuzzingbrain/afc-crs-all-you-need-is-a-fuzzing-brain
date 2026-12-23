@@ -1,7 +1,7 @@
 import pytest
 
-from fbv3.jvm.evidence import coverage_xml, input_coverage, recipe_sources
-from fbv3.jvm.source_map import HEADER_LIMIT, declared_package
+from fbv3.core.jvm.evidence import coverage_xml, input_coverage, recipe_sources
+from fbv3.core.jvm.source_map import HEADER_LIMIT, declared_package
 
 
 @pytest.mark.parametrize("filename,text,package", [

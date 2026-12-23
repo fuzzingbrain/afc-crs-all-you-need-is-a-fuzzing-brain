@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from fbv3.build.context_cache import SOURCE
+from fbv3.harness.build.context_cache import SOURCE
 
 
 @pytest.mark.skipif(sys.platform != "linux" or not shutil.which("clang"), reason="needs Linux clang")
@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
 def test_python_afl_adapter_rejects_changed_seed_without_claiming_selection(tmp_path, monkeypatch):
     import importlib.util
     from types import SimpleNamespace
-    path = importlib.util.find_spec("fbv3.tools.container.fbv3_afl_context").origin
+    path = importlib.util.find_spec("fbv3.agent.tools.container.fbv3_afl_context").origin
     spec = importlib.util.spec_from_file_location("afl_seed_identity", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -76,7 +76,7 @@ def test_python_afl_adapter_rejects_changed_seed_without_claiming_selection(tmp_
 
 @pytest.mark.skipif(sys.platform != "linux" or not shutil.which("clang"), reason="needs Linux clang")
 def test_context_scheduling_does_not_add_fuzzer_coverage_edges(tmp_path):
-    from fbv3.build.context_engine import instrument
+    from fbv3.harness.build.context_engine import instrument
     source, llvm = tmp_path / "target.c", tmp_path / "target.ll"
     source.write_text(instrument("#include <stdint.h>\n#include <stddef.h>\n"
         "int LLVMFuzzerTestOneInput(const uint8_t *p,size_t n) { return n ? p[0] : 0; }\n",

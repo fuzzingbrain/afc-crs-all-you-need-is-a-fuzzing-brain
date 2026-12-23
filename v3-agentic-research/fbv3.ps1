@@ -2,8 +2,8 @@
 $ErrorActionPreference = 'Stop'
 $remaining = [System.Collections.Generic.List[string]]::new()
 foreach ($arg in $args) { $remaining.Add([string]$arg) }
-$workspace = if ($env:FBV3_WORKSPACE) { $env:FBV3_WORKSPACE } else { (Get-Location).Path }
-$instance = if ($env:FBV3_INSTANCE) { $env:FBV3_INSTANCE } else { 'fbv3' }
+$workspace = (Get-Location).Path
+$instance = 'fbv3'
 $profile = if ($env:FBV3_RESOURCE_PROFILE) { $env:FBV3_RESOURCE_PROFILE } else { 'auto' }
 while ($remaining.Count -gt 0 -and $remaining[0] -in @('--workspace', '--instance', '--profile')) {
     if ($remaining.Count -lt 2) { throw "$($remaining[0]) requires a value" }
@@ -20,11 +20,11 @@ if ($action -in @('--help', '-h', 'help')) {
 FBv3 portable toolbox
 Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
-Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
-Java/JVM: scan SOURCE --language jvm --budget 20
+Start here: setup; login codex (or login claude); doctor; scan SOURCE --language c --time-limit 20m
+C++: --language cpp; Java/JVM: --language jvm
 Existing model service: doctor --backend local --local-url URL --local-model ID
-Reports: open RUN [--live], dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
-Continue: resume RUN, compare OLD NEW, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, verify-fix REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
+Reports: open RUN [--live], findings REPORT, triage RUN, export RUN, reproduce REPORT, minimize REPORT, verify-fix REPORT
+Continue: watch RUN, cancel RUN, resume RUN, compare OLD NEW, clean [RUN]
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
 
 Run COMMAND --help for its complete options. See docs/portable.md for
@@ -65,13 +65,15 @@ if ($action -eq 'open') {
     Start-Process -FilePath $pagePath
     exit 0
 }
+# What compose.yaml reads. These are not settings: --profile chooses the sizes.
+$env:FBV3_UID = '10001'; $env:FBV3_GID = '10001'
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
-    if (-not $env:FBV3_UID) { $env:FBV3_UID = [string](& id -u) }
-    if (-not $env:FBV3_GID) { $env:FBV3_GID = [string](& id -g) }
+    $env:FBV3_UID = [string](& id -u)
+    $env:FBV3_GID = [string](& id -g)
     if ($env:FBV3_UID -eq '0') { $env:FBV3_UID = '10001' }
     if ($env:FBV3_GID -eq '0') { $env:FBV3_GID = '10001' }
 }
-if (-not $env:FBV3_IMAGE) { $env:FBV3_IMAGE = 'fbv3-toolbox:local' }
+$env:FBV3_IMAGE = 'fbv3-toolbox:local'
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Install Docker Desktop first.' }
 & docker compose version | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Docker Compose v2 is required.' }
@@ -102,20 +104,14 @@ if ($profile -eq 'small') { $defaultMB = 3072; $defaultCPUs = 1; $jobMB = 1024 }
 $defaultMB = [Math]::Min($defaultMB, $engineMB - $reserveMB)
 $defaultCPUs = [Math]::Min($defaultCPUs, $engineCPUs)
 $env:FBV3_RESOURCE_PROFILE = $profile
-if (-not $env:FBV3_MEMORY) { $env:FBV3_MEMORY = "${defaultMB}m" }
-if (-not $env:FBV3_CPUS) { $env:FBV3_CPUS = [string]$defaultCPUs }
-if ($env:FBV3_MEMORY -notmatch '^([0-9]+(?:\.[0-9]+)?)([bkmg]?)$') { throw 'Invalid FBV3_MEMORY.' }
-$outerMB = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
-switch ($Matches[2].ToLowerInvariant()) { 'g' { $outerMB *= 1024 }; 'm' {}; 'k' { $outerMB /= 1024 }; default { $outerMB /= 1048576 } }
-$outerMB = [Math]::Floor($outerMB)
-if ($outerMB -lt 512) { throw 'FBV3_MEMORY must be at least 512 MiB.' }
-$nestedMB = if ($profile -eq 'small') { [Math]::Floor($outerMB / 3) } else { $outerMB - 512 }
+$env:FBV3_MEMORY = "${defaultMB}m"
+$env:FBV3_CPUS = [string]$defaultCPUs
+$nestedMB = if ($profile -eq 'small') { [Math]::Floor($defaultMB / 3) } else { $defaultMB - 512 }
 $jobMB = [Math]::Min($jobMB, $nestedMB)
 if (-not $env:FBV3_DOCKER_MEMORY_MB) { $env:FBV3_DOCKER_MEMORY_MB = [string]$jobMB }
 if (-not $env:FBV3_DOCKER_CPUS) { $env:FBV3_DOCKER_CPUS = $env:FBV3_CPUS }
 if ($env:FBV3_DOCKER_MEMORY_MB -notmatch '^\d+$' -or [long]$env:FBV3_DOCKER_MEMORY_MB -lt 6) { throw 'Invalid FBV3_DOCKER_MEMORY_MB.' }
-$setupMB = if ($env:FBV3_SETUP_MEMORY_MB) { $env:FBV3_SETUP_MEMORY_MB } elseif ($profile -eq 'small') { '1024' } else { '4096' }
-if ([string]$setupMB -notmatch '^\d+$' -or [long]$setupMB -lt 6) { throw 'Invalid FBV3_SETUP_MEMORY_MB.' }
+$setupMB = if ($profile -eq 'small') { 1024 } else { 4096 }
 $setupMB = [Math]::Min([long]$setupMB, $engineMB - $reserveMB)
 if ($env:FBV3_DOCKER_CPUS -notmatch '^[0-9]+(?:\.[0-9]+)?$') { throw 'Invalid FBV3_DOCKER_CPUS.' }
 $setupCPU = [double]::Parse($env:FBV3_DOCKER_CPUS, [Globalization.CultureInfo]::InvariantCulture)
@@ -209,15 +205,11 @@ if ($action -eq 'import-login') {
     exit $result
 }
 $execArgs = @('exec')
-foreach ($localName in @('FBV3_LOCAL_URL', 'FBV3_LOCAL_MODEL', 'FBV3_LOCAL_API_KEY')) {
+foreach ($localName in @('FBV3_API_KEY')) {
     if ([Environment]::GetEnvironmentVariable($localName)) { $execArgs += @('--env', $localName) }
 }
 if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { $execArgs += '-T' }
-if ($action -in @('scan', 'run', 'check', 'triage', 'feedback', 'sync-feedback', 'policy', 'resume')) {
-    foreach ($tokenName in @('GH_TOKEN', 'GITHUB_TOKEN')) {
-        if ([Environment]::GetEnvironmentVariable($tokenName)) { $execArgs += @('--env', $tokenName) }
-    }
-}
+if ($action -in @('scan', 'triage', 'resume') -and $env:GH_TOKEN) { $execArgs += @('--env', 'GH_TOKEN') }
 $env:FBV3_COMMAND_LAUNCHER = $PSCommandPath
 $env:FBV3_COMMAND_INSTANCE = $instance
 $env:FBV3_COMMAND_PROFILE = $profile

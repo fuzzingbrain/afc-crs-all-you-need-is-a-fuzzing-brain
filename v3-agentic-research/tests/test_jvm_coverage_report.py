@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from fbv3.jvm.coverage_report import command, needs_runtime_view, selection
+from fbv3.core.jvm.coverage_report import command, needs_runtime_view, selection
 
 
 def test_only_versioned_class_archives_need_runtime_selection(tmp_path):
@@ -40,8 +40,8 @@ def test_class_selection_receipt_is_complete_and_hash_bound(tmp_path):
 
 
 def test_failed_combined_analysis_preserves_partial_files_before_ordinary_report(tmp_path, monkeypatch):
-    from fbv3.jvm import branch_tool, probe
-    from fbv3.jvm.branch_details import MAIN
+    from fbv3.core.jvm import branch_tool, probe
+    from fbv3.core.jvm.branch_details import MAIN
     source = tmp_path / "source/p/Parser.java"
     source.parent.mkdir(parents=True)
     source.write_text("package p; class Parser { void run() {} }\n")

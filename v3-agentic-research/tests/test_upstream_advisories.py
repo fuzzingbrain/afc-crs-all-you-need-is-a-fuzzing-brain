@@ -3,8 +3,10 @@ import urllib.parse
 
 import pytest
 
-from fbv3 import policy, prompts, upstream_advisories as advisory
-from fbv3.jvm.packages import maven_packages
+from fbv3.discovery import policy
+from fbv3.agent import prompts
+from fbv3.triage import upstream_advisories as advisory
+from fbv3.core.jvm.packages import maven_packages
 
 GHSA = "GHSA-qcf3-9vmh-xw4r"
 URL = "https://github.com/advisories/" + GHSA

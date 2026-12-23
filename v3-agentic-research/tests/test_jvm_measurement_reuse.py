@@ -9,9 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3.jvm import guidance
-from fbv3.jvm.evidence import bundle_manifest, digest, input_coverage, save
-from fbv3.provenance import source_fingerprint
+from fbv3.core.jvm import guidance
+from fbv3.core.jvm.evidence import bundle_manifest, digest, input_coverage, save
+from fbv3.common.provenance import source_fingerprint
 
 
 def measured_ledger(tmp_path):
@@ -48,8 +48,8 @@ def measured_ledger(tmp_path):
 
 
 def precise_witness(ledger, seed, changed=""):
-    from fbv3.jvm import branch_details, branch_tool
-    from fbv3.jvm.evidence import fault
+    from fbv3.core.jvm import branch_details, branch_tool
+    from fbv3.core.jvm.evidence import fault
     directory = ledger.workspace / "probes/precise"
     shutil.copytree(ledger.root / "evidence" / seed["sha256"], directory)
     xml = directory / "coverage.xml"
@@ -124,7 +124,7 @@ def test_known_mutation_output_reuses_only_validated_measurement(tmp_path, monke
 
 @pytest.mark.parametrize("changed", ["", "output", "witness"])
 def test_failed_measurement_recovers_once_from_checked_existing_output(tmp_path, monkeypatch, changed):
-    from fbv3.jvm.worker import mutation_pair
+    from fbv3.core.jvm.worker import mutation_pair
     ledger, seed = measured_ledger(tmp_path)
     context = ledger.put("contexts", {"seed_sha256": seed["sha256"], "location": {"file": "Parser.java", "line": 1}})
     identifier = ledger.put("mutators", {"context_id": context, "code": "def mutate(seed):\n    return seed\n"})
@@ -240,7 +240,7 @@ def test_mutation_gives_measurement_the_actual_remaining_budget(tmp_path, monkey
 
 
 def test_missing_coverage_preserves_the_execution_and_does_not_blame_the_script(tmp_path, monkeypatch):
-    from fbv3.jvm.mutation_policy import states
+    from fbv3.core.jvm.mutation_policy import states
     ledger, seed = measured_ledger(tmp_path)
     context = ledger.put("contexts", {"seed_sha256": seed["sha256"], "location": {"file": "Parser.java", "line": 1}})
     identifier = ledger.put("mutators", {"context_id": context, "code": "def mutate(seed):\n    return b'new'\n"})

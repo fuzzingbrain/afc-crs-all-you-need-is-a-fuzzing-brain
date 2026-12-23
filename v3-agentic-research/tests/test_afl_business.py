@@ -15,24 +15,23 @@ from types import SimpleNamespace
 import pytest
 
 from build_helpers import build_harness
-from fbv3.build.afl_context import prepare, selection_hash
-from fbv3.fuzz.fuzzer import Fuzzer, FuzzerSpec, CONTEXT_EVENT
-from fbv3.sandbox import docker
+from fbv3.harness.build.afl_context import prepare, selection_hash
+from fbv3.core.fuzz.fuzzer import Fuzzer, FuzzerSpec, CONTEXT_EVENT
+from fbv3.common.sandbox import docker
 
 pytestmark = pytest.mark.docker
 
 
 def test_real_afl_context_worker_replays_and_measures_its_generated_input(tmp_path, monkeypatch):
-    from fbv3.directed.context import ContextStore, canonical, digest, file_digest
-    from fbv3.build import evidence as build_evidence
-    from fbv3.directed.guidance import RuntimeGuidance
-    from fbv3.fuzz.isolated_coverage import IsolatedCoverage
-    from fbv3.fuzz.runtime_identity import record as record_runtime
-    from fbv3.locks import file_lock
-    from fbv3.sandbox.image import ensure_image
-    from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
-    from fbv3.store import Store
-    from fbv3.tools import context_guidance
+    from fbv3.core.context import ContextStore, canonical, digest, file_digest
+    from fbv3.harness.build import evidence as build_evidence
+    from fbv3.core.guidance import RuntimeGuidance
+    from fbv3.core.fuzz.isolated_coverage import IsolatedCoverage
+    from fbv3.core.fuzz.runtime_identity import record as record_runtime
+    from fbv3.common.locks import file_lock
+    from fbv3.common.sandbox.workspace import Workspace, copy_runtime_bundle
+    from fbv3.common.store import Store
+    from fbv3.agent.tools import context_guidance
     image = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
     if not docker.image_exists(image):
         if os.environ.get("FBV3_TEST_IMAGE"):
@@ -98,7 +97,7 @@ def test_real_afl_context_worker_replays_and_measures_its_generated_input(tmp_pa
         evidence.record_attempt(key, parent["hash"], result)
         assert result.get("exit_code") == 0 and "error" not in result, result
         assert result["sanitizer_runtime"] == runtimes["address"]
-        from fbv3.fuzz.target_witness import read as read_execution
+        from fbv3.core.fuzz.target_witness import read as read_execution
         witness = read_execution(evidence.root / "execution-witnesses", result["execution_witness"],
             input_path=evidence.input_path(result["child_sha256"]), manifest=manifest)
         assert witness["exit_code"] == 0 and witness["execution_complete"] and witness["mutator_id"] == key

@@ -2,9 +2,9 @@ import json
 import subprocess
 import time
 
-from fbv3.jvm import coverage_tool
-from fbv3.jvm.coverage_report import REPORT_SOURCE
-from fbv3.jvm.evidence import bundle_manifest
+from fbv3.core.jvm import coverage_tool
+from fbv3.core.jvm.coverage_report import REPORT_SOURCE
+from fbv3.core.jvm.evidence import bundle_manifest
 
 
 def test_compiled_report_cache_rechecks_source_and_class_bytes(tmp_path):

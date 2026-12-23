@@ -1,6 +1,6 @@
 import json
 
-from fbv3 import cli, report, terminal_summary
+from fbv3.report import report, terminal_summary
 from test_summary_ui import finding
 
 
@@ -13,18 +13,16 @@ def saved(tmp_path):
     return report.load(tmp_path), item
 
 
-def test_summary_defaults_to_the_terminal_without_writing_html(tmp_path, capsys):
+def test_the_terminal_summary_writes_no_file(tmp_path):
     summary, item = saved(tmp_path)
-    assert cli.main(["summary", str(tmp_path)]) == 0
-    output = capsys.readouterr().out
+    output = terminal_summary.render(summary, width=400)
     assert "RUN SUMMARY" in output and "| Finding" in output and "H S P R" in output
     assert str(tmp_path / item["report"]) in output
     assert "https://github.com/example/project/pull/12" in output
     assert "Scope still needs review" in output
     assert not (tmp_path / "summary.html").exists()
     assert not (tmp_path / "fbv3.sqlite").exists()
-    assert cli.main(["summary", str(tmp_path), "--json"]) == 0
-    data = json.loads(capsys.readouterr().out)
+    data = terminal_summary.data(summary)
     assert data["counts"]["hypotheses"] == 16 and data["counts"]["reportable"] == 0
     assert data["findings"][0]["report"] == str(tmp_path / item["report"])
 
@@ -52,7 +50,7 @@ def test_empty_summary_and_failed_verification_never_claim_success():
 
 def test_negative_security_assessment_must_match_the_actual_evidence(tmp_path):
     import copy
-    from fbv3 import findings, progress, summary_ui
+    from fbv3.report import findings, progress, summary_ui
     from report_contract import verification_evidence
     item = {**verification_evidence(), "id": "parser", "status": "needs_review"}
     impact = item["security_impact"]
@@ -137,9 +135,6 @@ def test_resolved_duplicate_does_not_appear_to_need_confirmation(tmp_path):
     output = terminal_summary.render(summary)
     assert "Automatic triage resolved: duplicate." in output
     assert "Pending:" not in output and "Submission held:" in output
-    item["feedback_pending"] = True
-    assert terminal_summary.data(summary)["findings"][0]["readiness"] == "needs_review"
-    assert "Pending:" in terminal_summary.render(summary)
 
 
 def test_lg_table_shows_each_lg_and_the_copyable_lgs_path(tmp_path):
@@ -179,21 +174,21 @@ def test_summary_explains_unfinished_work_and_copyable_commands(tmp_path, monkey
     root = tmp_path / "run with spaces"
     root.mkdir()
     (root / "fbv3.sqlite").touch()
-    summary = {"run_dir": str(root), "status": "incomplete", "end_reason": "time budget exhausted",
+    summary = {"run_dir": str(root), "status": "incomplete", "end_reason": "the time limit was reached",
                "vhs": {"by_status": {"pending_verify": 3, "pending_poc": 1, "poc_failed": 2}},
                "harnesses": [{"status": "failed"}, {"status": "deferred"}], "raw_crashes": {"pending": 4}}
     result = terminal_summary.data(summary)
     assert result["remaining_work"] == {"verification": 3, "poc": 3, "functions": 0, "harnesses": 2, "triage": 0, "raw_inputs": 4}
     commands = [item["command"] for item in result["next_steps"]]
     import shlex
-    assert shlex.split(commands[0]) == ["fbv3", "collect-crashes", str(root), "--budget", "20"]
-    assert shlex.split(commands[1]) == ["fbv3", "resume", str(root), "--budget", "20"]
+    assert shlex.split(commands[0]) == ["fbv3", "triage", str(root), "--time-limit", "20m"]
+    assert shlex.split(commands[1]) == ["fbv3", "resume", str(root), "--time-limit", "20m"]
     output = terminal_summary.render(summary, width=60)
-    assert "WORK REMAINING" in output and "time budget exhausted" in output
+    assert "WORK REMAINING" in output and "the time limit was reached" in output
     assert all(terminal_summary._width(line) <= 60 for line in output.splitlines() if line.startswith(("|", "+")))
     summary["provider_refusal"] = {"backend": "codex"}
     commands = [item["command"] for item in terminal_summary.data(summary)["next_steps"]]
-    assert len(commands) == 1 and shlex.split(commands[0])[1] == "view"
+    assert len(commands) == 1 and shlex.split(commands[0])[1] == "open"
     summary["exported_findings"] = ["finding"]
     assert terminal_summary.data(summary)["next_steps"] == []
 
@@ -206,15 +201,15 @@ def test_summary_offers_retriage_for_saved_incomplete_crash_evidence(tmp_path):
         {"id": "other", "status": "needs_review", "basic_verified": True}]}}
     result = terminal_summary.data(summary)
     assert result["remaining_work"]["triage"] == 2
-    assert shlex.split(result["next_steps"][0]["command"]) == ["fbv3", "triage", str(tmp_path), "--budget", "20"]
+    assert shlex.split(result["next_steps"][0]["command"]) == ["fbv3", "triage", str(tmp_path), "--time-limit", "20m"]
     summary["operation"] = {"kind": "triage", "status": "running", "running": True}
     assert terminal_summary.data(summary)["next_steps"] == []
 
 
 def test_saved_crashes_without_reports_offer_the_real_triage_queue(tmp_path):
     import shlex
-    from fbv3 import summary_ui
-    from fbv3.store import Store
+    from fbv3.report import summary_ui
+    from fbv3.common.store import Store
     from harness_helpers import finished
     from report_contract import verification_evidence
     store = Store(tmp_path)
@@ -234,7 +229,7 @@ def test_saved_crashes_without_reports_offer_the_real_triage_queue(tmp_path):
         result = terminal_summary.data(summary)
         assert result["remaining_work"]["triage"] == 2
         assert shlex.split(result["next_steps"][0]["command"]) == [
-            "fbv3", "triage", str(tmp_path), "--budget", "20"]
+            "fbv3", "triage", str(tmp_path), "--time-limit", "20m"]
         assert "Reports to verify</dt><dd>2" in summary_ui.render(summary)
         pending = {"id": "read-v1-first", "status": "needs_review", "triage_state": "pending"}
         store.set_triage("read-v1-first", "read", "needs_review", pending)
@@ -253,14 +248,14 @@ def test_older_results_still_offer_triage_for_unreported_crashes(tmp_path):
     assert "triage" in result["next_steps"][0]["command"]
 
 
-def test_completed_budget_run_can_continue_unanalysed_functions(tmp_path):
+def test_completed_run_can_continue_unanalysed_functions(tmp_path):
     import shlex
     (tmp_path / "fbv3.sqlite").touch()
     summary = {"run_dir": str(tmp_path), "status": "completed", "harness_runs": [
         {"harness": "parse", "functions_analysed": 3, "functions_reused": 2, "functions_queued": 9}]}
     result = terminal_summary.data(summary)
     assert result["remaining_work"]["functions"] == 6
-    assert shlex.split(result["next_steps"][0]["command"]) == ["fbv3", "resume", str(tmp_path), "--budget", "20"]
+    assert shlex.split(result["next_steps"][0]["command"]) == ["fbv3", "resume", str(tmp_path), "--time-limit", "20m"]
     output = terminal_summary.render(summary, width=60)
     assert "WORK REMAINING" in output and "Analyse" in output
     assert all(terminal_summary._width(line) <= 60 for line in output.splitlines() if line.startswith(("|", "+")))
@@ -273,19 +268,14 @@ def test_completed_budget_run_can_continue_unanalysed_functions(tmp_path):
 
 def test_summary_counts_upstream_retries_after_technical_verification(tmp_path):
     from test_triage import current_evidence
-    from fbv3.triage import triage_priority
+    from fbv3.triage.triage import triage_priority
     (tmp_path / "fbv3.sqlite").touch()
     records = [
-        {**current_evidence(), "id": "feedback", "status": "confirmed", "feedback_pending": True},
         {**current_evidence(), "id": "network", "status": "needs_review", "upstream_lookup": {"error": "rate limit"}},
         {**current_evidence(), "id": "old", "status": "confirmed", "verification_version": 0},
         {**current_evidence(), "id": "scope", "status": "needs_review", "security_gate": {"decision": "needs_review"}},
     ]
     result = terminal_summary.data({"run_dir": str(tmp_path), "status": "completed", "triage": {"findings": records}})
-    assert result["remaining_work"]["triage"] == 3
+    assert result["remaining_work"]["triage"] == 2
     assert any("triage" in step["command"] for step in result["next_steps"])
-    assert triage_priority(records[0]) == 0
-    assert triage_priority(records[2]) < triage_priority({**current_evidence(), "status": "confirmed"})
-    stale = {**current_evidence(), "status": "confirmed", "upstream_feedback": [{"id": "reply", "message": "edited"}],
-             "feedback_resolution": {"answered": [], "unanswered": [], "errors": []}}
-    assert triage_priority(stale) == 0
+    assert triage_priority(records[1]) < triage_priority({**current_evidence(), "status": "confirmed"})

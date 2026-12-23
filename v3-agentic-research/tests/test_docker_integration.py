@@ -20,8 +20,8 @@ from pathlib import Path
 import pytest
 
 from build_helpers import build_harness
-from fbv3.sandbox import docker, image
-from fbv3.sandbox.workspace import Workspace
+from fbv3.common.sandbox import docker, image
+from fbv3.common.sandbox.workspace import Workspace
 
 IMAGE = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
 HARNESS_PATH = os.environ.get("FBV3_TEST_HARNESS_PATH", "/src/compress_fuzzer.c")
@@ -130,7 +130,7 @@ fi'''
 
 
 def test_small_profile_builds_and_runs_real_zlib(tmp_path, monkeypatch):
-    from fbv3.fuzz.symbols import linked_functions
+    from fbv3.core.fuzz.symbols import linked_functions
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
     monkeypatch.setenv("FBV3_DOCKER_MEMORY_MB", "1024")
     monkeypatch.setenv("FBV3_DOCKER_CPUS", "1")
@@ -163,8 +163,8 @@ def test_small_profile_builds_and_runs_real_zlib(tmp_path, monkeypatch):
 
 
 def test_real_coverage_requires_the_selected_zlib_entry_to_execute(tmp_path, monkeypatch):
-    from fbv3.fuzz.coverage import collect_functions
-    from fbv3.harness.reachability import check_entry
+    from fbv3.core.fuzz.coverage import collect_functions
+    from fbv3.harness.adversarial_probing.reachability import check_entry
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
     result = build(tmp_path, HARNESS, sanitizer="coverage")
     assert result.ok, result.feedback()
@@ -190,7 +190,7 @@ def test_standalone_coverage_replays_every_input_with_bounded_profile_storage():
     """The kernel limits storage; LLVM's execution counts prove every replay."""
     import json
 
-    from fbv3.fuzz.coverage import export_script
+    from fbv3.core.fuzz.coverage import export_script
 
     # Z_SOLO is upstream's supported example configuration: it exercises the
     # actual compressor and inflater without writing gzip files over inputs.
@@ -221,7 +221,7 @@ for i in $(seq 1 120); do : > /scratch/corpus/$i; done
 def test_short_coverage_replays_advance_through_real_zlib_inputs():
     import json
     import shlex
-    from fbv3.fuzz.coverage import export_script
+    from fbv3.core.fuzz.coverage import export_script
 
     setup = '''set -eu
 cp -a /src/zlib/. /scratch/
@@ -280,7 +280,7 @@ def test_full_cache_filesystem_preserves_the_previous_real_coverage_profile(tmp_
     import json
     import shlex
 
-    from fbv3.fuzz.coverage import export_script
+    from fbv3.core.fuzz.coverage import export_script
 
     result = build(tmp_path, HARNESS, sanitizer="coverage")
     assert result.ok, result.feedback()
@@ -339,7 +339,7 @@ def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
     import hashlib
     import json
 
-    from fbv3.fuzz.coverage import export_script, parse_export
+    from fbv3.core.fuzz.coverage import export_script, parse_export
 
     harness = HARNESS.replace("if (size < 2)", "if (size < 8193)").replace("data[0] % 10", "data[size - 1] % 10")
     result = build(tmp_path, harness, sanitizer="coverage")
@@ -414,8 +414,8 @@ def test_continuation_retains_real_zlib_execution_without_old_corpus(tmp_path):
     import json
     from types import SimpleNamespace
     from fbv3.continuation import _preserve_coverage
-    from fbv3.fuzz.coverage import export_script, parse_export
-    from fbv3.sandbox.workspace import copy_runtime_bundle
+    from fbv3.core.fuzz.coverage import export_script, parse_export
+    from fbv3.common.sandbox.workspace import copy_runtime_bundle
 
     result = build(tmp_path, HARNESS, sanitizer="coverage")
     assert result.ok, result.feedback()
@@ -440,7 +440,7 @@ def test_continuation_retains_real_zlib_execution_without_old_corpus(tmp_path):
                         if line.startswith("FBV3_COVERAGE_REPLAY="))
         return {row.name: row.execution_count for row in parse_export(json.loads(replay.stdout))}, metadata
 
-    from fbv3.fuzz.runtime_identity import record
+    from fbv3.core.fuzz.runtime_identity import record
     record(prior, result.binary)
     before, first = measure(prior)
     assert before["deflate_slow"] > 0 and before["deflate_stored"] == 0 and first["cache_saved"]
@@ -457,10 +457,10 @@ def test_continued_zlib_replay_prioritizes_the_unfinished_input(tmp_path):
     import json
     from types import SimpleNamespace
     from fbv3.continuation import _preserve_coverage
-    from fbv3.fuzz.corpus import import_directories
-    from fbv3.fuzz.corpus_history import ImportHistory
-    from fbv3.fuzz.coverage import export_script, parse_export
-    from fbv3.sandbox.workspace import copy_runtime_bundle
+    from fbv3.core.fuzz.corpus import import_directories
+    from fbv3.core.fuzz.corpus_history import ImportHistory
+    from fbv3.core.fuzz.coverage import export_script, parse_export
+    from fbv3.common.sandbox.workspace import copy_runtime_bundle
 
     result = build(tmp_path, HARNESS, sanitizer="coverage")
     assert result.ok, result.feedback()
@@ -485,7 +485,7 @@ def test_continued_zlib_replay_prioritizes_the_unfinished_input(tmp_path):
                         if line.startswith("FBV3_COVERAGE_REPLAY="))
         return {row.name: row.execution_count for row in parse_export(json.loads(replay.stdout))}, metadata
 
-    from fbv3.fuzz.runtime_identity import record
+    from fbv3.core.fuzz.runtime_identity import record
     record(prior, result.binary)
     before, first = measure(prior)
     assert before["deflate_stored"] > 0 and before["deflate_slow"] == 0
@@ -501,7 +501,7 @@ def test_continued_zlib_replay_prioritizes_the_unfinished_input(tmp_path):
 
 
 def test_real_standalone_build_distinguishes_failure_from_clean_execution(tmp_path):
-    from fbv3.triage import prepare_reproducer_bundle, run_reproducer
+    from fbv3.triage.triage import prepare_reproducer_bundle, run_reproducer
     bundle, source = tmp_path / "bundle", tmp_path / "source"
     bundle.mkdir()
     source.mkdir()
@@ -557,8 +557,8 @@ def test_the_workspace_container_runs_commands_and_stays_inside_the_workspace(tm
 
 @pytest.mark.parametrize("engine", ("libfuzzer", "afl"))
 def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, monkeypatch, engine):
-    from fbv3.sandbox.workspace import copy_runtime_bundle
-    from fbv3.tools import server
+    from fbv3.common.sandbox.workspace import copy_runtime_bundle
+    from fbv3.agent.tools import server
     image.ensure_image()
     result = build(tmp_path, HARNESS, engine=engine)
     assert result.ok, result.feedback()
@@ -583,7 +583,7 @@ def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, 
         import hashlib, json
         witness = json.loads(server._to_host(probe["witness"]).read_text())
         assert witness["identity_unchanged"] and witness["input_sha256"] == hashlib.sha256(b"\x06hello from zlib").hexdigest()
-        from fbv3.triage import bundle_fingerprint
+        from fbv3.triage.triage import bundle_fingerprint
         assert witness["runtime_sha256"] == bundle_fingerprint(ws.path("out/address"))
         assert probe["input"].startswith("/ws/state/reach-probes/inputs/")
         assert ws.exec(["sh", "-c", "test ! -w \"$1\"", "probe", probe["input"]], timeout=10).returncode == 0
@@ -725,8 +725,8 @@ def test_a_generated_input_is_produced_inside_the_container(tmp_path):
 def test_the_runtime_bundle_runs_the_built_target(tmp_path):
     """A real zlib target still runs after its required data asset is bundled."""
     import json
-    from fbv3.fuzz.fuzzer import reproduce
-    from fbv3.sandbox.workspace import copy_runtime_bundle
+    from fbv3.core.fuzz.fuzzer import reproduce
+    from fbv3.common.sandbox.workspace import copy_runtime_bundle
 
     res = build(tmp_path, HARNESS + '''
 #include <stdio.h>
@@ -758,7 +758,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
 
 
 def test_installation_smoke_checks_the_real_compiler_and_fuzzer(tmp_path):
-    from fbv3.installation import smoke_toolchain
+    from fbv3.common.installation import smoke_toolchain
     assert "AddressSanitizer/libFuzzer" in smoke_toolchain(IMAGE, directory=tmp_path)
     assert not list(tmp_path.glob(".fbv3-doctor-*"))
 

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from harness_helpers import finished
-from fbv3.harness.sources import copy_sources, source_layout
+from fbv3.harness.build.sources import copy_sources, source_layout
 
 
 def saved_sources(root):
@@ -47,7 +47,7 @@ def test_explicit_harness_root_preserves_single_nested_file_and_rejects_escape(t
 
 
 def test_crash_package_keeps_distinct_same_named_harness_sources(tmp_path):
-    from fbv3.triage import _save_crash_evidence
+    from fbv3.triage.triage import _save_crash_evidence
     source = tmp_path / "sources"
     for relative, text in (("a/helper.c", "first"), ("b/helper.c", "second")):
         path = source / relative

@@ -2,8 +2,9 @@ import json
 
 import pytest
 
-from fbv3 import policy, prompts
-from fbv3.config import ConfigError
+from fbv3.discovery import policy
+from fbv3.agent import prompts
+from fbv3.common.config import ConfigError
 
 
 URL = "https://github.com/owner/lib/pull/9"

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-workspace="${FBV3_WORKSPACE:-$PWD}"
-instance="${FBV3_INSTANCE:-fbv3}"
+workspace="$PWD"
+instance=fbv3
 profile="${FBV3_RESOURCE_PROFILE:-auto}"
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -22,11 +22,11 @@ if [[ "$action" == --help || "$action" == -h || "$action" == help ]]; then
 FBv3 portable toolbox
 Usage: fbv3.sh [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
 
-Start here: setup; login codex (or login claude); doctor; scan SOURCE --budget 20
-Java/JVM: scan SOURCE --language jvm --budget 20
+Start here: setup; login codex (or login claude); doctor; scan SOURCE --language c --time-limit 20m
+C++: --language cpp; Java/JVM: --language jvm
 Existing model service: doctor --backend local --local-url URL --local-model ID
-Reports: open RUN [--live], dashboard, summary RUN, view RUN, findings REPORT, triage RUN, export RUN, unpack ARCHIVE, verify-report REPORT, reproduce REPORT, sarif RUN
-Continue: resume RUN, compare OLD NEW, cancel RUN, recover RUN, collect-crashes RUN, minimize REPORT, verify-fix REPORT, feedback RUN FINDING, sync-feedback RUN, policy --help
+Reports: open RUN [--live], findings REPORT, triage RUN, export RUN, reproduce REPORT, minimize REPORT, verify-fix REPORT
+Continue: watch RUN, cancel RUN, resume RUN, compare OLD NEW, clean [RUN]
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
 
 Run COMMAND --help for its complete options. Windows uses fbv3.ps1 with the
@@ -72,10 +72,11 @@ if [[ "$action" == open ]]; then
     elif command -v xdg-open >/dev/null; then exec xdg-open "$page_path"
     else echo "No desktop browser opener found. Open this file manually: $page_path" >&2; exit 2; fi
 fi
-export FBV3_UID="${FBV3_UID:-$(id -u)}" FBV3_GID="${FBV3_GID:-$(id -g)}"
+# What compose.yaml reads. These are not settings: --profile chooses the sizes.
+export FBV3_UID="$(id -u)" FBV3_GID="$(id -g)"
 [[ "$FBV3_UID" != 0 ]] || export FBV3_UID=10001
 [[ "$FBV3_GID" != 0 ]] || export FBV3_GID=10001
-export FBV3_IMAGE="${FBV3_IMAGE:-fbv3-toolbox:local}"
+export FBV3_IMAGE=fbv3-toolbox:local
 command -v docker >/dev/null || { echo "Install Docker Desktop or Docker Engine first." >&2; exit 2; }
 docker compose version >/dev/null || { echo "Docker Compose v2 is required." >&2; exit 2; }
 engine_os="$(docker info --format '{{.OSType}}')" || { echo "Start Docker Engine or Docker Desktop first." >&2; exit 2; }
@@ -105,18 +106,13 @@ if [[ "$profile" == small ]]; then default_mb=3072; default_cpus=1; job_mb=1024;
 (( default_mb <= available_mb )) || default_mb=$available_mb
 (( default_cpus <= engine_cpus )) || default_cpus=$engine_cpus
 export FBV3_RESOURCE_PROFILE="$profile"
-export FBV3_MEMORY="${FBV3_MEMORY:-${default_mb}m}" FBV3_CPUS="${FBV3_CPUS:-$default_cpus}"
-# Resolve explicit Docker memory units before deriving nested-job defaults.
-outer_mb="$(awk -v value="$FBV3_MEMORY" 'BEGIN {v=tolower(value); if(v !~ /^[0-9]+([.][0-9]+)?[bkmg]?$/) exit 1; unit=substr(v,length(v)); n=v+0; if(unit=="g") n*=1024; else if(unit=="k") n/=1024; else if(unit!="m") n/=1048576; printf "%.0f", int(n)}')" || { echo "Invalid FBV3_MEMORY." >&2; exit 2; }
-(( outer_mb >= 512 )) || { echo "FBV3_MEMORY must be at least 512 MiB." >&2; exit 2; }
-if [[ "$profile" == small ]]; then nested_mb=$((outer_mb / 3)); else nested_mb=$((outer_mb - 512)); fi
+export FBV3_MEMORY="${default_mb}m" FBV3_CPUS="$default_cpus"
+if [[ "$profile" == small ]]; then nested_mb=$((default_mb / 3)); else nested_mb=$((default_mb - 512)); fi
 (( job_mb <= nested_mb )) || job_mb=$nested_mb
 export FBV3_DOCKER_MEMORY_MB="${FBV3_DOCKER_MEMORY_MB:-$job_mb}" FBV3_DOCKER_CPUS="${FBV3_DOCKER_CPUS:-$FBV3_CPUS}"
 [[ "$FBV3_DOCKER_MEMORY_MB" =~ ^[0-9]+$ && "$FBV3_DOCKER_MEMORY_MB" -ge 6 ]] || { echo "Invalid FBV3_DOCKER_MEMORY_MB." >&2; exit 2; }
 setup_mb=4096
 [[ "$profile" != small ]] || setup_mb=1024
-setup_mb="${FBV3_SETUP_MEMORY_MB:-$setup_mb}"
-[[ "$setup_mb" =~ ^[0-9]+$ && "$setup_mb" -ge 6 ]] || { echo "Invalid FBV3_SETUP_MEMORY_MB." >&2; exit 2; }
 (( setup_mb <= available_mb )) || setup_mb=$available_mb
 setup_quota="$(awk -v cpu="$FBV3_DOCKER_CPUS" -v cap="$default_cpus" 'BEGIN {if(cpu !~ /^[0-9]+([.][0-9]+)?$/ || cpu+0<0.01) exit 1; if(cpu>cap) cpu=cap; printf "%.0f", cpu*100000}')" || { echo "Invalid FBV3_DOCKER_CPUS." >&2; exit 2; }
 existing="$("${compose[@]}" ps -aq toolbox)"
@@ -178,15 +174,12 @@ if [[ "$action" == import-login ]]; then
 fi
 tty=()
 if [[ ! -t 0 || ! -t 1 ]]; then tty=(-T); fi
-policy_env=()
-[[ -z "${FBV3_LOCAL_URL:-}" ]] || policy_env+=(--env FBV3_LOCAL_URL)
-[[ -z "${FBV3_LOCAL_MODEL:-}" ]] || policy_env+=(--env FBV3_LOCAL_MODEL)
-[[ -z "${FBV3_LOCAL_API_KEY:-}" ]] || policy_env+=(--env FBV3_LOCAL_API_KEY)
+key_env=()
+[[ -z "${FBV3_API_KEY:-}" ]] || key_env+=(--env FBV3_API_KEY)
 case "$action" in
-    scan|run|check|triage|feedback|sync-feedback|policy|resume)
-        [[ -z "${GH_TOKEN:-}" ]] || policy_env+=(--env GH_TOKEN)
-        [[ -z "${GITHUB_TOKEN:-}" ]] || policy_env+=(--env GITHUB_TOKEN)
+    scan|triage|resume)
+        [[ -z "${GH_TOKEN:-}" ]] || key_env+=(--env GH_TOKEN)
         ;;
 esac
 export FBV3_COMMAND_LAUNCHER="$script_dir/fbv3.sh" FBV3_COMMAND_INSTANCE="$instance" FBV3_COMMAND_PROFILE="$profile"
-exec "${compose[@]}" exec ${tty[@]+"${tty[@]}"} ${policy_env[@]+"${policy_env[@]}"} --env FBV3_COMMAND_SHELL=bash --env FBV3_COMMAND_LAUNCHER --env FBV3_COMMAND_INSTANCE --env FBV3_COMMAND_PROFILE --user fbv3 --workdir /workspace toolbox fbv3-container "$@"
+exec "${compose[@]}" exec ${tty[@]+"${tty[@]}"} ${key_env[@]+"${key_env[@]}"} --env FBV3_COMMAND_SHELL=bash --env FBV3_COMMAND_LAUNCHER --env FBV3_COMMAND_INSTANCE --env FBV3_COMMAND_PROFILE --user fbv3 --workdir /workspace toolbox fbv3-container "$@"

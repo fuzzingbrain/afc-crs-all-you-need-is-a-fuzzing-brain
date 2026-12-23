@@ -13,12 +13,12 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from fbv3 import cli
-from fbv3.config import ConfigError
-from fbv3.runtime import auth
-from fbv3.sandbox import docker, image
+from fbv3.common.config import ConfigError
+from fbv3.agent import auth
+from fbv3.common.sandbox import image
 
-PATH_ARGUMENTS = ("task", "src", "source", "before", "after", "prebuilt", "coverage_build", "harness", "output",
-                  "output_file", "run_dir", "directory", "archive", "file", "message_file", "response_file", "notes_file", "patch", "verification", "policy_dir", "report_path", "corpus")
+PATH_ARGUMENTS = ("source", "src", "before", "after", "prebuilt", "coverage_build", "harness", "output", "run_dir",
+                  "patch", "report_path", "corpus")
 
 
 def workspace_path(value: str, host_workspace: str) -> str:
@@ -51,25 +51,18 @@ def workspace_path(value: str, host_workspace: str) -> str:
     return str(PurePosixPath(result))
 
 
-def map_task_config(data: dict, host_workspace: str, base: Path) -> dict:
-    """Normalize path-valued task fields, including Windows-authored JSON."""
-    from fbv3.config import map_task_paths
-
-    def convert(value):
-        if not value:
-            return value
-        absolute = ntpath.isabs(value) if ntpath.splitdrive(host_workspace)[0] else value.startswith("/")
-        return workspace_path(value if absolute else str(base / value.replace("\\", "/")), host_workspace)
-
-    return map_task_paths(data, convert)
+def file_path(value: str, host_workspace: str, base: Path) -> str:
+    """A path written in a task file, including a Windows-authored one, inside the mounted workspace."""
+    absolute = ntpath.isabs(value) if ntpath.splitdrive(host_workspace)[0] else value.startswith("/")
+    return workspace_path(value if absolute else str(base / value.replace("\\", "/")), host_workspace)
 
 
 def setup() -> int:
     """Prepare what every project shares. What a project is built in is prepared when it is scanned."""
     print("Workspace image: " + image.TAG, flush=True)
     image.ensure_image()
-    print("Ready. Saved logins are preserved. Run `doctor` to check them; use `login claude` or `login codex` if needed.\n"
-          "The first scan of a C/C++ project downloads its compiler image, the first scan of a Java project builds Jazzer.")
+    from fbv3.welcome import show
+    show()
     return 0
 
 
@@ -139,15 +132,13 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     if not argv:
         argv = ["--help"]
-    from fbv3 import instance_activity
+    from fbv3.common import instance_activity
     if argv == ["active-jobs"]:
         for job in instance_activity.active():
             print(f"{job['command']} (pid {job['pid']}, {job['elapsed_seconds']}s)")
         return 0
-    readonly = {"--help", "-h", "--version", "help", "version", "resources", "inspect-jvm", "view", "watch", "runs", "findings", "history", "compare", "cancel"}
-    if argv[0] == "view" and ("--html" in argv or "--write" in argv):
-        readonly.discard("view")
-    if argv[0] not in readonly and "--help" not in argv and "-h" not in argv and "--dry-run" not in argv:
+    readonly = {"--help", "-h", "--version", "watch", "findings", "compare", "cancel"}
+    if argv[0] not in readonly and "--help" not in argv and "-h" not in argv and "--check-only" not in argv:
         with instance_activity.track(argv[0]):
             return _dispatch(argv)
     return _dispatch(argv)
@@ -179,7 +170,7 @@ def _dispatch(argv: list[str]) -> int:
         if host:
             for name in PATH_ARGUMENTS:
                 value = getattr(args, name, None)
-                if name == "task" and isinstance(value, str) and value.startswith("https://"):
+                if name == "source" and isinstance(value, str) and value.startswith("https://"):
                     continue
                 if isinstance(value, list):
                     setattr(args, name, [workspace_path(v, host) for v in value])

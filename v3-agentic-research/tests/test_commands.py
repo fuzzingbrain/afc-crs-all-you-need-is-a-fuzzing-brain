@@ -6,9 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from fbv3 import cli, report
-from fbv3.bundles import MANIFEST, export_bundle, verify_bundle
-from fbv3.config import ConfigError
+from fbv3 import cli
+from fbv3.report import report
+from fbv3.report.bundles import MANIFEST, export_bundle, verify_bundle
+from fbv3.common.config import ConfigError
 
 
 def saved_run(root):
@@ -63,7 +64,7 @@ def test_export_rejects_running_scan_and_recursive_destination(tmp_path):
 
 def test_selected_export_contains_only_requested_finding_and_optional_history(tmp_path):
     root = saved_run(tmp_path / "run")
-    findings = [{"id": "f", "status": "needs_review", "upstream_feedback": [{"id": "note"}]},
+    findings = [{"id": "f", "status": "needs_review"},
                 {"id": "other", "status": "confirmed", "title": "unrelated private finding"}]
     summary = json.loads((root / "result.json").read_text())
     summary.update(triage={"findings": findings}, stages=[{"secret": "unrelated private finding"}])
@@ -79,9 +80,6 @@ def test_selected_export_contains_only_requested_finding_and_optional_history(tm
         history.mkdir(parents=True)
         (history / "triage.json").write_text(json.dumps({"id": fid}))
         (history / "crash_input.bin").write_bytes(fid.encode())
-    (root / "results/feedback").mkdir()
-    (root / "results/feedback/note.json").write_text("selected feedback")
-    (root / "results/feedback/other.json").write_text("unrelated private finding")
     (root / "results/tool.json").write_text('{"version":"test"}')
     for history in (False, True):
         out = export_bundle(root, tmp_path / f"selected-{history}.tar.gz", finding_id="f", include_history=history)
@@ -90,7 +88,6 @@ def test_selected_export_contains_only_requested_finding_and_optional_history(tm
             names = tar.getnames()
             assert "results/findings/f/runtime/fuzz" in names
             assert "results/environment/source.tar.gz" in names
-            assert "results/feedback/note.json" in names
             assert "results/tool.json" in names
             assert ("results/history/f-old/crash_input.bin" in names) == history
             assert not any("other" in name for name in names)
@@ -119,15 +116,15 @@ def test_selected_export_rejects_reference_to_excluded_finding(tmp_path):
 
 
 def test_export_budget_expiring_during_archive_write_never_publishes_partial_file(tmp_path, monkeypatch):
-    from fbv3 import bundles
-    from fbv3.budget import BudgetExpired
+    from fbv3.report import bundles
+    from fbv3.common.time_limit import TimeLimitReached
     root = saved_run(tmp_path / "run")
     destination = tmp_path / "bounded.tar.gz"
     expired = [False]
     original_digest = bundles._digest
     def checked(*args, **kwargs):
         if expired[0]:
-            raise BudgetExpired("test deadline")
+            raise TimeLimitReached("test deadline")
         return 1
     def digest(stream, deadline=None):
         result = original_digest(stream, deadline)
@@ -135,7 +132,7 @@ def test_export_budget_expiring_during_archive_write_never_publishes_partial_fil
         return result
     monkeypatch.setattr(bundles, "remaining_timeout", checked)
     monkeypatch.setattr(bundles, "_digest", digest)
-    with pytest.raises(BudgetExpired):
+    with pytest.raises(TimeLimitReached):
         bundles.export_bundle(root, destination, deadline=123)
     assert not destination.exists() and not list(tmp_path.glob(".fbv3-export-*"))
 
@@ -154,8 +151,8 @@ def test_verify_rejects_unsafe_or_unlisted_content(tmp_path, name):
 
 
 def test_doctor_accepts_one_login_and_never_builds(monkeypatch, capsys):
-    from fbv3.runtime import auth
-    from fbv3.sandbox import docker, image
+    from fbv3.agent import auth
+    from fbv3.common.sandbox import docker, image
     monkeypatch.setattr(docker, "run", lambda argv, **k: subprocess.CompletedProcess([], 0,
         json.dumps({"os": "linux", "architecture": "x86_64", "cpus": 2, "memory_bytes": 8 * 1024 ** 3,
                     "storage_driver": "overlay2"}).encode() if argv[:2] == ["docker", "info"] else b"27", b""))
@@ -173,20 +170,32 @@ def test_doctor_accepts_one_login_and_never_builds(monkeypatch, capsys):
     assert not next(c for c in json.loads(capsys.readouterr().out)["checks"] if c["name"] == "subscription")["required"]
 
 
-def test_doctor_checks_jvm_without_requiring_native_images(monkeypatch, capsys):
-    from fbv3.jvm import toolchain
-    from fbv3.runtime import auth
-    from fbv3.sandbox import docker, image
+@pytest.mark.parametrize("language", ["jvm", "java"])
+def test_doctor_checks_java_without_the_c_image(language, monkeypatch, capsys):
+    from fbv3.harness.build.jvm import toolchain
+    from fbv3.agent import auth
+    from fbv3.common.sandbox import docker, image
     monkeypatch.setattr(docker, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, b"29", b""))
     monkeypatch.setattr(docker, "engine_info", lambda: {"os": "linux", "architecture": "x86_64", "cpus": 2, "memory_bytes": 8 << 30})
     checked = []
     monkeypatch.setattr(docker, "image_exists", lambda tag: checked.append(tag) or tag == toolchain.IMAGE)
     monkeypatch.setattr(auth, "CHECKS", {})
     monkeypatch.setattr(toolchain, "smoke", lambda tag: "measured " + tag)
-    assert cli.main(["doctor", "--language", "jvm", "--smoke", "--no-agent", "--json"]) == 0
+    assert cli.main(["doctor", "--language", language, "--smoke", "--no-agent", "--json"]) == 0
     assert set(checked) == {toolchain.IMAGE, image.TAG}  # not the C/C++ image
     result = json.loads(capsys.readouterr().out)
     assert next(c for c in result["checks"] if c["name"] == "toolchain smoke test")["ok"]
+
+
+def test_doctor_and_scan_take_the_same_languages(capsys):
+    from fbv3.common.config import LANGUAGES
+    parser = cli.build_parser()
+    for language in LANGUAGES:
+        assert parser.parse_args(["doctor", "--language", language]).language == language
+        assert parser.parse_args(["scan", ".", "--language", language, "--backend", "claude,codex"]).language == language
+    assert parser.parse_args(["doctor"]).language == "c"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["doctor", "--language", "native"])
 
 
 def test_engine_resource_diagnostics_respect_outer_toolbox_cgroups(monkeypatch):
@@ -202,21 +211,12 @@ def test_engine_resource_diagnostics_respect_outer_toolbox_cgroups(monkeypatch):
     assert _effective_engine_resources({"memory_bytes": 64 * 1024 ** 3, "cpus": 32}) == (8 * 1024 ** 3, 2.0)
 
 
-def test_runs_lists_only_saved_runs(tmp_path, capsys):
-    saved_run(tmp_path / "run")
-    (tmp_path / "empty").mkdir()
-    assert cli.main(["runs", str(tmp_path), "--json"]) == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert len(rows) == 1 and rows[0]["run_id"] == "abc"
-    assert not (tmp_path / "empty/fbv3.sqlite").exists()
-
-
 def test_watch_exits_when_the_run_finishes(monkeypatch, capsys):
     from fbv3 import commands
     states = iter([{"status": "running"}, {"status": "completed"}])
     monkeypatch.setattr(report, "load", lambda path: next(states))
     monkeypatch.setattr(commands.time, "sleep", lambda seconds: None)
-    assert cli.main(["watch", "unused", "--json", "--interval", "0.01"]) == 0
+    assert cli.main(["watch", "unused", "--json", "--interval", "1s"]) == 0
     assert [json.loads(line)["status"] for line in capsys.readouterr().out.splitlines()] == ["running", "completed"]
 
 
@@ -225,7 +225,7 @@ def test_watch_keeps_following_a_retriage_on_a_finished_run(monkeypatch, capsys)
     states = iter([{"status": "completed", "operation": {"running": True}}, {"status": "completed"}])
     monkeypatch.setattr(report, "load", lambda path: next(states))
     monkeypatch.setattr(commands.time, "sleep", lambda seconds: None)
-    assert cli.main(["watch", "unused", "--json", "--interval", "0.01"]) == 0
+    assert cli.main(["watch", "unused", "--json", "--interval", "1s"]) == 0
     assert len(capsys.readouterr().out.splitlines()) == 2
 
 
@@ -257,10 +257,3 @@ def test_compact_watch_keeps_live_progress_without_full_evidence(monkeypatch, ca
     assert cli.main(["watch", "unused", "--once", "--compact"]) == 0
     output = capsys.readouterr().out
     assert "RUN SUMMARY" in output and "Operation: triage running" in output and "Active: codex / triager / finding (12s)" in output
-
-
-def test_version_identifies_installed_code_without_docker(capsys):
-    assert cli.main(["version", "--json"]) == 0
-    info = json.loads(capsys.readouterr().out)
-    assert info["name"] == "FBv3" and len(info["code_sha256"]) == 64
-    assert info["dependencies"]["fastmcp"] != "uninstalled"

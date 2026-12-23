@@ -1,9 +1,9 @@
 import json
 
-from fbv3.fuzz.signature import compute_signature
-from fbv3.jvm.evidence import fault
-from fbv3.jvm.recursion import cycle
-from fbv3.triage import same_fault
+from fbv3.core.fuzz.signature import compute_signature
+from fbv3.core.jvm.evidence import fault
+from fbv3.core.jvm.recursion import cycle
+from fbv3.triage.triage import same_fault
 
 
 FRAMES = [["library.Parser.group", "Parser.java", 20],
@@ -40,8 +40,8 @@ def test_recursion_detection_requires_dominant_repeated_source_frames():
 
 
 def test_recursion_identity_survives_crash_store_and_report_export(tmp_path):
-    from fbv3.store import Store
-    from fbv3.triage import write_finding
+    from fbv3.common.store import Store
+    from fbv3.triage.triage import write_finding
     observed = fault(trace(FRAMES * 20))
     store = Store(tmp_path / "run")
     try:
@@ -64,7 +64,7 @@ def test_recursion_identity_survives_crash_store_and_report_export(tmp_path):
 
 def test_report_reconciliation_does_not_merge_different_recursive_callsites():
     from types import SimpleNamespace
-    from fbv3.triage import _initial_record, same_defect
+    from fbv3.triage.triage import _initial_record, same_defect
     observed = fault(trace(FRAMES * 20))
     changed = fault(trace([*FRAMES[:2], [*FRAMES[2][:2], 77]] * 20))
     def record(value):

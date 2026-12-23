@@ -2,9 +2,9 @@
 
 import pytest
 
-from fbv3.harness.environment import project_image
-from fbv3.jvm.toolchain import IMAGE, smoke
-from fbv3.sandbox import docker
+from fbv3.harness.build.environment import project_image
+from fbv3.harness.build.jvm.toolchain import IMAGE, smoke
+from fbv3.common.sandbox import docker
 
 pytestmark = pytest.mark.docker
 INSTALL = """\

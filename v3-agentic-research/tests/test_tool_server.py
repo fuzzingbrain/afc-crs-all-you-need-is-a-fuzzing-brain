@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.tools import server
+from fbv3.agent.tools import server
 
 GEN_RUNNER = Path(server.__file__).resolve().parent / "container" / "gen_runner.py"
 ASAN_REPORT = """\
@@ -150,7 +150,7 @@ def test_mcp_review_schemas_expose_every_required_evidence_check():
 
 
 def test_container_paths_cannot_escape_host_mounts(ctx, tmp_path):
-    from fbv3.sandbox.workspace import Workspace
+    from fbv3.common.sandbox.workspace import Workspace
     ws = Path(server.CTX["ws_root"])
     outside = tmp_path / "outside.bin"
     outside.write_bytes(b"outside")
@@ -174,7 +174,7 @@ def test_every_call_is_logged_with_its_result(ctx):
 
 
 def test_interrupted_terminal_submission_preserves_the_last_complete_result(ctx, monkeypatch):
-    from fbv3 import files
+    from fbv3.common import files
     target = ctx["session"] / "out/verdict.json"
     original = {"score": 0.25, "evidence": "previous complete verdict"}
     target.write_text(json.dumps(original))
@@ -332,15 +332,15 @@ def test_run_target_keeps_an_incomplete_execution_distinct_from_a_clean_result(c
 
 
 def test_run_target_preserves_an_unverified_result_when_its_budget_expires(ctx, monkeypatch):
-    from fbv3.budget import BudgetExpired
-    from fbv3.fuzz import target_witness
+    from fbv3.common.time_limit import TimeLimitReached
+    from fbv3.core.fuzz import target_witness
     original = target_witness.bundle_fingerprint
     calls = 0
     def checked(*args, **kwargs):
         nonlocal calls
         calls += 1
         if calls == 2:
-            raise BudgetExpired("deadline")
+            raise TimeLimitReached("deadline")
         return original(*args, **kwargs)
     monkeypatch.setattr(target_witness,"bundle_fingerprint",checked)
     ctx["state"].update(run_code=1,run_output=ASAN_REPORT)
@@ -408,7 +408,7 @@ def test_reach_probe_reports_a_hit_and_the_backtrace(ctx):
     saved = json.loads(witness.read_text())
     assert hashlib.sha256(witness.read_bytes()).hexdigest() == res["witness_sha256"]
     assert saved["identity_unchanged"] and saved["input_sha256"] == res["input_sha256"]
-    from fbv3.triage import bundle_fingerprint
+    from fbv3.triage.triage import bundle_fingerprint
     assert saved["runtime_sha256"] == bundle_fingerprint(ctx["ws"] / "out/address")
     assert saved["gdb_log_sha256"] == hashlib.sha256(server._to_host(res["gdb_log"]).read_bytes()).hexdigest()
 
@@ -510,7 +510,7 @@ def test_probe_distinguishes_failed_debugging_from_a_completed_miss(ctx, monkeyp
 
 
 def test_debugger_fallback_preserves_resource_and_workspace_boundaries(ctx, monkeypatch):
-    from fbv3.sandbox import docker, image
+    from fbv3.common.sandbox import docker, image
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
     server.CTX.update(probe_memory_mb=6144, probe_cpus=4, probe_pids=512)
     calls = []
@@ -666,9 +666,11 @@ def test_only_the_roles_tools_are_registered():
         def run(self):
             pass
 
-    import fbv3.prompts as prompts
+    from fbv3.agent.agents import DEFINED
 
-    for role, tools in prompts.ROLE_TOOLS.items():
+    steps = [step for agent in DEFINED.agents.values() for step in agent.steps]
+    for role in steps:
+        tools = DEFINED.tools(role)
         registered.clear()
         fake = FakeServer()
         for name in tools:
@@ -726,13 +728,6 @@ def test_triage_submissions_require_preserved_reproduction_ids(ctx):
     assert server.submit_triage(**args, existing_issues=[assessment])["ok"]
     assert not server.submit_triage(**args, existing_issues=[assessment, assessment])["ok"]
     assert not server.submit_triage(**args, existing_issues=[{**assessment, "url": url + "2"}])["ok"]
-    server.CTX["feedback_ids"] = ["a" * 32, "b" * 32]
-    assert not server.submit_triage(**args, existing_issues=[assessment], feedback_response="All handled.")["ok"]
-    responses = [{"feedback_id": fid, "response": "The documented route is covered.", "evidence": "file.c:10; reproduction log"}
-                 for fid in server.CTX["feedback_ids"]]
-    assert not server.submit_triage(**args, existing_issues=[assessment], feedback_responses=responses[:1])["ok"]
-    assert server.submit_triage(**args, existing_issues=[assessment], feedback_responses=responses)["ok"]
-    assert len(out(ctx, "triage.json")["feedback_responses"]) == 2
 
 
 def test_triager_cannot_drop_an_already_matched_production_attempt(ctx):
@@ -838,7 +833,7 @@ def test_production_reviews_accept_only_the_intact_supplied_evidence_file(ctx):
 
 
 def test_jvm_self_contained_observation_retains_empty_input(ctx, monkeypatch):
-    from fbv3.jvm import observation
+    from fbv3.core.jvm import observation
     received = []
     def observe(context, source, path, timeout):
         received.append((source, path.read_bytes(), path))
@@ -893,7 +888,7 @@ def test_review_tools_reject_unusable_evidence_before_saving_it(ctx, field, valu
 
 
 def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch):
-    from fbv3 import triage
+    from fbv3.triage import triage
 
     bundle = ctx["session"] / "work" / "reproducer"
     bundle.mkdir()
@@ -922,14 +917,14 @@ def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch)
     assert not server.verify_reproducer("../../other-session")["ok"]
     server.CTX["repro_deadline"] = 99.0
     result = server.verify_reproducer("reproducer")
-    assert not result["ok"] and "budget exhausted" in result["error"]
+    assert not result["ok"] and "no triage time left" in result["error"]
     assert len(seen) == 1
 
 
 def test_structured_production_reproducer_preserves_sources_and_exact_input(ctx, monkeypatch):
     import subprocess
     import sys
-    from fbv3 import triage
+    from fbv3.triage import triage
     artifact = ctx["ws"] / "state/original.bin"
     artifact.parent.mkdir(exist_ok=True)
     artifact.write_bytes(bytes(range(256)) + b"\x00exact original input\xff")
@@ -965,8 +960,8 @@ def test_structured_production_reproducer_preserves_sources_and_exact_input(ctx,
     ("code_execution_file", "Script Engine Injection: untrusted expression")])
 def test_structured_reproducer_binds_a_production_file_oracle(ctx, monkeypatch, kind, diagnostic):
     import hashlib
-    from fbv3 import triage, reproduction_oracle
-    from fbv3.fuzz.signature import compute_signature
+    from fbv3.triage import triage, reproduction_oracle
+    from fbv3.core.fuzz.signature import compute_signature
     artifact = ctx["ws"] / "state/original.bin"
     artifact.parent.mkdir(exist_ok=True)
     artifact.write_bytes(b"saved archive")
@@ -1009,7 +1004,7 @@ def test_tool_execution_is_bounded_inside_the_workspace(monkeypatch):
     assert calls[0][0][-6:] == ["owned", "timeout", "--kill-after=2s", "2s", "sleep", "100"]
     assert calls[0][1]["timeout"] == 5
     clock[0] = 106
-    with pytest.raises(TimeoutError, match="budget exhausted"):
+    with pytest.raises(TimeoutError, match="the session's time ended"):
         server._dexec(["sleep", "100"], timeout=600, workdir="/ws")
     assert len(calls) == 1
 
@@ -1036,45 +1031,10 @@ def test_agent_sees_the_remaining_budget_after_success_and_failure(ctx, monkeypa
     assert recorded[1]["result"] == failed
 
 
-def test_policy_submission_validates_quotes_without_activating_rules(ctx, tmp_path):
-    proxy = tmp_path / "policies/lib/security_proxy.yaml"
-    server.CTX.update(security_proxy=str(proxy), repository="owner/lib")
-    (ctx["ws"] / "src/SECURITY.md").write_text("# Security\nCallers must validate trusted schemas.\n")
-    rule = {"id": "TB-1", "decision": "out_of_scope", "statement": "Schemas are caller-trusted.",
-        "source": "DOC:SECURITY.md#L2", "quote": "Callers must validate trusted schemas.",
-        "match": {"functions": ["parse_schema*"]}}
-    assert not server.submit_policy_candidates([{**rule, "quote": "invented"}], "read security docs")["ok"]
-    assert not (ctx["session"] / "out/policy_candidates.json").exists()
-    result = server.submit_policy_candidates([rule], "read SECURITY.md")
-    assert result["ok"] and result["requires_human_review"]
-    assert out(ctx, "policy_candidates.json")["rules"] == [rule]
-    assert not proxy.exists()
-
-
-def test_crash_analysis_rejects_bad_policy_candidates_before_publication(ctx):
-    (ctx["ws"] / "src/SECURITY.md").write_text("Untrusted packets are in scope.\n")
-    rule = {"id": "TB-1", "decision": "in_scope", "statement": "Packets are untrusted.",
-            "source": "DOC:SECURITY.md#L1", "quote": "Untrusted packets are in scope.",
-            "match": {"functions": ["parse*"]}}
-    principles = {key: {"verdict": "pass", "evidence": "documented contract",
-                        "citations": ["/src/SECURITY.md:1"]} for key in ("P1", "P2", "P3", "P4")}
-    bad = {"rule": "Packets are untrusted", "source": "/src/SECURITY.md:1"}
-    result = server.submit_path_audit(principles, "entry -> parse", "parse", [bad])
-    assert not result["ok"] and result["rejected"]
-    assert not (ctx["session"] / "out/path_audit.json").exists()
-    assert server.submit_path_audit(principles, "entry -> parse", "parse", [rule])["ok"]
-    server.CTX["existing_policy_rule_ids"] = ["TB-1"]
-    args = dict(verdict="needs_review", title="Finding", summary="Summary", root_cause="",
-                harness_review="public API", impact="", suggested_fix="", production_notes="")
-    assert not server.submit_triage(**args, policy_candidates=[rule])["ok"]
-    assert not (ctx["session"] / "out/triage.json").exists()
-    assert server.submit_triage(**args, policy_candidates=[{**rule, "id": "TB-2"}])["ok"]
-
-
 def test_poc_agent_probe_attempts_and_seeds_share_one_corpus(ctx):
-    from fbv3 import prompts
+    from fbv3.agent.agents import DEFINED
     server.CTX["role"] = "poc"
-    assert "create_seed" in prompts.ROLE_TOOLS["poc"]
+    assert "create_seed" in DEFINED.tools("poc")
     code = "def generate(n): return b'candidate'"
     run = server.run_target(generator_code=code)
     assert run.get("seed_sha1"), run
@@ -1109,3 +1069,18 @@ def test_poc_final_input_can_be_a_seed_without_proving_a_crash(ctx):
     assert result.get("seed_sha1"), result
     assert out(ctx, "poc_result.json")["status"] == "failed"
     assert [p.read_bytes() for p in (ctx["ws"] / "fuzz/global/corpus").iterdir()] == [b"last attempt"]
+
+
+def test_security_rules_are_recorded_only_with_quotes_that_exist(ctx):
+    (ctx["ws"] / "src/SECURITY.md").write_text("Untrusted packets are in scope.\n")
+    rule = {"id": "TB-1", "decision": "in_scope", "statement": "Packets are untrusted.",
+            "source": "DOC:SECURITY.md#L1", "quote": "Untrusted packets are in scope.",
+            "match": {"functions": ["parse*"]}}
+    saved = ctx["session"] / "out/security_rules.json"
+    result = server.submit_security_rules([rule, {**rule, "id": "TB-2", "quote": "Everything is out of scope."}], "SECURITY.md")
+    assert not result["ok"] and [item["id"] for item in result["rejected"]] == ["TB-2"] and not saved.exists()
+    assert not server.submit_security_rules([rule, rule], "SECURITY.md")["ok"]
+    assert not server.submit_security_rules([rule], " ")["ok"]
+    assert server.submit_security_rules([server.SecurityRule(**rule)], "SECURITY.md") == {"ok": True, "recorded": ["TB-1"]}
+    assert json.loads(saved.read_text())["rules"] == [rule]
+    assert server.submit_security_rules([], "no document states a rule")["ok"]

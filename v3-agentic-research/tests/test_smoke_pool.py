@@ -5,13 +5,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3.config import Task
-from fbv3.harness import smoke_pool
-from fbv3.harness.smoke_pool import Admission, SmokePlan, plan
+from fbv3.common.config import Task
+from fbv3.harness.adversarial_probing import smoke_pool
+from fbv3.harness.adversarial_probing.smoke_pool import Admission, SmokePlan, plan
 
 
 def task(**harness):
-    return Task.from_dict({"name": "t", "project": "p", "builder_image": "img", "stages": ["harness"],
+    return Task.from_dict({"name": "t", "project": "p", "language": "c", "backend": "claude,codex", "builder_image": "img", "stages": ["harness"],
                            "lgs": [{"entry_functions": ["f"]}], "harness": harness,
                            "directed": {"rss_limit_mb": 1800, "fuzzer_cpus": 1}})
 
@@ -43,15 +43,9 @@ def test_the_other_limits_apply_too(monkeypatch):
     assert plan(task(smoke_parallelism=10), 20, **rich) .limited_by == "cpus"
 
 
-def test_an_explicit_memory_budget_replaces_the_host_estimate(monkeypatch):
-    monkeypatch.setattr(smoke_pool.os, "cpu_count", lambda: 64)
-    p = plan(task(smoke_memory_mb=7300, smoke_parallelism=20), 20, available_mb=lambda: 999999, engine_mb=lambda: 999999)
-    assert p.budget_mb == 7300 and p.slots == 3
-
-
 def test_the_small_profile_runs_one_smoke_at_a_time(monkeypatch):
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
-    value = Task.from_dict({"name": "t", "project": "p", "builder_image": "img", "stages": ["harness"], "lgs": [{"entry_functions": ["f"]}]})
+    value = Task.from_dict({"name": "t", "project": "p", "language": "c", "backend": "claude,codex", "builder_image": "img", "stages": ["harness"], "lgs": [{"entry_functions": ["f"]}]})
     assert value.harness.smoke_parallelism == 1
 
 
@@ -119,7 +113,7 @@ def test_a_stopped_run_does_not_wait_for_memory():
 
 
 def test_the_container_has_its_own_memory_cap_and_a_read_only_workspace(tmp_path, monkeypatch):
-    from fbv3.sandbox import docker
+    from fbv3.common.sandbox import docker
     ws = SimpleNamespace(container="fbv3-ws-x", root=tmp_path)
     (tmp_path / "logs").mkdir(); (tmp_path / "src").mkdir()
     seen = {}

@@ -1,14 +1,15 @@
 """Every path of the target flow, with scripted sessions and a scripted toolchain."""
 
 import threading
-from dataclasses import dataclass
+from types import SimpleNamespace
 
 import pytest
 
-from fbv3.budget import BudgetExpired
+from fbv3.common import constants
+from fbv3.common.time_limit import TimeLimitReached
 from fbv3.harness.model import Harness, LogicGroup
 from fbv3.harness.stage import INFRA, RECIPE, SOURCE, BuildResult, HarnessStage
-from fbv3.store import Store
+from fbv3.common.store import Store
 
 GOOD = {"lines_covered": 9, "branches_covered": 4, "entries": {"api": True}}
 WEAK = {"lines_covered": 9, "branches_covered": 0, "entries": {"api": False}}
@@ -17,26 +18,17 @@ FAULT = {"harness_fault": True, "tests": [{"item": "P1.5", "result": "harness_fa
                                            "input": "/ws/bad.bin"}]}
 
 
-@dataclass
-class Limits:
-    parallelism: int = 4
-    max_per_build: int = 8
-    max_rounds_before_adversarial_probing: int = 5
-    max_adversarial_probing_rounds: int = 5
-    max_retries_per_build: int = 5
-
-
 class World:
     """Scripts are per harness; each list is used up in order and its last entry repeats."""
 
-    def __init__(self, tmp_path, names=("a",), limits=None, **scripts):
+    def __init__(self, tmp_path, names=("a",), **scripts):
         self.scripts = {"research": [{"api": {}}], "code": ["code"], "tests": [PASS], "coverage": [GOOD],
                         "decision": ["submit"], "recipe": [True], "build": [""], **scripts}
         self.used, self.lock, self.log, self.faulty = {}, threading.Lock(), [], ()
         self.store = Store(tmp_path)
         self.triage, self.during_review, self.infra = {}, {}, ""
         self.harnesses = [Harness(n, LogicGroup(n, ("api",))) for n in names]
-        self.stage = HarnessStage(limits or Limits(), self.store, self, self,
+        self.stage = HarnessStage(SimpleNamespace(parallelism=4), self.store, self, self,
                                   faults=lambda h: self.triage.get(h.name, []))
 
     def take(self, kind, name="*"):
@@ -137,7 +129,8 @@ def test_everyone_finishes_the_round_before_one_shared_build(tmp_path):
 
 
 def test_large_groups_are_split(tmp_path):
-    world = World(tmp_path, ("a", "b", "c"), Limits(max_per_build=2))
+    constants.MAX_HARNESSES_PER_BUILD = 2
+    world = World(tmp_path, ("a", "b", "c"))
     world.run()
     assert world.builds == [("a", "b"), ("c",)]
 
@@ -165,14 +158,16 @@ def test_a_harness_fault_skips_the_smoke_and_disqualifies(tmp_path):
 
 @pytest.mark.parametrize("also_faulty,status", [((), "accepted"), ((1,), "failed")])
 def test_a_fault_is_checked_on_the_earlier_version_too(tmp_path, also_faulty, status):
-    world = World(tmp_path, limits=Limits(max_adversarial_probing_rounds=2), decision=["change"], tests=[PASS, FAULT])
+    constants.MAX_ADVERSARIAL_PROBING_ROUNDS = 2
+    world = World(tmp_path, decision=["change"], tests=[PASS, FAULT])
     world.faulty = also_faulty
     [h] = world.run()
     assert h.status == status and bool(h.versions[0].disqualified) == bool(also_faulty)
 
 
 def test_a_triage_verdict_takes_the_standing_away(tmp_path):
-    world = World(tmp_path, decision=["submit"], limits=Limits(max_adversarial_probing_rounds=1))
+    constants.MAX_ADVERSARIAL_PROBING_ROUNDS = 1
+    world = World(tmp_path, decision=["submit"])
     world.triage["a"] = [(1, "stack overflow in the harness", "/ws/x.bin")]
     [h] = world.run()
     assert h.status == "failed" and h.versions[0].disqualified.startswith("triage:")
@@ -193,7 +188,7 @@ def test_a_compile_error_in_adversarial_probing_uses_up_a_round(tmp_path):
 
 
 def test_running_out_of_time_defers_only_what_is_pending(tmp_path):
-    world = World(tmp_path, ("a", "b"), tests={"a": [PASS], "b": [BudgetExpired("over")]})
+    world = World(tmp_path, ("a", "b"), tests={"a": [PASS], "b": [TimeLimitReached("over")]})
     a, b = world.run()
     assert a.status == "accepted" and b.status == "deferred" and "point_tests" in b.reason
 

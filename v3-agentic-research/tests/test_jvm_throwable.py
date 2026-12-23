@@ -1,7 +1,7 @@
 import base64
 
-from fbv3.jvm.evidence import fault
-from fbv3.jvm.throwable import parse
+from fbv3.core.jvm.evidence import fault
+from fbv3.core.jvm.throwable import parse
 
 
 def _text(value):

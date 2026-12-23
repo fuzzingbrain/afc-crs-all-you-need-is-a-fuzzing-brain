@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3.build.batch import HarnessBuild, HarnessSource
-from fbv3.harness import environment, native
-from fbv3.harness.environment import EnvironmentUnavailable, InstallFailed, project_image, trial_container
+from fbv3.harness.build.batch import HarnessBuild, HarnessSource
+from fbv3.harness.build import environment, native
+from fbv3.harness.build.environment import EnvironmentUnavailable, InstallFailed, project_image, trial_container
 from fbv3.harness.stage import INFRA, RECIPE
 
 
@@ -72,8 +72,8 @@ def test_the_trial_container_has_network_and_only_copies_and_is_always_removed(e
 
 
 def task(**given):
-    from fbv3.config import Task
-    return Task.from_dict({"name": "t", "project": "p", "stages": ["directed"], "language": "c", **given,
+    from fbv3.common.config import Task
+    return Task.from_dict({"name": "t", "project": "p", "stages": ["directed"], "language": "c", "backend": "claude,codex", **given,
                            "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/out"}]})
 
 
@@ -99,7 +99,7 @@ def test_a_base_is_downloaded_only_when_it_is_missing(engine, tmp_path):
 
 @pytest.mark.parametrize("lacks", [0, 1])
 def test_a_java_image_of_the_user_gets_jazzer_only_when_it_has_none(engine, tmp_path, monkeypatch, lacks):
-    from fbv3.jvm import toolchain
+    from fbv3.harness.build.jvm import toolchain
     engine.images.add(toolchain.IMAGE)
     engine.lacks = lacks
     environment.prepare_base(task(language="jvm", builder_image="mine"), environment.GIVEN, directory=tmp_path)
@@ -110,7 +110,7 @@ def test_a_java_image_of_the_user_gets_jazzer_only_when_it_has_none(engine, tmp_
 
 
 def test_a_small_machine_is_told_before_the_run_that_java_cannot_be_built(monkeypatch):
-    from fbv3.config import ConfigError
+    from fbv3.common.config import ConfigError
     monkeypatch.setattr(environment.docker, "image_exists", lambda tag: False)
     monkeypatch.setattr(environment.docker, "effective_limits", lambda memory, cpus: (1024, 1))
     with pytest.raises(ConfigError, match="4096 MiB"):
@@ -168,9 +168,9 @@ RECORDED = []
 def make(tmp_path):
     from contextlib import nullcontext
 
-    from fbv3.config import Task
+    from fbv3.common.config import Task
     from fbv3.harness.model import Harness, LogicGroup
-    task = Task.from_dict({"name": "t", "project": "p", "source_dir": str(tmp_path), "stages": ["harness"],
+    task = Task.from_dict({"name": "t", "project": "p", "language": "c", "backend": "claude,codex", "source_dir": str(tmp_path), "stages": ["harness"],
                            "lgs": [{"name": "a", "entry_functions": ["f"]}]})
     ws = SimpleNamespace(path=lambda rel: tmp_path / "ws" / rel)
     store = SimpleNamespace(working=lambda *_, **__: nullcontext(), emit=lambda *_, **__: None)

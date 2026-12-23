@@ -1,4 +1,4 @@
-from fbv3.jvm.priorities import analysis_queue, source_context
+from fbv3.core.jvm.priorities import analysis_queue, source_context
 
 
 def test_compiled_paths_prioritize_exact_api_and_reached_callees():

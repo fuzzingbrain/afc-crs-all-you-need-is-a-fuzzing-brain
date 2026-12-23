@@ -165,7 +165,7 @@ class Harness:
         return self.lg.entry_functions if self.lg else self.entry_names
 
     def source_layout(self) -> dict[str, Path]:
-        from fbv3.harness.sources import source_layout
+        from fbv3.harness.build.sources import source_layout
         root = self.used.source_root
         return source_layout(self.used.sources, Path(root) if root else None)
 

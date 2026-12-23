@@ -1,6 +1,6 @@
 import hashlib
 
-from fbv3.jvm.detectors import guidance, observe
+from fbv3.core.jvm.detectors import guidance, observe
 
 
 def test_detector_receipt_uses_only_positive_loaded_hooks_and_exact_log():
@@ -20,7 +20,7 @@ def test_detector_receipt_uses_only_positive_loaded_hooks_and_exact_log():
 
 
 def test_model_response_keeps_detector_identity_without_repeating_hook_inventory():
-    from fbv3.jvm.probe import response
+    from fbv3.core.jvm.probe import response
     receipt = observe(b"INFO: Loaded 48 hooks from com.code_intelligence.jazzer.sanitizers.ReflectiveCall\n", image="sha256:image")
     full = {"detectors": receipt, "witness": "/ws/probe/witness.json", "fault": None}
     compact = response(full)

@@ -2,8 +2,9 @@ import json
 
 import pytest
 
-from fbv3 import cli, replay, triage, verify_fix
-from fbv3.config import ConfigError
+from fbv3 import cli
+from fbv3.triage import replay, triage, verify_fix
+from fbv3.common.config import ConfigError
 from test_replay import saved_report
 
 
@@ -84,17 +85,6 @@ def test_fix_requires_evidence_that_the_patched_program_was_executed(tmp_path, m
         assert "execution-phase evidence" in result["reason"]
 
 
-def test_attaching_fix_evidence_rechecks_incomplete_attempts(tmp_path, monkeypatch):
-    root, patch, _ = setup_report(tmp_path, monkeypatch)
-    out = tmp_path / "verified"
-    result = verify_fix.verify_fix(root, patch, output=out)
-    result["attempts"][0]["incomplete_reason"] = "build phase did not finish"
-    triage._json(out / "fix-verification.json", result)
-    with pytest.raises(ConfigError, match="did not pass"):
-        verify_fix.inspect_saved(out, replay._read(root / "results/findings/f/triage.json"),
-                                replay._read(root / "results/environment/manifest.json"))
-
-
 def test_bad_patch_is_preserved_and_never_runs_candidate(tmp_path, monkeypatch):
     root, patch, calls = setup_report(tmp_path, monkeypatch)
     patch.write_text(PATCH.replace("unchanged source", "wrong source"))
@@ -106,58 +96,24 @@ def test_bad_patch_is_preserved_and_never_runs_candidate(tmp_path, monkeypatch):
 
 
 def test_expired_budget_never_starts_another_candidate(tmp_path, monkeypatch):
-    from fbv3 import budget
+    from fbv3.common import time_limit
     root, patch, calls = setup_report(tmp_path, monkeypatch)
     clock = [100.0]
-    monkeypatch.setattr(budget.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time_limit.time, "monotonic", lambda: clock[0])
     original = triage.run_reproducer
     def consume_budget(**kwargs):
         result = original(**kwargs)
         clock[0] = 161.0
         return result
     monkeypatch.setattr(triage, "run_reproducer", consume_budget)
-    with pytest.raises(budget.BudgetExpired):
-        verify_fix.verify_fix(root, patch, budget=1, output=tmp_path / "out")
+    with pytest.raises(time_limit.TimeLimitReached):
+        verify_fix.verify_fix(root, patch, time_limit_s=60, output=tmp_path / "out")
     assert len(calls) == 1
     assert not (tmp_path / "out/patched-source").exists()
 
 
-def test_fix_result_can_be_attached_and_exported_without_changing_official_status(tmp_path, monkeypatch):
-    import tarfile
-    from fbv3 import disclosure
-    from fbv3.bundles import export_bundle, verify_bundle
-    from fbv3.store import Store
-    root, patch, calls = setup_report(tmp_path, monkeypatch)
-    out = tmp_path / "verified"
-    result = verify_fix.verify_fix(root, patch, output=out)
-    assert result["candidate_passes"]
-    directory = root / "results/findings/f"
-    record = replay._read(directory / "triage.json")
-    store = Store(root)
-    store.start_run("test", {"name": "test", "project": "lib"})
-    cid, _ = store.add_crash("f", 1, "heap-buffer-overflow|parse@parse.c:42", "one", artifact=str(directory / "crash_input.bin"))
-    record.update(harness="f", project="lib", status="confirmed", crash_ids=[cid],
-                  evidence_packaging={"complete": True}, report="results/findings/f/report.md")
-    store.set_triage("f", "f", "confirmed", record)
-    store.end_run("completed")
-    store.close()
-    attached = disclosure.update(root, "f", {}, verification=out)
-    assert attached["status"] == "recorded" and attached["fix"]["status"] == ""
-    assert attached["fix"]["verification_passed"]
-    saved = directory / attached["fix"]["verification_file"]
-    assert saved.is_file()
-    assert (saved.parent / "evidence/crash_input.bin").read_bytes() == b"input"
-    archive = export_bundle(root, finding_id="f")
-    verify_bundle(archive)
-    with tarfile.open(archive) as bundle:
-        assert "results/findings/f/" + attached["fix"]["verification_file"] in bundle.getnames()
-    (out / "patch.diff").write_text("changed")
-    with pytest.raises(ConfigError, match="changed"):
-        disclosure.update(root, "f", {}, verification=out)
-
-
 def test_exported_multi_finding_input_does_not_leak_into_fix_result(tmp_path, monkeypatch):
-    from fbv3.bundles import export_bundle
+    from fbv3.report.bundles import export_bundle
     root, patch, calls = setup_report(tmp_path, monkeypatch)
     other = root / "results/findings/other"
     other.mkdir()
@@ -168,38 +124,3 @@ def test_exported_multi_finding_input_does_not_leak_into_fix_result(tmp_path, mo
     assert result["candidate_passes"]
     assert not (tmp_path / "out/baseline/report").exists()
     assert not list((tmp_path / "out").rglob("private.txt"))
-
-
-def test_retriage_keeps_old_fix_evidence_bound_to_its_original_review(tmp_path, monkeypatch):
-    import copy
-    import shutil
-    from fbv3 import disclosure, evidence
-    root, patch, _ = setup_report(tmp_path, monkeypatch)
-    out = tmp_path / "verified"
-    verify_fix.verify_fix(root, patch, output=out)
-    directory = root / "results/findings/f"
-    previous = replay._read(directory / "triage.json")
-    environment = replay._read(root / "results/environment/manifest.json")
-    destination = directory / "disclosure/fix-verifications/old"
-    shutil.copytree(out, destination)
-    previous["disclosure"] = {"fix": {"verification_file": "disclosure/fix-verifications/old/fix-verification.json",
-        "verification_sha256": triage.sha256(destination / "fix-verification.json"), "verification_passed": True}}
-    changed_patch = copy.deepcopy(previous)
-    changed_patch["disclosure"]["fix"]["patch_sha256"] = "different patch"
-    assert disclosure.archive_superseded_verification(changed_patch, directory, environment, previous=previous)
-    assert "verification_file" not in changed_patch["disclosure"]["fix"]
-    current = copy.deepcopy(previous)
-    (directory / "reproducer/new-review.txt").write_text("new reproducer revision")
-    current["production_review"]["bundle_sha256"] = triage.bundle_fingerprint(directory / "reproducer")
-    triage._json(root / "results/history/previous/triage.json", previous)
-    assert disclosure.archive_superseded_verification(current, directory, environment)
-    fix = current["disclosure"]["fix"]
-    assert "verification_file" not in fix and len(fix["verification_history"]) == 1
-    assert "verification_file" in previous["disclosure"]["fix"]
-    assert not disclosure.archive_superseded_verification(current, directory, environment)
-    triage._json(directory / "triage.json", current)
-    inspected = evidence.inspect_evidence(directory)
-    assert inspected["checks"]["historical_fix_verification_1"]["ok"]
-    assert any("do not verify the current" in warning for warning in inspected["warnings"])
-    (destination / "patch.diff").write_text("changed after verification")
-    assert not evidence.inspect_evidence(directory)["checks"]["historical_fix_verification_1"]["ok"]

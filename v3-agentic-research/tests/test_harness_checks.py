@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from fbv3.harness.principles import PRINCIPLES, principles_text, static_findings
+from fbv3.harness.adversarial_probing.principles import PRINCIPLES, principles_text, static_findings
 
 GOOD = """
 #include <stdint.h>

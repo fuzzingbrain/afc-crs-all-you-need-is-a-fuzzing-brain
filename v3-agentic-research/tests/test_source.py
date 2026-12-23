@@ -3,8 +3,8 @@ import subprocess
 
 import pytest
 
-from fbv3.config import ConfigError
-from fbv3.source import git_metadata, snapshot_source
+from fbv3.common.config import ConfigError
+from fbv3.common.source import git_metadata, snapshot_source
 
 
 @pytest.mark.parametrize("url,revision", [("file:///tmp/project", ""),
@@ -12,13 +12,13 @@ from fbv3.source import git_metadata, snapshot_source
     ("https://example.com/repo", "--upload-pack=bad"), ("https://example.com/repo", "main:other"),
     ("https://example.com/repo", "HEAD~1")])
 def test_repository_selection_rejects_credentials_and_ambiguous_refspecs(url, revision):
-    from fbv3.source import validate_repository
+    from fbv3.common.source import validate_repository
     with pytest.raises(ConfigError):
         validate_repository(url, revision)
 
 
 def test_failed_fetch_does_not_publish_partial_source(tmp_path, monkeypatch):
-    from fbv3 import source
+    from fbv3.common import source
     calls = []
     def git(*args, **kwargs):
         calls.append(args)
@@ -31,7 +31,7 @@ def test_failed_fetch_does_not_publish_partial_source(tmp_path, monkeypatch):
 
 
 def test_repository_preflight_checks_named_refs_but_allows_pinned_commits(monkeypatch):
-    from fbv3 import source
+    from fbv3.common import source
     calls = []
     def git(*args, **kwargs):
         calls.append(args)
@@ -60,8 +60,8 @@ def test_snapshot_is_independent_of_later_checkout_edits(tmp_path):
 
 def test_cancelled_snapshot_never_publishes_a_partial_tree(tmp_path, monkeypatch):
     import threading
-    from fbv3 import source as source_module
-    from fbv3.budget import BudgetExpired
+    from fbv3.common import source as source_module
+    from fbv3.common.time_limit import TimeLimitReached
     source = tmp_path / "checkout"
     source.mkdir()
     (source / "one.c").write_text("one")
@@ -75,7 +75,7 @@ def test_cancelled_snapshot_never_publishes_a_partial_tree(tmp_path, monkeypatch
         stopped.set()
         return value
     monkeypatch.setattr(source_module, "_copy_file", copy_and_stop)
-    with pytest.raises(BudgetExpired):
+    with pytest.raises(TimeLimitReached):
         snapshot_source(source, destination, stopped=stopped)
     assert destination.is_dir() and not list(destination.iterdir())
     assert not list(tmp_path.glob(".fbv3-source-*"))
@@ -138,7 +138,7 @@ def repository(root, ref_format="files"):
 
 
 def test_copied_git_modes_follow_filesystem_capabilities_without_hiding_content(tmp_path, monkeypatch):
-    from fbv3 import source
+    from fbv3.common import source
     tree = tmp_path / "image"
     tree.mkdir()
     repo = repository(tree / "project")
@@ -158,7 +158,7 @@ def test_copied_git_modes_follow_filesystem_capabilities_without_hiding_content(
 
 
 def test_image_mode_adaptation_never_changes_external_worktree_metadata(tmp_path, monkeypatch):
-    from fbv3 import source
+    from fbv3.common import source
     external = repository(tmp_path / "external")
     tree = tmp_path / "image"
     tree.mkdir()
@@ -247,7 +247,7 @@ def test_reading_version_metadata_does_not_execute_repository_filters(tmp_path):
 
 
 def test_unversioned_source_never_inherits_enclosing_repository_identity(tmp_path, monkeypatch):
-    from fbv3.policy import repository_name
+    from fbv3.discovery.policy import repository_name
     outer = repository(tmp_path / "outer")
     git(outer, "remote", "set-url", "origin", "https://github.com/example/enclosing.git")
     source = outer / "downloaded-source"
@@ -262,7 +262,7 @@ def test_unversioned_source_never_inherits_enclosing_repository_identity(tmp_pat
 
 
 def test_linked_worktree_identity_belongs_to_selected_repository(tmp_path):
-    from fbv3.policy import repository_name
+    from fbv3.discovery.policy import repository_name
     repo = repository(tmp_path / "repo")
     git(repo, "remote", "set-url", "origin", "https://github.com/example/selected.git")
     worktree = tmp_path / "worktree"
@@ -274,7 +274,7 @@ def test_linked_worktree_identity_belongs_to_selected_repository(tmp_path):
 
 
 def test_source_fingerprint_detects_content_and_ignores_git_administration(tmp_path):
-    from fbv3.provenance import source_fingerprint
+    from fbv3.common.provenance import source_fingerprint
     root = tmp_path / "source"
     root.mkdir()
     (root / "file.c").write_text("first")
@@ -287,7 +287,7 @@ def test_source_fingerprint_detects_content_and_ignores_git_administration(tmp_p
 
 
 def test_portable_source_identity_retains_bytes_and_paths_but_not_execute_bits(tmp_path):
-    from fbv3.provenance import source_fingerprint, source_fingerprints
+    from fbv3.common.provenance import source_fingerprint, source_fingerprints
     root = tmp_path / "source"
     root.mkdir()
     source = root / "file.c"
@@ -310,7 +310,7 @@ def test_portable_source_identity_retains_bytes_and_paths_but_not_execute_bits(t
 
 
 def test_portable_source_identity_records_symlink_targets_and_ignores_git(tmp_path):
-    from fbv3.provenance import source_fingerprints
+    from fbv3.common.provenance import source_fingerprints
     root = tmp_path / "source"
     root.mkdir()
     (root / "link").symlink_to("first.c")
@@ -331,16 +331,16 @@ def test_portable_source_identity_records_symlink_targets_and_ignores_git(tmp_pa
     ("git@gitlab.example:team/library.git", "ssh://gitlab.example/team/library.git", "gitlab.example/team/library"),
     ("/home/user/private-checkout", "", ""), ("file:///home/user/private-checkout", "", "")])
 def test_generic_remote_identity_removes_credentials_and_local_paths(remote, public, identity):
-    from fbv3.source import public_repository_url, repository_identity
+    from fbv3.common.source import public_repository_url, repository_identity
     assert public_repository_url(remote) == public
     assert repository_identity(remote) == identity
 
 
 def test_non_github_source_identity_reaches_reports_and_sarif(tmp_path):
     import json
-    from fbv3 import report
-    from fbv3.provenance import record_source
-    from fbv3.store import Store
+    from fbv3.report import report
+    from fbv3.common.provenance import record_source
+    from fbv3.common.store import Store
     repo = repository(tmp_path / "repo")
     git(repo, "remote", "set-url", "origin", "https://user:secret@gitlab.example/team/library.git?token=secret")
     root = tmp_path / "run"
@@ -366,10 +366,10 @@ def test_non_github_source_identity_reaches_reports_and_sarif(tmp_path):
 def test_clean_run_export_retains_initial_source_identity(tmp_path):
     import json
     import tarfile
-    from fbv3 import report
-    from fbv3.bundles import export_bundle, verify_bundle
-    from fbv3.provenance import record_source
-    from fbv3.store import Store
+    from fbv3.report import report
+    from fbv3.report.bundles import export_bundle, verify_bundle
+    from fbv3.common.provenance import record_source
+    from fbv3.common.store import Store
 
     repo = repository(tmp_path / "repo")
     git(repo, "remote", "set-url", "origin", "https://github.com/example/project.git")
@@ -402,10 +402,11 @@ def test_clean_run_export_retains_initial_source_identity(tmp_path):
 
 
 def test_checked_out_submodule_keeps_independent_sanitized_metadata(tmp_path):
-    from fbv3 import report, triage
-    from fbv3.config import Task
-    from fbv3.provenance import record_source
-    from fbv3.store import Store
+    from fbv3.report import report
+    from fbv3.triage import triage
+    from fbv3.common.config import Task
+    from fbv3.common.provenance import record_source
+    from fbv3.common.store import Store
     dependency = repository(tmp_path / "dependency")
     parent = repository(tmp_path / "parent")
     git(parent, "-c", "protocol.file.allow=always", "submodule", "add", str(dependency), "deps/lib")
@@ -440,7 +441,7 @@ def test_checked_out_submodule_keeps_independent_sanitized_metadata(tmp_path):
     triage.write_finding(finding, {"project": "p", "status": "needs_review", "id": "test"}, {}, info)
     text = (finding / "report.md").read_text()
     assert "Dependency `deps/lib`" in text and item["source_commit"] in text
-    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(saved), "stages": ["harness"], "lgs": [{"entry_functions": ["f"]}]})
+    task = Task.from_dict({"name": "p", "project": "p", "language": "c", "backend": "claude,codex", "source_dir": str(saved), "stages": ["harness"], "lgs": [{"entry_functions": ["f"]}]})
     from unittest.mock import patch
     with patch.object(triage, "_image_ref", return_value={}):
         assert triage.preserve_environment(task, root, saved)["source_dependencies"] == [item]
@@ -449,13 +450,13 @@ def test_checked_out_submodule_keeps_independent_sanitized_metadata(tmp_path):
 @pytest.mark.parametrize("path", ["../escape", "/absolute", "a//b", "a/./b", "a/../b", "a\\b",
     "C:/path", ".git/config", "a/.GIT", "a/b.", "a/b ", "CON", "aux.txt", "a\nname"])
 def test_repository_submodule_paths_are_portable_and_contained(path):
-    from fbv3.source import validate_submodules
+    from fbv3.common.source import validate_submodules
     with pytest.raises(ConfigError, match="relative Git paths"):
         validate_submodules({path: "https://example.com/library.git"})
 
 
 def test_selected_submodules_fetch_only_explicit_urls_and_pinned_commits(tmp_path, monkeypatch):
-    from fbv3 import source
+    from fbv3.common import source
     leaf = repository(tmp_path / "leaf")
     child = repository(tmp_path / "child")
     parent = repository(tmp_path / "parent")

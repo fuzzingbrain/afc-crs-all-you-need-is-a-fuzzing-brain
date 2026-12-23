@@ -1,4 +1,4 @@
-"""The command line: the flags must describe a whole task with no file."""
+"""The command line of a scan: options, task files, the check before the start, the exit code."""
 
 from __future__ import annotations
 
@@ -7,445 +7,234 @@ import json
 import pytest
 
 from fbv3 import cli
-from harness_helpers import finished
-from fbv3.config import ConfigError
+from fbv3.report import report
+from fbv3.common import settings
+from fbv3.common.config import ConfigError
+
+IMAGE = ("--project", "p", "--image", "i")
 
 
-def task(*argv):
-    args = cli.build_parser().parse_args(["run", *argv])
-    return cli.task_from_args(args)
+def scan(*argv):
+    argv = [*argv]
+    if not any(a.endswith(".json") for a in argv):
+        argv += [] if "--language" in argv else ["--language", "c"]
+        argv += [] if {"--backend", "--local-url", "--local-model"} & set(argv) else ["--backend", "claude,codex"]
+    return cli.task_from_args(cli.build_parser().parse_args(["scan", *argv]))
 
 
-def test_daybreak_is_explicit_and_saved_in_the_task():
-    assert not task("--project", "p", "--image", "i").agents.codex_daybreak
-    assert task("--project", "p", "--image", "i", "--daybreak").to_dict()["agents"]["codex_daybreak"] is True
-    args = cli.build_parser().parse_args(["resume", "saved-run", "--daybreak", "--dry-run"])
-    assert args.daybreak
+def write(path, **data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"language": "c", "backend": "claude,codex", **data}))
+    return str(path)
 
 
-def test_explicit_provider_selection_replaces_inherited_provider_mode(tmp_path):
-    saved = tmp_path / "task.json"
-    saved.write_text(json.dumps({"name": "p", "project": "p", "builder_image": "i", "runner_image": "i",
-                                 "agents": {"codex_daybreak": True}}))
-    assert task(str(saved)).agents.codex_daybreak
-    assert not task(str(saved), "--backend", "claude").agents.codex_daybreak
-    assert task(str(saved), "--backend", "claude", "--daybreak").agents.codex_daybreak
-    assert task(str(saved), "--backend", "claude", "--set", "agents.codex_daybreak=true").agents.codex_daybreak
+@pytest.fixture
+def ready(monkeypatch):
+    """Every check passes and a scan ends at once; the list holds what the runner was given."""
+    from fbv3 import run as runmod
+    started = []
+    monkeypatch.setattr(runmod, "preflight", lambda task, **kw: runmod.Preflight(True, []))
+    monkeypatch.setattr(runmod, "Runner", lambda task, **kw: started.append((task, kw)) or type("R", (), {
+        "run": lambda self: {"status": "completed", "run_dir": "/tmp/run"}})())
+    monkeypatch.setattr(report, "render", lambda result: result["status"])
+    return started
+
+
+def test_the_only_commands_are_the_fifteen_we_publish():
+    commands = next(a for a in cli.build_parser()._actions if a.dest == "command").choices
+    assert set(commands) == {"setup", "doctor", "scan", "resume", "triage", "cancel", "watch", "open", "findings", "compare",
+                             "reproduce", "minimize", "verify-fix", "export", "clean"}
+
+
+def test_every_setting_is_an_option_of_scan_or_the_lgs_of_a_file():
+    args = vars(cli.build_parser().parse_args(["scan", "x"]))
+    assert set(settings.SETTINGS) - set(args) == {"lgs"}
 
 
 def test_task_file_paths_follow_the_file_when_invoked_elsewhere(tmp_path, monkeypatch):
-    config = tmp_path / "project/config/task.json"
-    config.parent.mkdir(parents=True)
-    config.write_text(json.dumps({"name": "p", "project": "p", "source_dir": "../src", "output": "../runs/result",
-        "stages": ["harness", "directed"], "lgs": [{"entry_functions": ["parse"]}],
-        "lg_discovery": {"known_lgs": "lgs.jsonl"},
-        "directed": {"corpus_dirs": ["../seeds"]}, "triage": {"security_proxy": "policy.yaml"}}))
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    monkeypatch.chdir(elsewhere)
-    result = task(str(config), "--set", "triage.policy_dir=../policies")
-    assert result.source_dir == str(tmp_path / "project/src")
-    assert result.output == str(tmp_path / "project/runs/result")
-    assert result.lg_discovery.known_lgs == str(config.parent / "lgs.jsonl")
-    assert result.directed.corpus_dirs == (str(tmp_path / "project/seeds"),)
-    assert result.triage.security_proxy == str(config.parent / "policy.yaml")
-    assert result.triage.policy_dir == str(tmp_path / "project/policies")
+    for name in ("project/src", "project/seeds", "elsewhere"):
+        (tmp_path / name).mkdir(parents=True)
+    path = write(tmp_path / "project/config/task.json", source="../src", output="../runs/result", corpus=["../seeds"],
+                 lgs=[{"entry_functions": ["parse"]}])
+    monkeypatch.chdir(tmp_path / "elsewhere")
+    task = scan(path)
+    assert task.source_dir == str(tmp_path / "project/src") and task.project == "src"
+    assert task.output == str(tmp_path / "project/runs/result")
+    assert task.directed.corpus_dirs == (str(tmp_path / "project/seeds"),)
+
+
+def test_an_option_wins_over_the_task_file(tmp_path):
+    path = write(tmp_path / "t.json", project="zlib", image="img", time_limit="10m", max_lgs=2)
+    task = scan(path, "--time-limit", "15m", "--max-lgs", "1", "--backend", "codex")
+    assert task.limits.time_limit_seconds == 900 and task.max_lgs == 1
+    assert task.backend == "codex" and task.project == "zlib"
+
+
+@pytest.mark.parametrize("content,message", [
+    ("{broken", "cannot read task file"), ("[]", "must contain a JSON object"),
+    ('{"budget": 20}', "unknown key.*budget"), ('{"directed": {}}', "unknown key.*directed"),
+    ('{"language": "c", "backend": "claude", "project": "p", "image": "i", "time_limit": 20}', "has no unit"),
+    ('{"language": "c", "backend": "claude", "project": "p", "image": "i", "max_lgs": "2"}', "--max-lgs must be a whole number"),
+    ('{"language": "c", "backend": "claude", "project": "p", "image": "i", "corpus": "seeds"}', "--corpus must be a list"),
+    ('{"language": "c", "backend": "claude", "project": "p", "image": "i", "mode": "fast"}', "--mode must be one of"),
+])
+def test_a_wrong_task_file_says_what_to_change(tmp_path, content, message):
+    path = tmp_path / "task.json"
+    path.write_text(content)
+    with pytest.raises(ConfigError, match=message):
+        scan(str(path))
 
 
 def test_repository_url_and_revision_are_a_complete_scan():
-    result = task("https://github.com/rxi/microtar.git", "--revision", "27076e1b9290e9c7842bb7890a54fcf172406c84")
-    assert result.project == "microtar" and result.stages == ("threat_model_discovery", "harness", "directed")
-    assert result.repository_url == "https://github.com/rxi/microtar.git"
-    assert result.revision == "27076e1b9290e9c7842bb7890a54fcf172406c84"
-    assert result.language == "auto"
-    assert not result.builder_image and not result.runner_image  # the build agent chooses
-    with pytest.raises(ConfigError, match="cannot be combined"):
-        task("https://github.com/rxi/microtar", "--src", ".")
+    task = scan("https://github.com/rxi/microtar.git", "--revision", "27076e1b9290e9c7842bb7890a54fcf172406c84")
+    assert task.project == "microtar" and task.stages == ("threat_model_discovery", "harness", "directed")
+    assert task.repository_url == "https://github.com/rxi/microtar.git"
+    assert task.revision == "27076e1b9290e9c7842bb7890a54fcf172406c84"
+    assert not task.builder_image and not task.runner_image  # the build agent chooses
 
 
-def test_explicit_harness_language_overrides_source_detection():
-    assert task(".").language == "auto"
-    assert task(".", "--language", "c").language == "c"
-    assert task(".", "--language", "c++").language == "c++"
-    assert task("--project", "p", "--image", "i").language == "c"
-
-
-def test_explicit_repository_submodules_are_saved_and_validated():
-    result = task("https://example.com/main.git", "--submodule", "deps/json=https://example.com/json.git")
-    assert result.to_dict()["repository_submodules"] == {"deps/json": "https://example.com/json.git"}
+def test_explicit_repository_submodules_are_saved_and_validated(tmp_path):
+    main, json_git = "https://example.com/main.git", "deps/json=https://example.com/json.git"
+    assert scan(main, "--submodule", json_git).to_dict()["repository_submodules"] == {
+        "deps/json": "https://example.com/json.git"}
     with pytest.raises(ConfigError, match="expects PATH"):
-        task("https://example.com/main.git", "--submodule", "deps/json")
+        scan(main, "--submodule", "deps/json")
     with pytest.raises(ConfigError, match="conflicting repositories"):
-        task("https://example.com/main.git", "--submodule", "deps/json=https://example.com/one.git",
-             "--submodule", "deps/json=https://example.com/two.git")
-    with pytest.raises(ConfigError, match="requires an HTTPS repository checkout"):
-        task(".", "--submodule", "deps/json=https://example.com/json.git")
+        scan(main, "--submodule", json_git, "--submodule", "deps/json=https://example.com/two.git")
 
 
 def test_a_project_and_an_image_are_enough():
-    t = task("--project", "libpng", "--image", "gcr.io/oss-fuzz/libpng")
-    assert t.project == "libpng" and t.name == "libpng"
-    assert t.stages == ("threat_model_discovery", "harness", "directed")
-    assert t.builder_image == "gcr.io/oss-fuzz/libpng" and not t.runner_image
+    task = scan("--project", "libpng", "--image", "gcr.io/oss-fuzz/libpng")
+    assert task.project == task.name == "libpng" and task.stages == ("threat_model_discovery", "harness", "directed")
+    assert task.builder_image == "gcr.io/oss-fuzz/libpng" and not task.runner_image
 
 
-@pytest.mark.parametrize("status,exit_code", [("completed", 0), ("incomplete", 1),
-                                              ("error", 1), ("cancelled", 1)])
-def test_run_exit_code_reflects_whether_the_scan_completed(monkeypatch, status, exit_code):
-    from fbv3 import run as runmod
-
-    summary = {"status": status, "run_dir": "/tmp/run"}
-    monkeypatch.setattr(runmod, "preflight", lambda task: runmod.Preflight(True, []))
-    monkeypatch.setattr(runmod, "Runner", lambda *a, **k: type("R", (), {"run": lambda self: summary})())
-    monkeypatch.setattr(cli.report, "render", lambda result: result["status"])
-    assert cli.main(["run", "--project", "p", "--image", "i"]) == exit_code
-
-
-@pytest.mark.parametrize("profile_args", [[], ["--profile", "auto"]])
-def test_scan_passes_one_deadline_through_preflight_and_runner(monkeypatch, profile_args):
-    from fbv3 import run as runmod
-    from fbv3 import resources
-    now = [100.0]
-    observed = []
-    monkeypatch.setattr(runmod.time, "monotonic", lambda: now[0])
-    monkeypatch.delenv("FBV3_RESOURCE_PROFILE", raising=False)
-    def detect_capacity():
-        now[0] += 5
-        return "standard"
-    monkeypatch.setattr(resources, "automatic", detect_capacity)
-    def preflight(task, *, deadline):
-        observed.append(deadline)
-        now[0] += 8
-        return runmod.Preflight(True, [])
-    def runner(task, **kwargs):
-        observed.append(kwargs["deadline"])
-        assert task.limits.wall_time_seconds == 1200
-        return type("R", (), {"run": lambda self: {"status": "completed", "run_dir": "/tmp/run"}})()
-    monkeypatch.setattr(runmod, "preflight", preflight)
-    monkeypatch.setattr(runmod, "Runner", runner)
-    monkeypatch.setattr(cli.report, "render", lambda result: result["status"])
-    assert cli.main(["scan", "--project", "p", "--image", "i", "--budget", "20", *profile_args]) == 0
-    assert observed == [1300.0, 1300.0]
-
-
-def test_check_honors_the_whole_preflight_budget(monkeypatch):
-    from fbv3 import run as runmod
-    observed = []
-    monkeypatch.setattr(runmod.time, "monotonic", lambda: 100.0)
-    def preflight(task, *, build_image, deadline):
-        observed.append((build_image, deadline))
-        return runmod.Preflight(True, [])
-    monkeypatch.setattr(runmod, "preflight", preflight)
-    assert cli.main(["check", "--project", "p", "--image", "i", "--budget", "1", "--fast"]) == 0
-    assert observed == [(False, 160.0)]
-
-
-@pytest.mark.parametrize("interrupted,expected_exit", [(False, 0), (True, 1)])
-def test_retry_triage_uses_the_saved_run_and_preserves_its_status(tmp_path, monkeypatch, interrupted, expected_exit):
-    from fbv3 import run as runmod, triage
-    from fbv3.store import Store
-
-    monkeypatch.delenv("FBV3_RESOURCE_PROFILE", raising=False)
-    root = tmp_path / "run"
-    runtime = root / "harnesses/f/out/address"
-    runtime.mkdir(parents=True)
-    (runtime / "fuzz").write_bytes(b"binary")
-    (root / "shared/src").mkdir(parents=True)
-    saved_build = root / "harnesses/f/build.sh"
-    saved_build.write_text("#!/bin/sh\nexit 0\n")
-    task = {"name": "t", "project": "p", "stages": ["directed"], "runner_image": "image", "resource_profile": "small",
-            "output": "/gone/run", "directed": {"corpus_dirs": ["/gone/seeds"]},
-            "prebuilt": [{"name": "f", "binary": "fuzz", "asan_out": "/gone",
-                          "coverage_out": "/gone/coverage", "build_recipe": "/gone/build.sh",
-                          "corpus_dirs": ["/gone/target-seeds"]}],
-            "agents": {"codex_daybreak": True}}
-    store = Store(root)
-    store.start_run("t", task)
-    store.save_harness(finished("f", "fuzz", runtime, recipe=saved_build))
-    store.add_crash("f", 1, "key", "short", artifact="/gone")
-    store.end_run("incomplete", "previous scan was incomplete")
-    store.close()
-    calls = []
-    def preflight(task, **kwargs):
-        assert kwargs["triage_only"] is True
-        assert task.output == str(root) and task.source_dir == str(root / "shared/src")
-        assert not task.directed.corpus_dirs and not task.prebuilt
-        assert not task.agents.codex_daybreak
-        assert {role.backend for role in task.agents.roles.values()} == {"claude"}
-        return runmod.Preflight(True, [])
-    monkeypatch.setattr(runmod, "preflight", preflight)
-    def retry(self, harness, **kw):
-        self.interrupted = interrupted
-        assert runmod.docker.effective_limits(4096, 2) == (1024, 1)
-        calls.append((harness.name, harness.runtime_out))
-    monkeypatch.setattr(triage.TriageStage, "run", retry)
-    monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: 0)
-    assert cli.main(["triage", str(root), "--backend", "claude"]) == expected_exit
-    assert calls == [("f", runtime)]
-    assert runmod.docker.effective_limits(4096, 2)[0] == 4096
-    result = json.loads((root / "result.json").read_text())
-    assert result["status"] == "incomplete" and "triage" in result["stages"]
-    assert result["operation"]["status"] == ("incomplete" if interrupted else "completed")
-    assert not cli.report.pending_refresh(root)
-    assert not cli.report._metadata_value(root, "active_operation")
-
-
-def test_retry_triage_orders_unfinished_targets_and_shares_remaining_time(tmp_path, monkeypatch):
-    import time
-    from fbv3 import run as runmod, triage
-    from fbv3.store import Store
-    root = tmp_path / "run"
-    (root / "shared/src").mkdir(parents=True)
-    targets = ["a_policy", "b_fresh", "c_feedback", "d_resolved"]
-    for name in targets:
-        runtime = root / "harnesses" / name / "out/address"
-        runtime.mkdir(parents=True)
-        (runtime / "fuzz").write_bytes(b"binary")
-    saved = {"name": "t", "project": "p", "stages": ["directed"], "runner_image": "image",
-             "prebuilt": [{"name": name, "binary": "fuzz", "asan_out": "/gone"} for name in targets]}
-    store = Store(root)
-    store.start_run("t", saved)
-    for name in targets:
-        store.save_harness(finished(name, "fuzz", root / "harnesses" / name / "out/address"))
-        store.add_crash(name, 1, name, "sig", artifact="/gone")
-    for name, fields in [("a_policy", {"basic_verified": True, "production_verified": True}),
-                         ("c_feedback", {"feedback_pending": True}),
-                         ("d_resolved", {"status": "harness_only"})]:
-        record = {"id": name + "-v1-sig", "harness": name, "status": "needs_review",
-                  "report": f"results/findings/{name}-v1-sig/report.md",
-                  "evidence_packaging": {"complete": True},
-                  "verification_version": triage.upstream.VERIFICATION_VERSION, **fields}
-        store.set_triage(record["id"], name, record["status"], record)
-    store.end_run("completed")
-    store.close()
-    clock = [100.0]
-    calls = []
-    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(runmod, "preflight", lambda *a, **k: runmod.Preflight(True, []))
-    monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: 0)
-    def consume(stage, harness, **kw):
-        calls.append((harness.name, stage.deadline))
-        clock[0] = stage.deadline
-    monkeypatch.setattr(triage.TriageStage, "run", consume)
-    assert cli.main(["triage", str(root), "--budget", "20"]) == 0
-    assert calls == [("c_feedback", 500.0), ("b_fresh", 900.0), ("a_policy", 1300.0)]
-
-
-def test_retry_triage_does_not_complete_before_its_report_is_saved(tmp_path, monkeypatch):
-    from fbv3 import run as runmod
-    from fbv3.store import Store
-    root = tmp_path / 'run'
-    (root/'shared/src').mkdir(parents=True)
-    runtime = root/'harnesses/f/out/address'
-    runtime.mkdir(parents=True)
-    (runtime/'fuzz').write_bytes(b'binary')
-    saved = {'name':'t','project':'p','stages':['directed'],'runner_image':'image',
-             'prebuilt':[{'name':'f','binary':'fuzz','asan_out':str(runtime)}]}
-    store = Store(root)
-    store.start_run('t', saved)
-    store.end_run('completed')
-    store.close()
-    monkeypatch.setattr(runmod,'preflight',lambda *a, **k:runmod.Preflight(True, []))
-    monkeypatch.setattr(runmod.docker,'kill_run_containers',lambda rid:0)
-    def fail(*args, **kwargs):
-        raise OSError('report disk full')
-    with monkeypatch.context() as failure:
-        failure.setattr(cli.report,'write_result',fail)
-        with pytest.raises(OSError,match='report disk full'):
-            cli.main(['triage',str(root),'--budget','1'])
-    store = Store(root)
-    try:
-        last = json.loads(store._rows("SELECT value FROM run_metadata WHERE key='last_operation'")[0]['value'])
-        assert last['status'] == 'failed'
-    finally:
-        store.close()
-    assert json.loads((root/last['provenance']).read_text())['operation']['status'] == 'failed'
-    assert cli.report.pending_refresh(root)
-    assert cli.main(['triage',str(root),'--budget','1']) == 0
-    assert json.loads((root/'result.json').read_text())['status'] == 'completed'
-    assert not cli.report.pending_refresh(root)
-
-
-def test_naming_an_entry_writes_an_lg():
-    t = task("--project", "zlib", "--image", "img", "--lg-entry", "compress2")
-    assert t.stages == ("threat_model_discovery", "harness", "directed")
-    assert t.lgs == [{"name": "compress2", "entry_functions": ["compress2"], "core_functions": [],
-                      "description": "", "related_file_paths": {}}]
-
-
-def test_several_entries_keep_their_order():
-    t = task("--project", "p", "--image", "i", "--lg-entry", "a", "--lg-entry", "b")
-    assert [lg["entry_functions"] for lg in t.lgs] == [["a"], ["b"]]
+def test_named_entries_are_the_lgs_and_keep_their_order():
+    task = scan(*IMAGE, "--lg-entry", "a", "--lg-entry", "b")
+    assert [lg["entry_functions"] for lg in task.lgs] == [["a"], ["b"]]
+    assert scan(*IMAGE, "--max-lgs", "1").max_lgs == 1
 
 
 def test_a_prebuilt_target_runs_the_directed_stage_alone(tmp_path):
-    out = tmp_path / "out"
-    out.mkdir()
-    (out / "fuzz_disassemble").write_bytes(b"\x7fELF")
-    src = tmp_path / "src"
-    src.mkdir()
-    harness = tmp_path / "h.c"
-    harness.write_text("int LLVMFuzzerTestOneInput(const uint8_t*d, size_t n){return 0;}")
-    t = task("--project", "binutils", "--prebuilt", str(out), "--binary", "fuzz_disassemble",
-             "--src", str(src), "--harness", str(harness), "--entry", "disassemble")
-    assert t.stages == ("directed",)
-    p = t.prebuilt[0]
-    assert p.binary == "fuzz_disassemble" and p.entries == ("disassemble",)
-    assert p.asan_out == str(out) and p.source_dir == str(src)
-    assert p.harness_sources == (str(harness),)
+    task = scan("--project", "binutils", "--prebuilt", str(tmp_path), "--binary", "fuzz_disassemble",
+                "--src", str(tmp_path), "--harness", str(tmp_path / "h.c"), "--sanitizer", "undefined")
+    assert task.stages == ("directed",)
+    target = task.prebuilt[0]
+    assert (target.name, target.binary, target.sanitizer) == ("fuzz_disassemble", "fuzz_disassemble", "undefined")
+    assert target.asan_out == target.source_dir == str(tmp_path) and target.harness_sources == (str(tmp_path / "h.c"),)
 
 
-def test_prebuilt_needs_a_binary_name(tmp_path):
-    with pytest.raises(ConfigError, match="needs --binary"):
-        task("--project", "p", "--prebuilt", str(tmp_path))
+@pytest.mark.parametrize("argv,message", [
+    (["--prebuilt", "."], "needs --binary"),
+    (["--prebuilt", ".", "--binary", "f", "--max-lgs", "1"], "--max-lgs: --prebuilt has its harness"),
+    (["--prebuilt", ".", "--binary", "f", "--stage", "harness"], "runs the directed stage only"),
+    ([".", "--prebuilt", ".", "--binary", "f"], "give its source with --src"),
+    ([".", "--src", "."], "--src: only for a fuzz target that exists"),
+    ([".", "--runner-image", "i"], "--runner-image: only for a fuzz target"),
+    ([".", "--revision", "main"], "--revision: only when the source is an HTTPS"),
+    ([".", "--submodule", "a=https://example.com/a"], "--submodule: only when"),
+    ([".", "--lg-entry", "f", "--max-lgs", "1"], "keep one of them"),
+    ([".", "--stage", "threat_model_discovery", "--mode", "baseline"], "--mode: only for the directed stage"),
+    ([".", "--backend", "claude", "--local-model", "m"], "contradicts"),
+    ([".", "--backend", "claude", "--daybreak"], "--daybreak is for Codex"),
+    ([".", "--language", "jvm", "--engine", "afl"], "--engine afl is for C/C\\+\\+"),
+    ([".", "--language", "jvm", "--sanitizer", "memory"], "--sanitizer memory is for C/C\\+\\+"),
+    (["--image", "i"], "--project is required"), ([], "nothing to scan"),
+    (["./missing"], "not a directory"),
+])
+def test_an_option_without_effect_or_against_another_is_an_error(tmp_path, monkeypatch, argv, message):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ConfigError, match=message):
+        scan(*argv)
 
 
-def test_prebuilt_cli_preserves_the_selected_runtime_and_explicit_target_metadata(tmp_path):
-    config = tmp_path / "task.json"
-    config.write_text(json.dumps({"name": "p", "project": "p", "builder_image": "i",
-        "prebuilt": [{"name": "existing", "binary": "existing", "asan_out": str(tmp_path),
-                      "sanitizer": "memory"}], "directed": {"sanitizer": "memory"}}))
-    selected = task(str(config), "--prebuilt", str(tmp_path), "--binary", "new",
-                    "--sanitizer", "address", "--set", "directed.sanitizer=undefined")
-    assert [(p.name, p.sanitizer) for p in selected.prebuilt] == [
-        ("existing", "memory"), ("new", "undefined")]
+@pytest.mark.parametrize("given,seconds,per_harness", [(None, 0, 1800), ("90s", 90, 90), ("20m", 1200, 1200), ("1.5h", 5400, 5400), ("1d", 86400, 86400)])
+def test_the_time_limit_is_for_the_whole_scan_and_without_one_each_harness_gets_half_an_hour(given, seconds, per_harness):
+    task = scan(*IMAGE, *(("--time-limit", given) if given else ()))
+    assert (task.limits.time_limit_seconds, task.directed.duration_seconds) == (seconds, per_harness)
 
 
-def test_the_budget_flags_land_where_they_belong():
-    t = task("--profile", "standard", "--project", "p", "--image", "i", "--lg-entry", "f", "--duration", "600", "--adversarial-probing-rounds", "2",
-             "--mode", "baseline", "--no-breaker")
-    assert t.directed.duration_seconds == 600 and t.directed.mode == "baseline"
-    assert not t.directed.breaker
-    assert t.harness.max_adversarial_probing_rounds == 2
-    assert task("--project", "p", "--image", "i", "--budget", "20").limits.wall_time_seconds == 1200
-    with pytest.raises(ConfigError, match="positive"):
-        task("--project", "p", "--image", "i", "--budget", "0")
-    for invalid in ("nan", "inf", "-inf", "1e308"):
-        with pytest.raises(ConfigError, match="finite"):
-            task("--project", "p", "--image", "i", "--budget=" + invalid)
-    for flag in ("--duration", "--adversarial-probing-rounds"):
-        with pytest.raises(ConfigError, match="positive|at least"):
-            task("--project", "p", "--image", "i", flag, "0")
+@pytest.mark.parametrize("value", ["20", "0m", "-5m", "nan", "20 min", "", "1e9h"])
+def test_a_time_needs_a_number_and_a_unit(value):
+    if value == "":
+        assert scan(*IMAGE, "--time-limit=").limits.time_limit_seconds == 0
+        return
+    with pytest.raises(ConfigError, match="time"):
+        scan(*IMAGE, "--time-limit=" + value)
 
 
-def test_whole_scan_budget_sets_only_an_unspecified_directed_duration(tmp_path):
-    args = ("--project", "p", "--image", "i")
-    assert task(*args).directed.duration_seconds == 1800
-    assert task(*args, "--budget", "60").directed.duration_seconds == 3600
-    assert task(*args, "--budget", "60", "--duration", "240").directed.duration_seconds == 240
-    assert task(*args, "--budget", "60", "--set", "directed.duration_seconds=120").directed.duration_seconds == 120
-    path = tmp_path / "task.json"
-    path.write_text(json.dumps({"name": "p", "project": "p", "builder_image": "i",
-                                "directed": {"duration_seconds": 900}}))
-    assert task(str(path), "--budget", "60").directed.duration_seconds == 900
+@pytest.mark.parametrize("backend,agents,timeout", [("claude", 10, 900), ("codex", 10, 900), ("local", 1, 1800)])
+def test_one_backend_takes_every_agent_with_its_own_limits(backend, agents, timeout):
+    task = scan(*IMAGE, "--backend", backend)
+    assert {role.backend for role in task.agents.roles.values()} == {backend}
+    assert task.agents.max_agents == agents and task.agents.roles["finder"].timeout_s == timeout
+    assert scan(*IMAGE, "--backend", backend, "--max-agents", "3").agents.max_agents == 3
 
 
-@pytest.mark.parametrize("backend", ["claude", "codex"])
-def test_one_backend_can_take_every_role(backend):
-    t = task("--project", "p", "--image", "i", "--lg-entry", "f", "--backend", backend)
-    assert {r.backend for r in t.agents.roles.values()} == {backend}
+def test_a_backend_picked_on_the_command_line_replaces_the_local_model_of_the_file(tmp_path):
+    path = write(tmp_path / "t.json", project="p", image="i", backend="local", local_model="qwen")
+    assert scan(path).local_model == "qwen"
+    task = scan(path, "--backend", "codex")
+    assert task.backend == "codex" and not task.local_model
 
 
-def test_source_directory_alone_is_a_complete_scan(tmp_path, capsys):
+@pytest.mark.parametrize("missing", ["--language", "--backend"])
+def test_language_and_backend_are_required(missing, capsys):
+    argv = {"--language": "c", "--backend": "claude"}
+    del argv[missing]
+    assert cli.main(["scan", *IMAGE, *(part for pair in argv.items() for part in pair)]) == 2
+    error = capsys.readouterr().err
+    assert "configuration error" in error and "add " + missing in error
+
+
+def test_check_only_prints_settings_that_are_a_task_file_and_starts_nothing(tmp_path, ready, capsys):
     source = tmp_path / "library"
     source.mkdir()
-    assert cli.main(["scan", str(source), "--dry-run"]) == 0
-    data = json.loads(capsys.readouterr().out)
-    assert data["project"] == "library"
-    assert data["source_dir"] == str(source)
-    assert data["stages"] == ["threat_model_discovery", "harness", "directed"]
-    assert data["triage"]["enabled"]
+    assert cli.main(["scan", str(source), "--language", "cpp", "--backend", "local", "--time-limit", "2h",
+                     "--lg-entry", "parse", "--check-only"]) == 0
+    printed = capsys.readouterr().out
+    text = printed[printed.index("{"):printed.rindex("}") + 1]
+    final = json.loads(text)
+    assert final["project"] == "library" and final["time_limit"] == "2h" and final["max_agents"] == 1
+    assert "nothing was started" in printed and ready == []
+    again = tmp_path / "again.json"
+    again.write_text(text)
+    assert settings.final(scan(str(again))) == final
 
 
-def test_conflicting_source_directories_are_rejected(tmp_path):
-    with pytest.raises(ConfigError, match="conflicts"):
-        task(str(tmp_path), "--src", str(tmp_path / "other"))
+@pytest.mark.parametrize("status,exit_code", [("completed", 0), ("incomplete", 1), ("error", 1), ("cancelled", 1)])
+def test_the_exit_code_says_whether_the_scan_completed(monkeypatch, ready, status, exit_code):
+    from fbv3 import run as runmod
+    monkeypatch.setattr(runmod, "Runner", lambda *a, **k: type("R", (), {
+        "run": lambda self: {"status": status, "run_dir": "/tmp/run"}})())
+    assert cli.main(["scan", "--language", "c", "--backend", "claude", *IMAGE]) == exit_code
 
 
-def test_malformed_task_files_produce_actionable_errors(tmp_path, capsys):
-    path = tmp_path / "task.json"
-    path.write_text("{broken")
-    assert cli.main(["run", str(path)]) == 2
-    assert "cannot read task file" in capsys.readouterr().err
+@pytest.mark.parametrize("profile_args", [[], ["--profile", "auto"]])
+def test_the_time_limit_counts_from_the_moment_the_command_was_typed(monkeypatch, ready, profile_args):
+    from fbv3.common import resources
+    from fbv3 import run as runmod
+    now, observed = [100.0], []
+    monkeypatch.setattr(runmod.time, "monotonic", lambda: now[0])
+    monkeypatch.delenv("FBV3_RESOURCE_PROFILE", raising=False)
+
+    def detect_capacity():
+        now[0] += 5
+        return "standard"
+
+    def preflight(task, *, build_image, deadline):
+        observed.append(deadline)
+        now[0] += 8
+        return runmod.Preflight(True, [])
+    monkeypatch.setattr(resources, "automatic", detect_capacity)
+    monkeypatch.setattr(runmod, "preflight", preflight)
+    assert cli.main(["scan", "--language", "c", "--backend", "claude", *IMAGE, "--time-limit", "20m", *profile_args]) == 0
+    assert observed == [1300.0] and ready[0][1]["deadline"] == 1300.0
+    assert ready[0][0].limits.time_limit_seconds == 1200
 
 
-def test_stages_can_be_chosen_explicitly():
-    t = task("--project", "p", "--image", "i", "--lg-entry", "f", "--stage", "harness")
-    assert t.stages == ("harness",)
-
-
-def test_max_lgs_bounds_lg_discovery():
-    t = task("--profile", "standard", "--project", "p", "--image", "i", "--max-lgs", "3")
-    assert t.lg_discovery.max_lgs == 3 and "threat_model_discovery" in t.stages
-
-
-def test_set_overrides_any_field():
-    t = task("--profile", "standard", "--project", "p", "--image", "i", "--lg-entry", "f",
-             "--set", "directed.poc_threshold=0.7", "--set", "limits.ws_cpus=2",
-             "--set", "agents.roles.poc.max_turns=120")
-    assert t.directed.poc_threshold == 0.7 and t.limits.ws_cpus == 2
-    assert t.agents.roles["poc"].max_turns == 120
-
-
-def test_a_bad_set_is_reported():
-    with pytest.raises(ConfigError, match="key=value"):
-        task("--project", "p", "--image", "i", "--lg-entry", "f", "--set", "nonsense")
-
-
-def test_a_task_file_can_be_overridden(tmp_path):
-    path = tmp_path / "t.json"
-    path.write_text(json.dumps({"name": "orig", "project": "zlib", "builder_image": "img",
-                                "stages": ["harness", "directed"], "lgs": [{"entry_functions": ["a"]}],
-                                "directed": {"duration_seconds": 10}}))
-    t = task(str(path), "--duration", "900", "--lg-entry", "b")
-    assert t.name == "orig" and t.directed.duration_seconds == 900
-    assert [lg["entry_functions"] for lg in t.lgs] == [["a"], ["b"]]
-
-
-def test_a_missing_task_file_is_an_error(tmp_path):
-    with pytest.raises(Exception):
-        task(str(tmp_path / "nope.json"))
-
-
-def test_a_project_is_required():
-    with pytest.raises(ConfigError, match="--project is required"):
-        task("--image", "img")
-
-
-def test_dry_run_prints_the_task_and_starts_nothing(capsys):
-    rc = cli.main(["run", "--project", "zlib", "--image", "img", "--lg-entry", "compress2", "--dry-run"])
-    assert rc == 0
-    printed = json.loads(capsys.readouterr().out)
-    assert printed["project"] == "zlib" and printed["lgs"][0]["entry_functions"] == ["compress2"]
-
-
-def test_init_writes_a_task_file(tmp_path, capsys):
-    path = tmp_path / "task.json"
-    rc = cli.main(["init", "--project", "zlib", "--image", "img", "--lg-entry", "compress2",
-                   "-f", str(path)])
-    assert rc == 0 and json.loads(path.read_text())["project"] == "zlib"
-
-
-def test_view_reports_a_missing_run(tmp_path, capsys):
-    assert cli.main(["view", str(tmp_path / "nope")]) == 2
-
-
-def test_view_renders_a_result(tmp_path, capsys):
-    (tmp_path / "result.json").write_text(json.dumps({
-        "run_id": "abc123abc123", "name": "zlib", "status": "completed", "end_reason": "",
-        "elapsed_minutes": 3.0, "stages": ["directed"], "harnesses": [], "harness_runs": [],
-        "crashes": [{"harness": "fuzz", "signature": "sig1", "class": "heap-buffer-overflow",
-                     "source": "global", "vh_id": None, "where": "deflate", "artifact": "/x"}],
-        "vhs": {"total": 2, "by_status": {"poc_generated": 1}, "with_poc": 1},
-        "sessions": {"total": 5, "by_backend": {"claude": 5}, "by_role": {}, "by_status": {"completed": 5},
-                     "agent_minutes": 12.0},
-        "distinct_bugs": 1}))
-    assert cli.main(["view", str(tmp_path)]) == 0
-    text = capsys.readouterr().out
-    assert "heap-buffer-overflow" in text and "0 confirmed bug(s), 1 crash group(s)" in text
-    assert cli.main(["view", str(tmp_path), "--json"]) == 0
-
-
-def test_configuration_errors_exit_cleanly(capsys):
-    assert cli.main(["run", "--image", "img"]) == 2
-    assert "configuration error" in capsys.readouterr().err
+def test_a_failed_check_starts_nothing(monkeypatch, ready, capsys):
+    from fbv3 import run as runmod
+    monkeypatch.setattr(runmod, "preflight", lambda task, **kw: runmod.Preflight(False, [("docker", False, "not running")]))
+    assert cli.main(["scan", "--language", "c", "--backend", "claude", *IMAGE]) == 2
+    assert "nothing was started" in capsys.readouterr().err and ready == []

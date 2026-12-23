@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from fbv3 import cli, minimize, triage
-from fbv3.config import ConfigError
+from fbv3 import cli
+from fbv3.triage import minimize, triage
+from fbv3.common.config import ConfigError
 from test_replay import TRACE, saved_report
 
 
@@ -33,7 +34,7 @@ def test_minimizer_preserves_original_and_requires_three_matching_replays(tmp_pa
     root, finding, _ = saved_report(tmp_path)
     calls = runner(monkeypatch)
     output = tmp_path / "smaller"
-    assert cli.main(["minimize", str(root), "--timeout", "10", "-o", str(output), "--json"]) == 0
+    assert cli.main(["minimize", str(root), "--timeout", "10s", "-o", str(output), "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["reduced"] and result["matched"] and not result["production_verified"]
     assert len(calls) == 4
@@ -94,11 +95,11 @@ def test_minimized_replays_must_keep_identical_top_frames(tmp_path, monkeypatch)
 
 
 def test_whole_budget_keeps_unverified_candidate_and_stops_before_more_replays(tmp_path, monkeypatch):
-    from fbv3 import budget
+    from fbv3.common import time_limit
     root, _, _ = saved_report(tmp_path)
     runner(monkeypatch)
     clock = [0.0]
-    monkeypatch.setattr(budget.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time_limit.time, "monotonic", lambda: clock[0])
     execute = minimize.docker.run_container
     def replay(**kw):
         assert kw["timeout_s"] <= 6
@@ -112,9 +113,9 @@ def test_whole_budget_keeps_unverified_candidate_and_stops_before_more_replays(t
     monkeypatch.setattr(minimize, "reproduce", replay)
     monkeypatch.setattr(minimize.docker, "run_container", bounded)
     out = tmp_path / "expired"
-    with pytest.raises(budget.BudgetExpired):
-        minimize.minimize_report(root, budget=0.1, output=out)
+    with pytest.raises(time_limit.TimeLimitReached):
+        minimize.minimize_report(root, time_limit_s=6, output=out)
     result = json.loads((out / "minimization.json").read_text())
-    assert not result["reduced"] and result["attempts"] == [] and "budget" in result["error"]
+    assert not result["reduced"] and result["attempts"] == [] and "time limit" in result["error"]
     assert (out / "candidate.bin").read_bytes() == b"x"
     assert not (out / "minimized.bin").exists()

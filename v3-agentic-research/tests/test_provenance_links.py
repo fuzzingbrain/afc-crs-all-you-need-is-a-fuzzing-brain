@@ -1,7 +1,7 @@
 import pytest
 
-from fbv3.provenance import source_web_links
-from fbv3.triage import write_finding
+from fbv3.common.provenance import source_web_links
+from fbv3.triage.triage import write_finding
 
 
 @pytest.mark.parametrize("remote,base,route", [

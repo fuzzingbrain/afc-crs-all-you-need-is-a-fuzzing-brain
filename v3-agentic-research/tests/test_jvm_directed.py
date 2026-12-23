@@ -9,14 +9,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3.config import Task
+from flow_helpers import fixed
+from fbv3.common.config import Task
 from fbv3.harness.model import Harness, LogicGroup
-from fbv3.jvm import directed
-from fbv3.jvm.directed import JavaDirectedRun
-from fbv3.jvm.evidence import digest, fault, save
-from fbv3.jvm.poc_evidence import PROBE_FORMAT
-from fbv3.runtime.session import SessionResult
-from fbv3.store import Store
+from fbv3.core.jvm import directed
+from fbv3.core.jvm.directed import JavaDirectedRun
+from fbv3.core.jvm.evidence import digest, fault, save
+from fbv3.core.jvm.poc_evidence import PROBE_FORMAT
+from fbv3.agent.session import SessionResult
+from fbv3.common.store import Store
 
 CFG = {"recipe": {"target_class": "Fuzz_parse", "harness_path": "Fuzz_parse.java", "harness_code": "class Fuzz_parse {}"},
        "runtime_sha256": "a" * 64, "image": "sha256:image", "detectors": {}}
@@ -48,8 +49,8 @@ def java(tmp_path, monkeypatch):
     def make(sessions, methods=(), *, stop=None, seconds=3000, fuzzing=False, reserve=None, **cfg):
         """``sessions(role, subject, out, kwargs)`` returns the session's status."""
         root = tmp_path / "run"
-        task = Task.from_dict({"name": "t", "project": "p", "language": "jvm", "stages": [],
-                               "directed": {"duration_seconds": 7200, "context_guidance": False, **cfg}})
+        task = Task.from_dict({"name": "t", "project": "p", "language": "jvm", "backend": "claude,codex", "stages": [],
+                               "directed": {"duration_seconds": 7200, **fixed({"context_guidance": False, **cfg})}})
         store = Store(root)
         opened.append(store)
         store.start_run("t", task.to_dict())
@@ -70,7 +71,7 @@ def java(tmp_path, monkeypatch):
             status = sessions(role, subject, out, {**kw, "sid": sid}) or "completed"
             return SessionResult(sid, role, "local", status, error="scripted", session_dir=str(out.parent))
 
-        subject = JavaDirectedRun(task, harness, store, SimpleNamespace(run=run, deadline=None), run_id="r",
+        subject = JavaDirectedRun(task, harness, store, SimpleNamespace(run=run, deadline=None, agents_over=threading.Event()), run_id="r",
                                   run_root=root / "harnesses/parse", src_dir=source,
                                   deadline=time.monotonic() + seconds + directed.FINISH_RESERVE_S, stop=stop or Stop(),
                                   reserve_successor=reserve)
@@ -176,7 +177,7 @@ def test_a_session_cut_off_by_the_deadline_is_not_a_failed_stage(java, monkeypat
             return "timeout"
     run = java(sessions, [method("first")])
     summary = run.run()
-    assert summary["exploration"]["status"] == "budget_exhausted" and "stage_incomplete_reason" not in summary
+    assert summary["exploration"]["status"] == "time_limit_reached" and "stage_incomplete_reason" not in summary
     assert summary["vhs_by_status"] == {"pending_verify": 1}
 
 
@@ -300,7 +301,7 @@ def test_time_nobody_waits_for_extends_the_run(java):
 
 
 def test_a_condition_waits_for_enough_time(java, tmp_path):
-    from fbv3.directed.conditions import ConditionQueue
+    from fbv3.core.conditions import ConditionQueue
     queue = ConditionQueue(tmp_path / "evidence.sqlite3", "a" * 64).initialize()
     key = queue.add(queue.definition(context_id="b" * 64, root_context_id="b" * 64,
         function={"name": "p.Api.parse()V", "file": "Api.java", "line": 1, "end_line": 4},

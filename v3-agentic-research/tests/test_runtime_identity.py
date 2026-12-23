@@ -3,9 +3,9 @@ import time
 
 import pytest
 
-from fbv3 import triage
-from fbv3.budget import BudgetExpired
-from fbv3.fuzz import runtime_identity
+from fbv3.triage import triage
+from fbv3.common.time_limit import TimeLimitReached
+from fbv3.core.fuzz import runtime_identity
 
 
 def test_complete_runtime_check_reuses_the_same_pass_file_hashes(tmp_path, monkeypatch):
@@ -43,6 +43,6 @@ def test_selected_executable_symlink_keeps_its_referent_identity(tmp_path):
 
 
 def test_runtime_check_obeys_the_operation_deadline(tmp_path):
-    with pytest.raises(BudgetExpired):
+    with pytest.raises(TimeLimitReached):
         runtime_identity.verify(tmp_path,"fuzz",binary_sha256="0"*64,
             runtime_sha256="1"*64,deadline=time.monotonic()-1)

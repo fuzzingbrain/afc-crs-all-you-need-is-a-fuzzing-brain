@@ -7,8 +7,8 @@ import shutil
 
 import pytest
 
-from fbv3.jvm import guidance
-from fbv3.provenance import source_fingerprint
+from fbv3.core.jvm import guidance
+from fbv3.common.provenance import source_fingerprint
 
 
 def ledger_and_xml(tmp_path):
@@ -71,7 +71,7 @@ def test_xml_cache_does_not_cache_classfile_receipts_or_keep_oversized_values(tm
 
 
 def test_compact_branch_cache_rechecks_every_evidence_byte_and_source(tmp_path, monkeypatch):
-    from fbv3.jvm import branch_details, branch_tool
+    from fbv3.core.jvm import branch_details, branch_tool
     ledger, xml = ledger_and_xml(tmp_path)
     encode = lambda value: base64.b64encode(value.encode()).decode()
     receipt = ("V\t3\t21\t21\nC\t" + encode("Parser") + "\t" + "a" * 64 + "\t" + encode("Parser.java")
@@ -134,7 +134,7 @@ def test_compact_branch_cache_rechecks_every_evidence_byte_and_source(tmp_path, 
 
 
 def test_static_receipt_cache_preserves_each_inputs_coverage_and_requires_exact_static_bytes(tmp_path, monkeypatch):
-    from fbv3.jvm import branch_details, branch_tool, branch_receipt_cache
+    from fbv3.core.jvm import branch_details, branch_tool, branch_receipt_cache
     ledger, xml = ledger_and_xml(tmp_path)
     encode = lambda value: base64.b64encode(value.encode()).decode()
     receipt = ("V\t3\t21\t21\nC\t" + encode("Parser") + "\t" + "a" * 64 + "\t" + encode("Parser.java")

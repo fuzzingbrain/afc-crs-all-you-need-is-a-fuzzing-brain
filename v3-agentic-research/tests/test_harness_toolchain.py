@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3.config import Prebuilt, Task
+from fbv3.common.config import Prebuilt, Task
 from fbv3.harness.model import Harness, LogicGroup
-from fbv3.harness.native import NativeToolchain
-from fbv3.harness.prebuilt import adopt
+from fbv3.harness.build.native import NativeToolchain
+from fbv3.harness.build.prebuilt import adopt
 
 
 def out_dir(root, name, content="binary"):
@@ -23,7 +23,7 @@ def out_dir(root, name, content="binary"):
 
 def passed_adversarial_probing(tmp_path, monkeypatch, *, builds, **task):
     """A harness that passed Adversarial Probing and a toolchain whose further builds are ``builds``."""
-    task = Task.from_dict({"name": "t", "project": "p", "source_dir": str(tmp_path), "stages": ["harness"],
+    task = Task.from_dict({"name": "t", "project": "p", "language": "c", "backend": "claude,codex", "source_dir": str(tmp_path), "stages": ["harness"],
                            "lgs": [{"name": "a", "entry_functions": ["f"]}], **task})
     ws = SimpleNamespace(path=lambda rel: tmp_path / "ws" / rel)
     toolchain = NativeToolchain(task, None, ws, run_id="r", run_dir=tmp_path, stopped=threading.Event())
@@ -100,8 +100,8 @@ def test_one_java_build_serves_running_and_coverage(tmp_path):
 @pytest.mark.parametrize("codes,runs,infra", [((137, 0), 2, ""), ((137,), 6, "replay was killed before a result (possible resource limit)")])
 def test_a_java_smoke_that_could_not_run_is_repeated(tmp_path, monkeypatch, codes, runs, infra):
     from contextlib import nullcontext
-    from fbv3.jvm.harness import JavaToolchain
-    task = Task.from_dict({"name": "t", "project": "p", "source_dir": str(tmp_path), "stages": ["harness"], "language": "jvm",
+    from fbv3.harness.build.jvm.harness import JavaToolchain
+    task = Task.from_dict({"name": "t", "project": "p", "source_dir": str(tmp_path), "stages": ["harness"], "language": "jvm", "backend": "claude,codex",
                            "lgs": [{"name": "a", "entry_functions": ["A.f()V"]}]})
     store = SimpleNamespace(working=lambda *a, **k: nullcontext(), emit=lambda *a, **k: None)
     toolchain = JavaToolchain(task, store, SimpleNamespace(path=lambda rel: tmp_path / "ws" / rel), run_id="r",

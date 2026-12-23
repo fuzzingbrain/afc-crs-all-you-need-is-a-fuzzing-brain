@@ -5,6 +5,7 @@ import json
 import pytest
 
 from business_helpers import run_cli
+from fbv3.report import report, summary_ui, terminal_summary
 from report_contract import verification_evidence
 
 
@@ -27,7 +28,7 @@ def assert_submission_state(root, expected, blocker=""):
     assert result[0]["report"] == str(root / "results/findings/candidate/report.md")
     if blocker:
         assert blocker in result[0]["blocked_by"]
-    summary = json.loads(run_cli("summary", root, "--json").stdout)
+    summary = terminal_summary.data(report.load(root))
     assert summary["counts"]["reportable"] == int(expected)
     assert summary["findings"][0]["reportable"] is expected
     badges = {"harness_replay": "harness", "stable_replay": "stable", "production_reproduction": "production",
@@ -75,7 +76,8 @@ def test_positive_impact_must_belong_to_the_same_input_and_reviewed_bundle(tmp_p
 
 
 def test_submission_draft_does_not_reuse_an_impact_from_a_different_input(tmp_path):
-    from fbv3 import html_report, triage
+    from fbv3.report import html_report
+    from fbv3.triage import triage
     record = {**verification_evidence(), "id": "changed-input", "project": "parser", "status": "confirmed",
               "input_sha256": "c" * 64, "analysis": {"title": "Changed reproduction"}}
     triage.write_finding(tmp_path, record, {"crash_class": "heap-buffer-overflow"}, {})
@@ -96,7 +98,8 @@ def test_reportability_uses_the_independent_impact_decision(tmp_path, decision, 
 
 @pytest.mark.parametrize("reviewed", [True, False])
 def test_submission_draft_cannot_repeat_an_unsubstantiated_impact(tmp_path, reviewed):
-    from fbv3 import html_report, triage
+    from fbv3.report import html_report
+    from fbv3.triage import triage
     evidence = verification_evidence()
     initial_claim = "The crash permits arbitrary code execution."
     record = {**evidence, "id": "parser-read", "project": "parser", "status": "needs_review",
@@ -122,7 +125,7 @@ def test_submission_draft_cannot_repeat_an_unsubstantiated_impact(tmp_path, revi
 
 
 def test_credible_invalid_read_does_not_claim_a_write_or_disclosure(tmp_path):
-    from fbv3.security_impact import narrative, summary
+    from fbv3.triage.security_impact import narrative, summary
     evidence = verification_evidence()
     impact = evidence["security_impact"]
     impact.update(impact_types=["invalid_memory_read"],
@@ -169,7 +172,7 @@ def test_incomplete_saved_review_shapes_remain_inspectable(tmp_path, field, valu
     evidence[field] = value
     root = write_record(tmp_path / "run", evidence)
     assert_submission_state(root, False, blocker)
-    run_cli("summary", root, "--html")
+    summary_ui.write(report.load(root), root)
     assert (root / "summary.html").is_file()
 
 
@@ -185,16 +188,6 @@ def test_a_review_needs_readable_evidence_and_actual_citation_entries(tmp_path, 
     evidence = verification_evidence()
     evidence[group]["principles" if group == "path_audit" else "checks"][key][field] = value
     assert_submission_state(write_record(tmp_path / "run", evidence), False, blocker)
-
-
-@pytest.mark.parametrize("pending", [None, False])
-def test_recorded_maintainer_questions_cannot_be_cleared_by_a_missing_resolution(tmp_path, pending):
-    evidence = verification_evidence()
-    evidence["upstream_feedback"] = [{"id": "reviewed-comment", "message": "Show the public API reproduction.",
-                                      "decision": "needs_information"}]
-    if pending is not None:
-        evidence["feedback_pending"] = pending
-    assert_submission_state(write_record(tmp_path / "run", evidence), False, "maintainer_feedback")
 
 
 @pytest.mark.parametrize("state,expected", [
@@ -237,5 +230,5 @@ def test_known_issue_preserves_its_link_without_becoming_a_new_report(tmp_path):
         {"url": url, "title": "Existing upstream report"}]})
     root = write_record(tmp_path / "run", evidence)
     assert_submission_state(root, False, "new_upstream_issue")
-    text = run_cli("summary", root).stdout
+    text = terminal_summary.render(report.load(root), width=400)
     assert url in text and str(root / "results/findings/candidate/report.md") in text

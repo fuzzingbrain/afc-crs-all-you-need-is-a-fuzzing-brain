@@ -5,15 +5,15 @@ from pathlib import Path
 import pytest
 
 from fbv3 import cli, continuation
-from fbv3.config import ConfigError, Task
-from fbv3.fuzz.corpus import import_directories
-from fbv3.fuzz.runtime_identity import record as record_runtime
-from fbv3.store import Store
+from fbv3.common.config import ConfigError, Task
+from fbv3.core.fuzz.corpus import import_directories
+from fbv3.core.fuzz.runtime_identity import record as record_runtime
+from fbv3.common.store import Store
 from harness_helpers import finished
 
 
 def previous_run(root):
-    task = Task.from_dict({"name": "parse", "project": "p", "source_dir": str(root / "checkout"),
+    task = Task.from_dict({"name": "parse", "project": "p", "language": "c", "backend": "claude,codex", "source_dir": str(root / "checkout"),
         "stages": ["harness", "directed"],
         "lgs": [{"name": "parser", "entry_functions": ["parse"]}]})
     store = Store(root)
@@ -35,13 +35,13 @@ def previous_run(root):
     (corpus / "one").write_bytes(b"corpus")
     store.save_harness(finished("parser", "fuzz", group / "out/address", coverage=group / "out/coverage",
                                 sources=[group / "harness/fuzz.c"], root=group / "harness", recipe=group / "build.sh"))
-    store.end_run("incomplete", "budget exhausted")
+    store.end_run("incomplete", "the time limit was reached")
     store.close()
     return rid
 
 
 def harnesses(task):
-    from fbv3.harness.prebuilt import adopt
+    from fbv3.harness.build.prebuilt import adopt
     return [adopt(p, Path(task.output) / "shared/final" / p.name, image=p.image, build_image=p.build_image) for p in task.prebuilt]
 
 
@@ -64,28 +64,30 @@ def test_resume_can_change_provider_without_inheriting_codex_access_mode(tmp_pat
     previous_run(root)
     store = Store(root)
     data = json.loads(store._rows("SELECT task FROM runs")[0]["task"])
-    data["agents"]["codex_daybreak"] = True
+    data["daybreak"] = True
     store._x("UPDATE runs SET task=?", (json.dumps(data),))
     store.close()
-    assert continuation.prepare(root).agents.codex_daybreak
-    changed = continuation.prepare(root, backend="claude")
-    assert not changed.agents.codex_daybreak
-    assert {role.backend for role in changed.agents.roles.values()} == {"claude"}
-    assert continuation.prepare(root, backend="claude",
-        overrides=["agents.codex_daybreak=true"]).agents.codex_daybreak
+    from fbv3.cli import build_parser
+    def models(*argv):
+        return vars(build_parser().parse_args(["resume", str(root), *argv]))
+    assert continuation.prepare(root).daybreak
+    changed = continuation.prepare(root, models=models("--backend", "claude"))
+    assert not changed.daybreak and changed.backends_used() == {"claude"}
+    assert continuation.prepare(root, models=models("--local-model", "m")).backends_used() == {"local"}
+    with pytest.raises(ConfigError, match="--daybreak is for Codex"):
+        continuation.prepare(root, models=models("--backend", "claude", "--daybreak"))
 
 
 def test_resume_uses_relocated_builds_and_corpus_without_rebuilding(tmp_path):
     old, moved = tmp_path / "old", tmp_path / "moved"
     rid = previous_run(old)
     shutil.copytree(old, moved)
-    task = continuation.prepare(moved, duration=77, budget=3, mode="baseline", no_triage=True)
+    task = continuation.prepare(moved, time_limit_s=180, mode="baseline")
     assert task.parent_run_id == rid and task.stages == ("directed",)
     assert task.parent_run_dir == str(moved)
     assert not task.builder_image and not task.runner_image  # each target brings its own
     assert (task.prebuilt[0].image, task.prebuilt[0].build_image) == ("img", "")
-    assert task.limits.wall_time_seconds == 180 and task.directed.duration_seconds == 77
-    assert not task.triage.enabled
+    assert task.limits.time_limit_seconds == task.directed.duration_seconds == 180 and task.directed.mode == "baseline"
     saved = task.prebuilt[0]
     assert saved.asan_out == str(moved / "harnesses/parser/out/address")
     assert saved.coverage_out == str(moved / "harnesses/parser/out/coverage")
@@ -108,7 +110,7 @@ def test_resume_retains_nested_same_named_harness_sources(tmp_path):
                                 sources=[harness / "one/driver.c", harness / "two/driver.c"]))
     store.close()
     saved = continuation.prepare(root).prebuilt[0]
-    from fbv3.harness.sources import source_layout
+    from fbv3.harness.build.sources import source_layout
     assert saved.harness_root == str(harness)
     assert set(source_layout(saved.harness_sources, Path(saved.harness_root))) == {"one/driver.c", "two/driver.c"}
 
@@ -122,17 +124,20 @@ def test_resume_does_not_silently_trust_an_incomplete_recorded_image_identity(tm
     evidence.write_text(json.dumps({"format": "fbv3-runtime-environment-v2",
                                    "images": {"img": {"requested": "img"}}}))
     monkeypatch.setattr(run, "preflight", lambda *a, **k: pytest.fail("an unverified replacement reached preflight"))
-    assert cli.main(["resume", str(root), "--mode", "baseline", "--no-triage"]) == 2
+    assert cli.main(["resume", str(root), "--mode", "baseline"]) == 2
     assert "saved image is unavailable" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("language", ["c", "jvm"])
 def test_resume_pins_the_saved_images_and_uses_the_shared_runner(tmp_path, monkeypatch, language):
     from types import SimpleNamespace
-    from fbv3 import report, run, triage
-    task = Task.from_dict({"name": "saved", "project": "saved", "language": language, "stages": ["directed"],
+    from fbv3.report import report
+    from fbv3 import run
+    from fbv3.triage import triage
+    task = Task.from_dict({"name": "saved", "project": "saved", "language": language, "backend": "claude,codex", "stages": ["directed"],
         "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(tmp_path), "image": "runtime21", "build_image": "compiler17"}]})
     monkeypatch.setattr(continuation, "prepare", lambda *args, **kwargs: task)
+    monkeypatch.setattr("fbv3.common.recovery.recover", lambda run_dir: {})
     path = tmp_path / "results/runtime-environment.json"
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({"format": "fbv3-runtime-environment-v2",
@@ -161,7 +166,7 @@ def test_resume_rejects_live_runs_unknown_targets_and_nested_output(tmp_path):
     store = Store(root)
     store._x("UPDATE runs SET status='running'")
     store.close()
-    with pytest.raises(ConfigError, match="finished"):
+    with pytest.raises(ConfigError, match="still running"):
         continuation.prepare(root)
 
 
@@ -207,11 +212,11 @@ def test_resume_without_a_finished_harness_writes_them_again(tmp_path):
     store = Store(root)
     store._x("DELETE FROM harnesses")
     store.close()
-    task = continuation.prepare(root, budget=3, no_triage=True)
+    task = continuation.prepare(root, time_limit_s=180)
     assert task.parent_run_id == rid and task.stages == ("harness", "directed")
     assert [lg["name"] for lg in task.lgs] == ["parser"] and task.prebuilt == []
     assert task.source_dir == str(root / "shared/src")
-    assert not task.triage.enabled and task.limits.wall_time_seconds == 180
+    assert task.limits.time_limit_seconds == 180
 
 
 def test_explicit_restart_retains_the_original_source_stages(tmp_path):
@@ -314,25 +319,33 @@ def test_concurrent_seed_import_deduplicates_and_observes_in_source_order(tmp_pa
 def test_seed_import_respects_expired_operation_before_publishing(tmp_path, reason):
     import threading
     import time
-    from fbv3.budget import BudgetExpired
+    from fbv3.common.time_limit import TimeLimitReached
     source, corpus = tmp_path / "source", tmp_path / "corpus"
     source.mkdir()
     (source / "seed").write_bytes(b"complete input")
     stopped = threading.Event()
     if reason == "cancel":
         stopped.set()
-    with pytest.raises(BudgetExpired):
+    with pytest.raises(TimeLimitReached):
         import_directories([source], corpus, stopped=stopped,
                            deadline=time.monotonic() - 1 if reason == "deadline" else None)
     assert not list(corpus.iterdir())
     assert not list(tmp_path.glob(".fbv3-seed-*"))
 
 
-def test_resume_dry_run_needs_no_docker(tmp_path, capsys):
+def test_resume_check_starts_nothing(tmp_path, monkeypatch, capsys):
+    from fbv3 import run
+    from fbv3.triage import triage
     root = tmp_path / "old"
-    rid = previous_run(root)
-    assert cli.main(["resume", str(root), "--dry-run"]) == 0
-    assert json.loads(capsys.readouterr().out)["parent_run_id"] == rid
+    previous_run(root)
+    monkeypatch.setattr(triage, "_image_ref", lambda name, **kw: {"id": "id", "reference": name, "requested": name})
+    monkeypatch.setattr(run, "preflight", lambda task, **kw: run.Preflight(True, []))
+    monkeypatch.setattr(run, "Runner", lambda *a, **k: pytest.fail("the check started a scan"))
+    before = {p.name for p in tmp_path.iterdir()}
+    assert cli.main(["resume", str(root), "--time-limit", "10m", "--check-only"]) == 0
+    printed = capsys.readouterr().out
+    assert "nothing was started" in printed and '"time_limit": "10m"' in printed
+    assert {p.name for p in tmp_path.iterdir()} == before
 
 
 def test_unfinished_hypotheses_are_copied_as_unverified_with_provenance(tmp_path):
@@ -416,9 +429,9 @@ def test_continued_lgs_contain_only_current_groups(tmp_path):
     fresh.close()
 
 
-@pytest.mark.parametrize("changed", ["", "binary", "runtime", "recorded_runtime", "recorded_change", "source", "disabled", "unknown_source"])
+@pytest.mark.parametrize("changed", ["", "binary", "runtime", "recorded_runtime", "recorded_change", "source", "unknown_source"])
 def test_completed_function_analysis_requires_identical_source_and_binary(tmp_path, changed):
-    from fbv3.runtime.session import SessionResult
+    from fbv3.agent.session import SessionResult
     root = tmp_path / "old"
     previous_run(root)
     old = Store(root)
@@ -462,8 +475,6 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
         altered.mkdir()
         (altered / "fuzz").write_bytes(b"new binary")
         task.prebuilt[0].asan_out = str(altered)
-    if changed == "disabled":
-        task.directed.reuse_completed_analysis = False
     continuation.import_pending(task, fresh, harnesses(task))
     saved = json.loads((Path(task.output) / "results/continuation.json").read_text())
     assert saved["completed_functions"] == ({"parser": ["decode@formats/text.c", "parsed"]}
@@ -476,7 +487,7 @@ def test_completed_function_analysis_requires_identical_source_and_binary(tmp_pa
 @pytest.mark.parametrize("changed", ["", "binary", "runtime", "recorded_runtime", "recorded_change", "source", "unknown_source", "profile_link", "directory_link"])
 def test_continuation_retains_only_compatible_owned_coverage(tmp_path, changed):
     import hashlib
-    from fbv3.fuzz.coverage import measurement_key
+    from fbv3.core.fuzz.coverage import measurement_key
     root = tmp_path / "old"
     previous_run(root)
     (root / "results").mkdir(exist_ok=True)
@@ -528,7 +539,7 @@ def test_continuation_retains_only_compatible_owned_coverage(tmp_path, changed):
         assert item["binary_sha256"] == binary_sha
         assert (Path(task.output) / item["profile"]).read_bytes() == b"saved indexed profile"
         assert item["profile_sha256"] == hashlib.sha256(b"saved indexed profile").hexdigest()
-        from fbv3 import report
+        from fbv3.report import report
         assert "measured coverage retained for: parser" in report.render(report.summarize(fresh))
     fresh.close()
 
@@ -536,9 +547,9 @@ def test_continuation_retains_only_compatible_owned_coverage(tmp_path, changed):
 def test_cancelled_coverage_import_never_publishes_a_partial_profile(tmp_path, monkeypatch):
     import hashlib
     import threading
-    from fbv3.budget import BudgetExpired
-    from fbv3.fuzz import runtime_identity
-    from fbv3.fuzz.coverage import measurement_key
+    from fbv3.common.time_limit import TimeLimitReached
+    from fbv3.core.fuzz import runtime_identity
+    from fbv3.core.fuzz.coverage import measurement_key
     root, destination = tmp_path / "old", tmp_path / "new"
     previous_run(root)
     task = continuation.prepare(root, output=str(destination))
@@ -554,7 +565,7 @@ def test_cancelled_coverage_import_never_publishes_a_partial_profile(tmp_path, m
         stopped.set()
         return result
     monkeypatch.setattr(runtime_identity, "compatible", interrupt)
-    with pytest.raises(BudgetExpired):
+    with pytest.raises(TimeLimitReached):
         continuation._preserve_coverage(root, destination, task.prebuilt, stopped=stopped)
     assert saved.read_bytes() == b"complete indexed profile"
     assert not (destination / "harnesses/parser/coverage" / name).exists()

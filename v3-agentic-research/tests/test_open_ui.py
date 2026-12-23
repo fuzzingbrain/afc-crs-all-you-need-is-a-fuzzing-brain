@@ -1,4 +1,5 @@
-from fbv3 import cli, open_ui
+from fbv3 import cli
+from fbv3.report import open_ui
 
 
 def test_open_prefers_a_saved_summary_and_can_select_live_or_detailed_pages(tmp_path, monkeypatch, capsys):

@@ -1,4 +1,4 @@
-from fbv3.fuzz.replay_metadata import report
+from fbv3.core.fuzz.replay_metadata import report
 
 
 def test_failed_batch_keeps_bounded_diagnostics_and_individual_outcomes(tmp_path):

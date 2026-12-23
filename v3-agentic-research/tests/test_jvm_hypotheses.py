@@ -1,7 +1,7 @@
 import json
 
-from fbv3.jvm.hypotheses import snapshot
-from fbv3.store import Store
+from fbv3.core.jvm.hypotheses import snapshot
+from fbv3.common.store import Store
 
 
 def test_history_preserves_failed_evidence_and_ranks_related_source(tmp_path):

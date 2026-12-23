@@ -18,17 +18,31 @@ import uuid
 from pathlib import Path, PurePosixPath
 
 
-def local_settings_args(backend, settings=None):
-    if backend != "local":
-        return []
-    if settings is None:
-        settings = json.loads(os.environ.get("FBV3_TEST_AGENT_LOCAL_SETTINGS", "{}"))
-    assert isinstance(settings, dict) and set(settings) <= {
-        "max_output_tokens", "context_tokens", "reasoning_effort", "sampling",
-        "family", "reasoning_format", "chat_template_kwargs"}, (
-            "local acceptance settings must contain supported inference settings")
-    return [argument for key, value in settings.items()
-            for argument in ("--set", "agents.local." + key + "=" + json.dumps(value))]
+SILENT_CLAUDE = """import json, sys
+if sys.argv[1:] == ["auth", "status", "--json"]:
+    print(json.dumps({"loggedIn": True, "authMethod": "oauth", "subscriptionType": "test"}))
+elif sys.argv[1:] == ["--version"]:
+    print("2.1.339")
+else:
+    print(json.dumps({"type": "system", "subtype": "init", "apiKeySource": "none"}))
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "nothing to add"}))
+"""
+
+
+def silent_claude(directory):
+    """A directory with a `claude` that speaks the real protocol and hands in nothing."""
+    directory.mkdir()
+    executable = directory / "claude"
+    executable.write_text(f"#!{sys.executable}\n" + SILENT_CLAUDE)
+    executable.chmod(0o755)
+    return directory
+
+
+def only_read_rules(result):
+    """No agent took part in the scan, apart from those that read the project's security rules and review its crashes."""
+    allowed = {"security_rules_reader"} | ({"crash_auditor", "triager"} if any(
+        group.get("crashes") for group in result.get("harness_runs") or []) else set())
+    return set(result["sessions"].get("by_role") or {}) <= allowed
 
 
 def retain_acceptance_evidence(root, name, *, failed=False):

@@ -315,21 +315,19 @@ def test_model_management_commands_stop_before_any_docker_work(fake_docker, laun
 
 
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])
-def test_existing_model_connection_settings_reach_the_toolbox(fake_docker, launcher):
+def test_the_model_credential_reaches_the_toolbox(fake_docker, launcher):
     _, commands, env = fake_docker
     executable = bash() if launcher == "bash" else powershell()
     if not executable:
         pytest.skip(f"{launcher} is unavailable")
     prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
-    env.update(FBV3_LOCAL_URL="http://host.docker.internal:8001/v1", FBV3_LOCAL_MODEL="research-model",
-               FBV3_LOCAL_API_KEY="private-test-credential")
+    env.update(FBV3_API_KEY="private-test-credential")
     args = ["doctor", "--backend", "local", "--local-family", "kimi", "--local-reasoning-format", "kimi-k3"]
     result = subprocess.run([*prefix, *args], env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     calls = [json.loads(line) for line in commands.read_text().splitlines()]
     invocation = next(a for a in calls if "fbv3-container" in a)
-    assert "FBV3_LOCAL_URL" in invocation and "FBV3_LOCAL_MODEL" in invocation
-    assert "FBV3_LOCAL_API_KEY" in invocation
+    assert "FBV3_API_KEY" in invocation
     assert not any("private-test-credential" in arg for arg in invocation)
     forwarded = invocation[invocation.index("fbv3-container") + 1:]
     if launcher == "powershell":

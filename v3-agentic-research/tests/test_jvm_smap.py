@@ -1,6 +1,6 @@
 import pytest
 
-from fbv3.jvm.smap import MAX_TEXT, kotlin_source_map
+from fbv3.core.jvm.smap import MAX_TEXT, kotlin_source_map
 
 
 def source_map(debug="10#1:101,3", *, legacy=False, filename="A.kt", path="p/A"):

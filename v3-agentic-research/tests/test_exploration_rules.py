@@ -1,7 +1,7 @@
 import pytest
 
-from fbv3 import exploration
-from fbv3.exploration import Plateau, breaker_pause, plateaued, share_seconds
+from fbv3.core import exploration
+from fbv3.core.exploration import Plateau, breaker_pause, plateaued, share_seconds
 
 IDLE = Plateau(breaker_no_progress=2, flat_seconds=900, measurement_age_seconds=10,
                measurement_complete=True, analysed_all=True, work_pending=False)
@@ -44,7 +44,7 @@ def test_the_next_lg_gets_an_equal_share_of_the_time_left_up_to_its_ceiling():
 
 
 def test_the_scheduler_only_needs_the_worker_contract():
-    from fbv3.directed.loop import DirectedRun
+    from fbv3.core.loop import DirectedRun
     for name in ("run", "extend_deadline"):
         assert callable(getattr(DirectedRun, name))
     assert set(exploration.LgWorker.__dict__) >= {"run", "extend_deadline"}

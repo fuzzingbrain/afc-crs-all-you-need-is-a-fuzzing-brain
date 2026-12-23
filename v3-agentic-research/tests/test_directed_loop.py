@@ -17,18 +17,20 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.config import Task
-from fbv3.directed.loop import DirectedRun, PRIO_FP, PRIO_FINDER
-from fbv3.fuzz.coverage import FunctionRow
-from fbv3.runtime.session import SessionResult
-from fbv3.store import Store
+from fbv3.common import constants
+from flow_helpers import fixed
+from fbv3.common.config import Task
+from fbv3.core.loop import DirectedRun, PRIO_FP, PRIO_FINDER
+from fbv3.core.fuzz.coverage import FunctionRow
+from fbv3.agent.session import SessionResult
+from fbv3.common.store import Store
 from harness_helpers import finished
 
 
 def test_source_tree_linking_falls_back_per_file_across_filesystems(tmp_path, monkeypatch):
     import errno
     import os
-    from fbv3.directed.loop import link_tree
+    from fbv3.core.loop import link_tree
     source, destination = tmp_path / "source", tmp_path / "destination"
     source.mkdir()
     (source / "one.c").write_text("one")
@@ -67,7 +69,8 @@ class FakePool:
         self.prompts: list[tuple[str, str, str]] = []
         self.min_runtimes: list[tuple[str, float]] = []
         self.stopped = __import__("threading").Event()
-        self.budgets = []
+        self.agents_over = __import__("threading").Event()
+        self.time_limits = []
         self.durations: dict[str, float] = {}  # what a session of this role "took"
         self.turns: dict[str, int] = {}
         self.assessments = True
@@ -75,11 +78,9 @@ class FakePool:
         self._n = 0
 
     def run(self, role, *, scope, system, task, tools, ctx, session_root, subject="", deadline=None,
-            min_runtime=0.0, budget_s=0.0, cancel_event=None):
-        if cancel_event is not None and cancel_event.is_set():
-            return SessionResult("", role, "claude", "skipped")
+            min_runtime=0.0, time_limit_s=0.0):
         self.min_runtimes.append((role, min_runtime))
-        self.budgets.append((role, budget_s))
+        self.time_limits.append((role, time_limit_s))
         self._n += 1
         sid = f"{role}-{self._n}"
         self.calls.append((role, subject))
@@ -126,15 +127,13 @@ class FakeMonitor:
     def stop(self, *, drain=True):
         pass
 
-    def request_stop(self, *, drain=True):
-        pass
 
 
 def make(tmp_path, **directed) -> tuple[DirectedRun, FakePool, Store]:
     task = Task.from_dict({
-        "name": "t", "project": "zlib", "stages": ["directed"],
+        "name": "t", "project": "zlib", "language": "c", "backend": "claude,codex", "stages": ["directed"],
         "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(tmp_path / "out")}],
-        "directed": {"duration_seconds": 3600, **directed},
+        "directed": {"duration_seconds": 3600, **fixed(directed)},
     })
     store = Store(tmp_path / "run")
     store.start_run("t", {})
@@ -154,7 +153,7 @@ VH_ROW = {"function_name": "deflate", "description": "oob", "finder_score": 0.75
 
 
 def test_finder_receives_the_exact_measured_short_circuit_expression(tmp_path):
-    from fbv3.fuzz.coverage import exploration_evidence
+    from fbv3.core.fuzz.coverage import exploration_evidence
     run, pool, _ = make(tmp_path)
     run.src_dir.mkdir()
     (run.src_dir / 'a.c').write_text('if (token->start != -1 && token->end == -1) {}\n')
@@ -436,7 +435,7 @@ def test_a_zero_function_limit_queues_every_reached_function(tmp_path):
 
 def test_the_breaker_backs_off_after_stagnation_but_never_stops(tmp_path):
     run, _, _ = make(tmp_path, breaker=True, coverage_interval_s=100)
-    rounds = run.cfg.breaker_stagnant_rounds
+    rounds = constants.BREAKER_STAGNANT_ROUNDS
     run._breaker_no_progress = rounds
     run._last_push_at = time.monotonic()
     assert not run._frontier_ready()
@@ -535,7 +534,7 @@ def test_function_limit_does_not_replace_already_started_analysis(tmp_path):
 
 def test_two_fruitless_frontier_sessions_back_off_before_the_next_attempt(tmp_path, monkeypatch):
     from dataclasses import replace
-    from fbv3 import progress
+    from fbv3.report import progress
     run, pool, store = make(tmp_path, breaker=True)
     run._exploration_started = True
     row = FunctionRow("parse", "/src/parser.c", 1, 90, 10,
@@ -566,7 +565,7 @@ def test_two_fruitless_frontier_sessions_back_off_before_the_next_attempt(tmp_pa
     run._save_progress()
     assert "reachable code is analysed" in progress.render(progress.snapshot(store.run_dir))
     run._breaker_no_progress = 999
-    run.cfg.breaker_stagnant_rounds = 0
+    constants.BREAKER_STAGNANT_ROUNDS = 0
     assert run._frontier_ready()
 
 
@@ -588,7 +587,7 @@ def test_parallel_coverage_requests_do_not_double_small_machine_memory(tmp_path,
         with lock:
             active -= 1
         return [FunctionRow("parse", "/src/parser.c", 1, 90, 1)], ""
-    monkeypatch.setattr("fbv3.fuzz.coverage.collect_functions", collect)
+    monkeypatch.setattr("fbv3.core.fuzz.coverage.collect_functions", collect)
     with ThreadPoolExecutor(max_workers=2) as executor:
         first = executor.submit(run._collect_coverage, 5)
         assert entered.wait(5)
@@ -606,7 +605,7 @@ def test_final_coverage_keeps_the_last_whole_second_after_taking_its_lock(tmp_pa
     def collect(*args, **kwargs):
         limits.append(kwargs["timeout_s"])
         return [FunctionRow("parse", "/src/parser.c", 1, 90, 1)], ""
-    monkeypatch.setattr("fbv3.fuzz.coverage.collect_functions", collect)
+    monkeypatch.setattr("fbv3.core.fuzz.coverage.collect_functions", collect)
     assert not run._collect_coverage(1)[1]
     assert limits == [1]
 
@@ -645,18 +644,6 @@ def test_seed_sessions_are_counted_in_the_store(tmp_path):
                                           {"sha1": "b", "size": 3, "corpus": "c2"}]}
     run._seed_agent()
     assert store.seed_count("fuzz") == 2
-
-
-def test_the_stage_stops_when_enough_crashes_are_found(tmp_path):
-    run, _, _ = make(tmp_path, stop_on_crashes=1)
-    run._monitor = FakeMonitor()
-    run._monitor.new_crashes = 1
-    stopped = []
-    run._global_fuzzer = type("F", (), {"stop": lambda self: stopped.append(True)})()
-    run._on_crash({"new": True})
-    run._on_crash({"new": True})
-    assert not run.stop_flag.is_set() and run._left() == 0.0
-    assert stopped == [True]
 
 
 def test_a_stop_ends_the_time_budget_immediately(tmp_path):
@@ -826,7 +813,7 @@ def test_one_bad_coverage_sample_does_not_end_the_timeline(tmp_path, monkeypatch
         store.add_coverage("fuzz", float(calls["n"]), edges=10)
 
     monkeypatch.setattr(run, "_sample_once", flaky)
-    monkeypatch.setattr("fbv3.directed.loop.SAMPLE_S", 0.01)
+    monkeypatch.setattr("fbv3.core.loop.SAMPLE_S", 0.01)
     import threading
 
     t = threading.Thread(target=run._sampler, daemon=True)
@@ -845,7 +832,7 @@ def test_a_failing_coverage_export_does_not_kill_the_refresh(tmp_path, monkeypat
     """This thread is phase 2 of the queue: if it dies the run stops growing work."""
     run, _, store = make(tmp_path)
     monkeypatch.setattr(run, "_has_coverage", lambda: True)
-    run.cfg.coverage_interval_s = 0  # exercise retries without real-time delays
+    constants.COVERAGE_INTERVAL_S = 0  # exercise retries without real-time delays
     rounds = {"n": 0}
 
     def flaky(timeout_s=600):
@@ -864,7 +851,7 @@ def test_a_failing_coverage_export_does_not_kill_the_refresh(tmp_path, monkeypat
 
 
 def test_slow_llvm_replay_cannot_freeze_visible_engine_or_analysis_progress(tmp_path, monkeypatch):
-    from fbv3 import progress
+    from fbv3.report import progress
     run, _, store = make(tmp_path)
     run._fn_rows = [FunctionRow("deflate", "/src/zlib/deflate.c", 10, 90, 3)]
     log = run.ws.path("fuzz/global/fuzzer.log")
@@ -928,7 +915,7 @@ def test_the_summary_says_where_the_function_index_came_from(tmp_path, monkeypat
     run._monitor = FakeMonitor()
     monkeypatch.setattr(run, "_prepare", lambda: None)
     monkeypatch.setattr(run, "_collect_coverage", lambda timeout_s=600: ([], "llvm-profdata: not found"))
-    monkeypatch.setattr("fbv3.directed.loop.symbols.linked_functions",
+    monkeypatch.setattr("fbv3.core.loop.symbols.linked_functions",
                         lambda ws, **kw: ([], "no debug info"))
     monkeypatch.setattr(run, "_start_global_fuzzer", lambda: None)
     monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
@@ -939,6 +926,37 @@ def test_the_summary_says_where_the_function_index_came_from(tmp_path, monkeypat
     out = run.run()
     assert out["function_index"] == {"source": "none", "functions": 0, "error": "no debug info"}
     assert "required coverage index" in out["stage_incomplete_reason"]
+
+
+@pytest.mark.parametrize("extended", [0, 100])
+def test_the_last_coverage_keeps_its_time_when_the_deadline_moves(tmp_path, monkeypatch, extended):
+    run, _, _ = make(tmp_path)
+    (run.ws.path("out/coverage") / "fuzz").write_bytes(b"coverage")
+    end = run._hard_deadline = run._deadline = time.monotonic() + 300
+    left = []
+
+    def index():
+        run.index_source = "coverage"
+        return {}
+
+    def finish():
+        left.append(run._deadline)
+        return {}
+    monkeypatch.setattr(run, "_prepare", lambda: None)
+    monkeypatch.setattr(run, "_build_function_index", index)
+    monkeypatch.setattr(run, "_coverage_plan", lambda: [])
+    monkeypatch.setattr(run, "_start_global_fuzzer", lambda: None)
+    monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
+    monkeypatch.setattr(run, "_sampler", lambda: None)
+
+    def schedule():
+        assert end - run._deadline == pytest.approx(20, abs=1)
+        if extended:
+            assert run.extend_deadline(end + extended)
+    monkeypatch.setattr(run, "_schedule", schedule)
+    monkeypatch.setattr(run, "_finish", finish)
+    run.run()
+    assert left == [pytest.approx(end + extended, abs=0.1)]
 
 
 def test_directed_hunt_does_not_spend_sessions_on_a_symbols_only_index(tmp_path, monkeypatch):
@@ -954,12 +972,12 @@ def test_directed_hunt_does_not_spend_sessions_on_a_symbols_only_index(tmp_path,
     assert "OOM-killed" in result["stage_incomplete_reason"] and not pool.calls
 
 
-def test_coverage_cannot_consume_the_remaining_stage_budget(tmp_path, monkeypatch):
+def test_coverage_cannot_consume_the_remaining_stage_seconds(tmp_path, monkeypatch):
     run, _, store = make(tmp_path)
     run._deadline = time.monotonic() + 60
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"coverage")
     calls = []
-    monkeypatch.setattr("fbv3.directed.loop.coverage.collect_functions",
+    monkeypatch.setattr("fbv3.core.loop.coverage.collect_functions",
         lambda ws, **kw: (calls.append(kw["timeout_s"]) or [FunctionRow("f", "/src/f.c", 1, 2, 1)], ""))
     run._build_function_index()
     assert 1 <= calls[0] <= 15
@@ -1062,7 +1080,7 @@ def test_incomplete_finders_are_not_reported_as_no_bug(tmp_path, caplog, status)
     run._monitor = FakeMonitor()
     pool.status["finder"] = status
     pool.files["finder"] = {"vhs.jsonl": []}
-    with caplog.at_level(logging.INFO, logger="fbv3.directed.loop"):
+    with caplog.at_level(logging.INFO, logger="fbv3.core.loop"):
         run._finder(dict(FN))
     assert run._finish()["functions_analysed"] == 0
     assert f"incomplete ({status})" in caplog.text and "-> no bug" not in caplog.text
@@ -1075,7 +1093,7 @@ def test_normal_exit_with_a_partial_assessment_is_not_reported_as_no_bug(tmp_pat
     run._monitor = FakeMonitor()
     pool.assessments = False
     pool.final_text = "ASSESSMENT COMPLETE (partial; further callers remain unexamined)."
-    with caplog.at_level(logging.INFO, logger="fbv3.directed.loop"):
+    with caplog.at_level(logging.INFO, logger="fbv3.core.loop"):
         run._finder(dict(FN))
     assert run._finish()["functions_analysed"] == 0
     assert "incomplete (missing_assessment)" in caplog.text and "-> no bug" not in caplog.text
@@ -1160,8 +1178,8 @@ def test_periodic_exploration_needs_a_plateau_and_time_for_followup(tmp_path):
     assert not run._periodic_frontier_ready()
     run._last_coverage_gain = time.monotonic() - 600
     assert run._periodic_frontier_ready()
-    run._session("breaker", system="coverage", task="inspect one frontier", session_budget=60)
-    assert pool.budgets[-1] == ("breaker", 60)
+    run._session("breaker", system="coverage", task="inspect one frontier", time_limit=60)
+    assert pool.time_limits[-1] == ("breaker", 60)
     assert pool.min_runtimes[-1][1] <= 60
     run._deadline = time.monotonic() + 65
     assert not run._periodic_frontier_ready()
@@ -1185,15 +1203,15 @@ def test_context_bootstrap_uses_completed_analysis_and_reserves_replay(tmp_path)
     from types import SimpleNamespace
     run, pool, _ = make(tmp_path, breaker_finder_interval=0, breaker_slice_s=120)
     run._context_guidance = SimpleNamespace(store=SimpleNamespace(identity="test-context"))
-    run._stage_budget = 300
+    run._stage_seconds = 300
     run._analysed_fns.add("parse")
     run._deadline = time.monotonic() + 130
     allowance = run._frontier_allowance()
     assert 95 < allowance <= 100
     assert run._periodic_frontier_ready()
     assert run._dispatch_bar() == 70
-    run._session("breaker", system="coverage", task="inspect one blocker", session_budget=allowance)
-    assert pool.budgets[-1] == ("breaker", allowance)
+    run._session("breaker", system="coverage", task="inspect one blocker", time_limit=allowance)
+    assert pool.time_limits[-1] == ("breaker", allowance)
     run._deadline = time.monotonic() + 65
     assert not run._periodic_frontier_ready()
 
@@ -1202,7 +1220,7 @@ def test_short_context_pass_runs_after_one_analysis(tmp_path, monkeypatch):
     run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=0, breaker_slice_s=120)
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
     run._context_guidance = object()
-    run._stage_budget = 300
+    run._stage_seconds = 300
     run._analysed_fns.add("finished")
     run._deadline = time.monotonic() + 90
     order = []
@@ -1222,7 +1240,7 @@ def test_context_pass_records_zero_result_and_requests_reusable_output(tmp_path)
     run._context_guidance = SimpleNamespace(store=SimpleNamespace(
         identity="test-context", summary=lambda: {"contexts": 0, "mutators": 0},
         exploration_frontier=lambda limit:{"attempts":[{"attempt_id":"retained-attempt"}]}))
-    run._breaker(session_budget=60)
+    run._breaker(time_limit=60)
     assert "submit_mutator" in pool.prompts[-1][2] and "missing evidence" in pool.prompts[-1][2]
     assert "retained-attempt" in pool.prompts[-1][2] and "Recheck the live corpus" in pool.prompts[-1][2]
     event = next(json.loads(line) for line in store.events.read_text().splitlines()
@@ -1240,14 +1258,14 @@ def test_context_pass_prioritizes_a_saved_code_repair_once(tmp_path):
         identity="test-context", summary=lambda:{"contexts":1,"mutators":1},
         exploration_frontier=lambda limit:{"attempts":[]},
         repair_candidates=lambda excluded,limit:[] if candidate["mutator_id"] in excluded else [candidate]))
-    run._breaker(session_budget=60)
+    run._breaker(time_limit=60)
     task = pool.prompts[-1][2]
     assert "broken-mutator" in task and "corrected replacement for the same context" in task
     assert run._context_repair_pending() is None
     event = next(json.loads(line) for line in store.events.read_text().splitlines()
                  if json.loads(line)["event"] == "context_generation")
     assert event["repair_mutator_id"] == "broken-mutator" and event["mutators_added"] == 0
-    run._breaker(session_budget=60)
+    run._breaker(time_limit=60)
     assert "broken-mutator" not in pool.prompts[-1][2]
 
 
@@ -1269,7 +1287,7 @@ def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_pa
                 return result
             def shutdown(self, **kwargs):
                 pass
-        monkeypatch.setattr("fbv3.directed.loop.ThreadPoolExecutor", ImmediateExecutor)
+        monkeypatch.setattr("fbv3.core.loop.ThreadPoolExecutor", ImmediateExecutor)
     run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=12, breaker_slice_s=60)
     monkeypatch.setattr(DirectedRun, "_session_capacity", staticmethod(lambda slots, breaker: 1))  # one session at a time
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
@@ -1278,7 +1296,7 @@ def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_pa
         repair_candidates=lambda excluded,limit:[] if "broken" in excluded else [candidate]))
     run._context_bootstrapped = True
     (run._previously_analysed_fns if continued else run._analysed_fns).add("finished")
-    run._breaker_no_progress = run.cfg.breaker_stagnant_rounds
+    run._breaker_no_progress = constants.BREAKER_STAGNANT_ROUNDS
     run._deadline = time.monotonic() + 600
     run._exploration_started = True
     assert run._exploration_progress()["context_repair_pending"] == "broken"
@@ -1310,7 +1328,7 @@ def test_short_continuation_can_bootstrap_from_verified_prior_analysis(tmp_path,
     run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=0, breaker_slice_s=120)
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
     run._context_guidance = object()
-    run._stage_budget = 300
+    run._stage_seconds = 300
     run._deadline = time.monotonic() + 90
     run._previously_analysed_fns.add("previously-completed")
     assert not run._analysed_fns
@@ -1329,7 +1347,7 @@ def test_short_continuation_can_bootstrap_from_verified_prior_analysis(tmp_path,
 
 def test_periodic_exploration_releases_agent_before_background_measurement(tmp_path, monkeypatch):
     from dataclasses import replace
-    from fbv3 import progress
+    from fbv3.report import progress
     run, pool, store = make(tmp_path, breaker=True)
     run._exploration_started = True
     row = FunctionRow("parse", "/src/parser.c", 1, 90, 10, branches_total=8, branches_covered=3)
@@ -1418,39 +1436,7 @@ def test_the_duration_is_a_ceiling_not_an_opening_bid(tmp_path, monkeypatch):
     pool, sem, role_of, inflight = _drain_harness(run, monkeypatch)
     run._drain(pool, sem, role_of, inflight)
     assert verified == []
-    assert run._deadline == deadline and not run._grace_used
-
-
-def test_a_hypothesis_in_hand_earns_time_to_finish(tmp_path, monkeypatch):
-    """With directed.grace_seconds set, and only then, the stage may overrun to
-    close a hypothesis it already raised -- and by no more than that."""
-    run, pool_, store = make(tmp_path, grace_seconds=600)
-    run._monitor = FakeMonitor()
-    verified = []
-    monkeypatch.setattr(run, "_verify", lambda vh_id: verified.append(vh_id))
-    vh = store.create_vh("fuzz", function_name="late", finder_score=0.75)
-    run._enqueue(0, run._verify, vh)
-    run._deadline = time.monotonic() + 200  # past the 400s bar, time still on the clock
-    pool, sem, role_of, inflight = _drain_harness(run, monkeypatch)
-    run._drain(pool, sem, role_of, inflight)
-    assert verified == [vh]
-    assert run._grace_used
-
-
-def test_the_grace_covers_the_hypotheses_already_queued(tmp_path, monkeypatch):
-    """The extension is granted once; everything already in hand is then taken,
-    and the pool's own slot limit decides which of them actually get to run."""
-    run, pool_, store = make(tmp_path, grace_seconds=600)
-    run._monitor = FakeMonitor()
-    seen = []
-    monkeypatch.setattr(run, "_verify", lambda vh_id: seen.append(vh_id))
-    for i in range(6):
-        run._enqueue(0, run._verify, store.create_vh("fuzz", function_name=f"f{i}"))
-    run._deadline = time.monotonic() + 200
-    pool, sem, role_of, inflight = _drain_harness(run, monkeypatch)
-    run._drain(pool, sem, role_of, inflight)
-    assert run._grace_used
-    assert len(seen) == 6  # none of them was silently dropped
+    assert run._deadline == deadline
 
 
 def test_what_does_not_fit_is_reported_not_dropped(tmp_path, monkeypatch, caplog):
@@ -1459,7 +1445,6 @@ def test_what_does_not_fit_is_reported_not_dropped(tmp_path, monkeypatch, caplog
     seen = []
     monkeypatch.setattr(run, "_verify", lambda vh_id: seen.append(vh_id))
     run._enqueue(0, run._verify, store.create_vh("fuzz", function_name="a"))
-    run._grace_used = True            # the stage already spent its extension
     run._deadline = time.monotonic() + 200  # under the verifier's 400s bar
     pool, sem, role_of, inflight = _drain_harness(run, monkeypatch)
     with caplog.at_level("INFO"):
@@ -1577,16 +1562,16 @@ def test_the_stage_length_bounds_each_session_in_it(tmp_path):
     mapper's 1200s puts its bar at 400s, so a 600s stage spends everything on
     the map and starts no finder at all: ten minutes of plain fuzzing."""
     long_ = make(tmp_path / "a", duration_seconds=3600)[0]
-    assert long_._budget("mapper") == 1200  # the configured timeout still stands
+    assert long_._session_seconds("mapper") == 1200  # the configured timeout still stands
     assert long_._bar("finder") == 300
 
     short = make(tmp_path / "b", duration_seconds=600)[0]
-    assert short._budget("mapper") == 240  # 0.4 of the stage
+    assert short._session_seconds("mapper") == 240  # 0.4 of the stage
     assert short._bar("mapper") == 150  # so a finder can follow it
     assert short._bar("verifier") == 150  # and a verifier can follow that
 
     very_short = make(tmp_path / "c", duration_seconds=145)[0]
-    assert very_short._budget("mapper") == 58
+    assert very_short._session_seconds("mapper") == 58
     assert very_short._bar("mapper") == pytest.approx(145 / 3)
     assert very_short._enough_time("finder")
 
@@ -1618,7 +1603,7 @@ def test_no_session_may_take_more_than_its_share_of_the_stage(tmp_path):
     """The seed agent ran 900s of a 1800s stage. Nothing gets 40%+ of a stage."""
     run = make(tmp_path, duration_seconds=1800)[0]
     for role in ("seed", "mapper", "finder", "verifier", "poc"):
-        assert run._budget(role) <= 1800 * 0.4
+        assert run._session_seconds(role) <= 1800 * 0.4
 
 
 def test_short_single_agent_stage_uses_executed_functions_and_saved_seeds(tmp_path, monkeypatch):
@@ -1669,7 +1654,7 @@ def test_continuation_planning_requires_saved_work_and_fresh_execution_evidence(
         (corpus / "saved-input").write_bytes(b"valid input")
     run._fn_rows = [FunctionRow("entry", "/src/a.c", 1, 5, 0 if missing == "executed_function" else 3)]
     if missing == "automatic_mode":
-        run.cfg.planning_mode = "model"
+        constants.PLANNING_MODE = "model"
     assert run._coverage_plan() is None
 
 
@@ -1677,17 +1662,17 @@ def test_coverage_planning_is_optional_and_needs_real_index_evidence(tmp_path):
     run, _, _ = make(tmp_path, duration_seconds=300)
     run._fn_rows = [FunctionRow("entry", "/src/a.c", 1, 5, 0)]
     assert run._coverage_plan() is None
-    run.cfg.planning_mode = "coverage"
+    constants.PLANNING_MODE = "coverage"
     run.harness.entry_names = ("entry",)
     assert run._coverage_plan()[0]["name"] == "entry"
-    run.cfg.planning_mode = "model"
+    constants.PLANNING_MODE = "model"
     assert run._coverage_plan() is None
 
 
 @pytest.mark.parametrize("profile", ["standard", "small"])
 def test_only_global_fuzzer_and_monitor_start(tmp_path, monkeypatch, profile):
     from types import SimpleNamespace
-    from fbv3.directed import loop
+    from fbv3.core import loop
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", profile)
     run, pool, store = make(tmp_path)
     started, watched = [], []
@@ -1711,17 +1696,17 @@ def test_the_budget_reaches_the_pool_not_just_the_bar(tmp_path, monkeypatch):
     run, pool, _store = make(tmp_path, duration_seconds=600)
     monkeypatch.setattr(run, "_prompt", lambda role, **kw: ("s", "t"))
     run._session("finder", system="s", task="t")
-    assert pool.budgets == [("finder", 240.0)]
+    assert pool.time_limits == [("finder", 240.0)]
 
 
 def test_short_cpu_model_hunt_can_finish_one_analysis(tmp_path):
     run, pool, _ = make(tmp_path, duration_seconds=261)
     run.task.agents.roles["finder"].backend = "local"
     run._session("finder", system="s", task="t")
-    budget = pool.budgets[0][1]
+    budget = pool.time_limits[0][1]
     assert 180 <= budget < 261
     run.task.agents.roles["finder"].timeout_s = 90
-    assert run._budget("finder") == 90
+    assert run._session_seconds("finder") == 90
 
 
 # -- the bar a role has to clear ---------------------------------------------------------------
@@ -1789,7 +1774,7 @@ def test_every_function_the_finder_judged_reaches_the_log(tmp_path, caplog):
     run, pool, _ = make(tmp_path)
     pool.durations["finder"], pool.turns["finder"] = 17.0, 7
     run._queued_fns = {"deflate", "inflate", "crc32"}
-    with caplog.at_level(logging.INFO, logger="fbv3.directed.loop"):
+    with caplog.at_level(logging.INFO, logger="fbv3.core.loop"):
         run._finder(dict(FN))
         pool.files["finder"] = {"vhs.jsonl": [VH_ROW]}
         run._finder(dict(FN, name="inflate"))
@@ -1803,7 +1788,7 @@ def test_the_verifier_and_the_poc_agent_say_what_they_concluded(tmp_path, caplog
     pool.durations["verifier"], pool.turns["verifier"] = 78.0, 12
     vh = store.create_vh("fuzz", **VH_ROW)
     pool.files["verifier"] = {"verdict.json": {"score": 0.9, "verification_notes": "n"}}
-    with caplog.at_level(logging.INFO, logger="fbv3.directed.loop"):
+    with caplog.at_level(logging.INFO, logger="fbv3.core.loop"):
         run._verify(vh)
     assert "verifier deflate -> score 0.90, PoC next  (78s, 12 turns)" in caplog.text
 
@@ -1812,7 +1797,7 @@ def test_a_rejected_hypothesis_says_so_in_the_log(tmp_path, caplog):
     run, pool, store = make(tmp_path)
     vh = store.create_vh("fuzz", **VH_ROW)
     pool.files["verifier"] = {"verdict.json": {"score": 0.3}}
-    with caplog.at_level(logging.INFO, logger="fbv3.directed.loop"):
+    with caplog.at_level(logging.INFO, logger="fbv3.core.loop"):
         run._verify(vh)
     assert "verifier deflate -> score 0.30, rejected" in caplog.text
 
@@ -1824,7 +1809,7 @@ def test_the_heartbeat_says_where_the_stage_is(tmp_path, caplog, monkeypatch):
     run._analysed_fns = {"deflate"}
     run._queued_fns = {"deflate", "inflate", "crc32"}
     run._deadline = time.monotonic() + 185
-    with caplog.at_level(logging.INFO, logger="fbv3.directed.loop"):
+    with caplog.at_level(logging.INFO, logger="fbv3.core.loop"):
         run._progress()
         run._progress()  # once a minute, not once a sample
     assert caplog.text.count("1/3 functions, 1 VH (1 open), 0 PoC, 0 crash, 3m0") == 1
@@ -1836,26 +1821,12 @@ def test_whole_run_deadline_bounds_the_stage_and_each_session(tmp_path):
     run = DirectedRun(previous.task, previous.harness, store, pool, run_id="r1",
         run_root=tmp_path / "bounded", src_dir=tmp_path / "src")
     assert 590 < run._left() <= 600
-    assert 230 < run._budget("mapper") <= 240
+    assert 230 < run._session_seconds("mapper") <= 240
     assert run._deadline == pool.deadline
 
 
-def test_grace_cannot_extend_past_the_whole_run_deadline(tmp_path, monkeypatch):
-    run, pool_, store = make(tmp_path, grace_seconds=600)
-    run._monitor = FakeMonitor()
-    seen = []
-    monkeypatch.setattr(run, "_verify", lambda vh: seen.append(vh))
-    run._enqueue(0, run._verify, store.create_vh("fuzz", function_name="late", finder_score=0.75))
-    run._deadline = time.monotonic() + 200
-    run._hard_deadline = time.monotonic() + 210
-    pool, sem, role_of, inflight = _drain_harness(run, monkeypatch)
-    run._drain(pool, sem, role_of, inflight)
-    assert not seen
-    assert run._deadline <= run._hard_deadline
-
-
 def test_explicit_target_deadline_is_a_hard_ceiling(tmp_path):
-    previous, pool, store = make(tmp_path, duration_seconds=300, grace_seconds=600)
+    previous, pool, store = make(tmp_path, duration_seconds=300)
     now = time.monotonic()
     pool.deadline = now + 1200
     run = DirectedRun(previous.task, previous.harness, store, pool, run_id="r1",
@@ -1886,8 +1857,8 @@ def plateau_lg(tmp_path):
     run, _, store = make(tmp_path)
     run._reserve_successor = lambda: True
     run._flat_sample = time.monotonic()
-    run._last_coverage_gain = run._flat_sample - run.cfg.stagnation_s
-    run._breaker_no_progress = run.cfg.breaker_stagnant_rounds
+    run._last_coverage_gain = run._flat_sample - constants.STAGNATION_S
+    run._breaker_no_progress = constants.BREAKER_STAGNANT_ROUNDS
     run._queued_fns = {"parse"}
     run._seen_reachable = {("parse", "parse.c")}
     run._analysed_fns = {"parse"}
@@ -1919,7 +1890,7 @@ def test_plateau_handoff_is_conservative(tmp_path, reason):
         run._flat_sample -= 600
         run._last_coverage_gain -= 600
     elif reason == "disabled":
-        run.cfg.stagnation_s = 0
+        constants.STAGNATION_S = 0
     elif reason == "seeding":
         run._seed_thread = threading.current_thread()
     elif reason == "no_sample":
@@ -1935,7 +1906,7 @@ def test_handoff_needs_fresh_complete_replay(tmp_path, monkeypatch, complete, ex
     run._accept_coverage([row])
     run._last_coverage_gain = time.monotonic() - 905
     run._breaker_no_progress = 2
-    run.cfg.coverage_interval_s = 0
+    constants.COVERAGE_INTERVAL_S = 0
     def refresh():
         run._stop_threads.set()
         run._coverage_measurement = {"selected": 1, "available": 1, "replay_complete": complete}

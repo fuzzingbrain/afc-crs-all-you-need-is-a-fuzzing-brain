@@ -10,9 +10,10 @@ from types import SimpleNamespace
 import pytest
 
 from context_runtime import MEASURED, RUNTIME
-from fbv3.directed.context import ContextStore, canonical, digest
-from fbv3.fuzz.seed_coverage import location_hit, summarize
-from fbv3.tools.container import mutator_runner
+from flow_helpers import fixed
+from fbv3.core.context import ContextStore, canonical, digest
+from fbv3.core.fuzz.seed_coverage import location_hit, summarize
+from fbv3.agent.tools.container import mutator_runner
 
 
 def measurement(branch=0):
@@ -28,7 +29,7 @@ def measurement(branch=0):
 
 
 def executed_runtime(binary):
-    from fbv3.triage import bundle_fingerprint
+    from fbv3.triage.triage import bundle_fingerprint
     return {**RUNTIME, "sanitizer_sha256":digest(binary.read_bytes()),
             "sanitizer_runtime_sha256":bundle_fingerprint(binary.parent)}
 
@@ -42,9 +43,9 @@ def test_single_input_evidence_preserves_branch_direction():
 
 
 def test_exact_input_lane_does_not_wait_for_corpus_replay_but_serializes_itself(tmp_path):
-    from fbv3.fuzz import seed_coverage
-    from fbv3.fuzz.isolated_coverage import IsolatedCoverage
-    from fbv3.locks import file_lock
+    from fbv3.core.fuzz import seed_coverage
+    from fbv3.core.fuzz.isolated_coverage import IsolatedCoverage
+    from fbv3.common.locks import file_lock
     calls = []
     def execute(argv, **kwargs):
         calls.append(argv)
@@ -62,7 +63,7 @@ def test_exact_input_lane_does_not_wait_for_corpus_replay_but_serializes_itself(
 
 
 def test_exact_input_measurement_rejects_changed_bytes_before_execution(tmp_path):
-    from fbv3.fuzz.seed_coverage import measure
+    from fbv3.core.fuzz.seed_coverage import measure
     (tmp_path / "coverage").mkdir()
     seed = tmp_path / "seed"
     seed.write_bytes(b"changed")
@@ -75,7 +76,7 @@ def test_exact_input_measurement_rejects_changed_bytes_before_execution(tmp_path
 
 
 def test_exact_input_measurement_checks_its_private_copy_after_execution(tmp_path):
-    from fbv3.fuzz.seed_coverage import measure
+    from fbv3.core.fuzz.seed_coverage import measure
     (tmp_path / "coverage").mkdir()
     seed = tmp_path / "seed"
     seed.write_bytes(b"original")
@@ -104,9 +105,9 @@ def test_context_rejects_coverage_bound_to_another_input(tmp_path):
 @pytest.mark.parametrize("route", ["worker", "tool"])
 @pytest.mark.parametrize("changed", ["", "before_library", "during_library", "before_binary", "during_binary"])
 def test_exact_measurement_checks_the_complete_runtime_before_publication(tmp_path, monkeypatch, route, changed):
-    from fbv3.directed.guidance import RuntimeGuidance
-    from fbv3.fuzz import runtime_identity, seed_coverage
-    from fbv3.tools import context_guidance
+    from fbv3.core.guidance import RuntimeGuidance
+    from fbv3.core.fuzz import runtime_identity, seed_coverage
+    from fbv3.agent.tools import context_guidance
     runtime = tmp_path / "out/coverage"
     runtime.mkdir(parents=True)
     binary, library = runtime / "fuzz", runtime / "libparser.so"
@@ -213,7 +214,7 @@ def test_line_selection_supports_sqlite_without_json_functions(tmp_path, monkeyp
 
 
 def test_compact_covered_lines_do_not_bridge_missing_lines():
-    from fbv3.fuzz.seed_coverage import merge_line_spans
+    from fbv3.core.fuzz.seed_coverage import merge_line_spans
     spans=[[9,12],[1,3],[2,4],[5,6],[9,10],[14,14]]
     merged=merge_line_spans(spans)
     assert merged==[[1,6],[9,12],[14,14]]
@@ -222,7 +223,7 @@ def test_compact_covered_lines_do_not_bridge_missing_lines():
 
 
 def test_model_coverage_summary_retains_exact_line_and_branch_evidence(tmp_path):
-    from fbv3.tools import context_guidance as api
+    from fbv3.agent.tools import context_guidance as api
     evidence = measurement(1)["evidence"]
     summary = api.coverage_summary(evidence, {"file":"a.c", "line":2})
     assert summary["target_line_reached"] and summary["lines_complete"]
@@ -248,7 +249,7 @@ def test_model_coverage_summary_retains_exact_line_and_branch_evidence(tmp_path)
 
 
 def test_target_branch_counts_come_from_the_hash_checked_input_export(tmp_path):
-    from fbv3.tools import context_guidance as api
+    from fbv3.agent.tools import context_guidance as api
     manifest = {**RUNTIME, "binary":"branch-counts"}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -269,7 +270,7 @@ def test_target_branch_counts_come_from_the_hash_checked_input_export(tmp_path):
 
 
 def test_uncovered_target_can_select_a_seed_by_measured_path_progress(tmp_path, monkeypatch):
-    from fbv3.tools import context_guidance as api
+    from fbv3.agent.tools import context_guidance as api
     manifest = {**RUNTIME, 'binary':'path-seed-selection'}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -304,7 +305,7 @@ def test_uncovered_target_can_select_a_seed_by_measured_path_progress(tmp_path, 
 
 
 def test_branch_counts_remain_per_compiled_function_and_report_truncation():
-    from fbv3.fuzz.seed_coverage import branches_at
+    from fbv3.core.fuzz.seed_coverage import branches_at
     raw = json.loads(measurement()['export'])
     raw['data'][0]['functions'].append({**raw['data'][0]['functions'][0], 'name':'parse<int>'})
     result = branches_at(raw,{'file':'a.c','line':2},limit=1)
@@ -313,7 +314,7 @@ def test_branch_counts_remain_per_compiled_function_and_report_truncation():
 
 
 def test_branch_counts_resolve_macro_file_ids_without_merging_expansions():
-    from fbv3.fuzz.seed_coverage import branches_at
+    from fbv3.core.fuzz.seed_coverage import branches_at
     raw = json.loads(measurement()['export'])
     function = raw['data'][0]['functions'][0]
     function['filenames'] += ['/src/macros.h', '/src/macros.h']
@@ -332,8 +333,8 @@ def test_branch_counts_resolve_macro_file_ids_without_merging_expansions():
 
 
 def test_callsite_branch_counts_follow_only_the_exact_nested_macro_expansion(tmp_path):
-    from fbv3.fuzz.seed_coverage import branches_at, branch_observation
-    from fbv3.fuzz.coverage_source import SourceExpressions
+    from fbv3.core.fuzz.seed_coverage import branches_at, branch_observation
+    from fbv3.core.fuzz.coverage_source import SourceExpressions
     raw = json.loads(measurement()['export'])
     function = raw['data'][0]['functions'][0]
     function['filenames'] += ['/src/wrapper.h', '/src/macros.h', '/src/wrapper.h', '/src/macros.h']
@@ -357,7 +358,7 @@ def test_callsite_branch_counts_follow_only_the_exact_nested_macro_expansion(tmp
 
 
 def test_branch_goals_require_exact_unambiguous_compiled_coordinates():
-    from fbv3.fuzz.seed_coverage import branch_observation
+    from fbv3.core.fuzz.seed_coverage import branch_observation
     raw = json.loads(measurement(1)['export'])
     goal = {'function':'parse','start':[2,1],'end':[2,9],'side':'true'}
     observed = branch_observation(raw, {'file':'a.c','line':2}, goal)
@@ -379,7 +380,7 @@ def test_branch_goals_require_exact_unambiguous_compiled_coordinates():
 
 
 def test_target_branch_counts_survive_resume_and_reject_rewritten_claims(tmp_path):
-    from fbv3.tools import context_guidance as api
+    from fbv3.agent.tools import context_guidance as api
     manifest = {**RUNTIME, 'binary':'branch-goal'}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -449,7 +450,7 @@ def test_mutation_line_gains_are_checked_against_both_measured_inputs(tmp_path, 
 
 
 def test_macro_expansions_are_separate_features(tmp_path):
-    from fbv3.directed.context import file_digest
+    from fbv3.core.context import file_digest
     raw = json.loads(measurement()['export'])
     fn = raw['data'][0]['functions'][0]
     fn['filenames'] += ['/src/macros.h','/src/macros.h','/usr/include/system.h']
@@ -485,8 +486,8 @@ def test_macro_expansions_are_separate_features(tmp_path):
 
 
 def test_attempt_frontier_ranks_distinct_measured_locations_and_retains_uncertainty(tmp_path, monkeypatch):
-    from fbv3.tools import context_guidance as api, server as real_server
-    from fbv3.fuzz.coverage import FunctionRow, write_index
+    from fbv3.agent.tools import context_guidance as api, server as real_server
+    from fbv3.core.fuzz.coverage import FunctionRow, write_index
     manifest = {**RUNTIME, "binary":"attempt-frontier"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -516,7 +517,7 @@ def test_attempt_frontier_ranks_distinct_measured_locations_and_retains_uncertai
 
 
 def test_exploration_reports_preserve_measured_facts_across_sessions_and_exports(tmp_path):
-    from fbv3.tools import context_guidance as api
+    from fbv3.agent.tools import context_guidance as api
     manifest = {**RUNTIME, "binary":"exploration-reports"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -561,8 +562,8 @@ def test_exploration_reports_preserve_measured_facts_across_sessions_and_exports
 
 
 def test_debugger_witnesses_are_bound_to_the_measured_input_and_survive_resume(tmp_path):
-    from fbv3.fuzz import reach_witness
-    from fbv3.tools import context_guidance as api
+    from fbv3.core.fuzz import reach_witness
+    from fbv3.agent.tools import context_guidance as api
     manifest = {**RUNTIME, "format":"fbv3-context-v2", "source":digest(b"source"),
                 "sanitizer_sha256":digest(b"executable"), "sanitizer_runtime_sha256":digest(b"runtime")}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
@@ -614,8 +615,8 @@ def test_debugger_witnesses_are_bound_to_the_measured_input_and_survive_resume(t
 
 
 def test_execution_witnesses_bind_runtime_and_survive_report_restore(tmp_path):
-    from fbv3.fuzz import reach_witness, target_witness
-    from fbv3.tools import context_guidance as api
+    from fbv3.core.fuzz import reach_witness, target_witness
+    from fbv3.agent.tools import context_guidance as api
     manifest = {**RUNTIME, "format":"fbv3-context-v2", "source":digest(b"source"),
                 "sanitizer_sha256":digest(b"executable"), "sanitizer_runtime_sha256":digest(b"runtime")}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
@@ -666,7 +667,7 @@ def test_execution_witnesses_bind_runtime_and_survive_report_restore(tmp_path):
 
 @pytest.mark.parametrize("status", ["clean", "incomplete", "crash"])
 def test_mutation_execution_logs_survive_publication_and_resume_without_child_coverage(tmp_path, status):
-    from fbv3.fuzz import target_witness
+    from fbv3.core.fuzz import target_witness
     manifest={**RUNTIME, "format":"fbv3-context-v2","source":digest(b"source"),"binary":"fuzz",
               "sanitizer_sha256":digest(b"executable"),"sanitizer_runtime_sha256":digest(b"runtime")}
     runtime={"binary_sha256":manifest["sanitizer_sha256"],"runtime_sha256":manifest["sanitizer_runtime_sha256"]}
@@ -707,9 +708,9 @@ def test_mutation_execution_logs_survive_publication_and_resume_without_child_co
 
 def test_debugger_evidence_copy_is_atomic_when_interrupted(tmp_path, monkeypatch):
     import threading
-    from fbv3.budget import BudgetExpired
-    from fbv3.directed import context
-    from fbv3.fuzz import reach_witness
+    from fbv3.common.time_limit import TimeLimitReached
+    from fbv3.core import context
+    from fbv3.core.fuzz import reach_witness
     source, destination = tmp_path / "source", tmp_path / "destination"
     data = b"input"
     seed = tmp_path / digest(data)
@@ -725,17 +726,17 @@ def test_debugger_evidence_copy_is_atomic_when_interrupted(tmp_path, monkeypatch
         original(src,dst,**kw)
         if src.suffix == ".json":
             stopped.set()
-            raise BudgetExpired("stop after copying the first file")
+            raise TimeLimitReached("stop after copying the first file")
     with monkeypatch.context() as scoped:
         scoped.setattr(context,"copy_regular",interrupted)
-        with pytest.raises(BudgetExpired):
+        with pytest.raises(TimeLimitReached):
             reach_witness.copy(source,destination,key,input_path=seed,manifest=manifest,stopped=stopped)
     assert not list(destination.rglob("*.json")) and not list(destination.rglob(".copy-*"))
     assert reach_witness.copy(source,destination,key,input_path=seed,manifest=manifest) == value
 
 
 def test_context_and_attempt_citations_accept_checked_harness_contracts(tmp_path):
-    from fbv3.tools import context_guidance as api
+    from fbv3.agent.tools import context_guidance as api
     manifest = {**RUNTIME, "binary":"context-citations"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -766,7 +767,7 @@ def test_context_and_attempt_citations_accept_checked_harness_contracts(tmp_path
 
 
 def test_guidance_status_reopens_prior_contexts_and_complete_mutator_evidence(tmp_path, monkeypatch):
-    from fbv3.tools import context_guidance as api
+    from fbv3.agent.tools import context_guidance as api
     monkeypatch.setattr(api,"preflight_mutator",lambda *args:{"unchanged":True})
     manifest = {**RUNTIME, 'binary':'reopen-context'}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
@@ -811,8 +812,8 @@ def test_guidance_status_reopens_prior_contexts_and_complete_mutator_evidence(tm
 
 
 def test_mutator_status_limits_definitions_before_loading_them(tmp_path, monkeypatch):
-    from fbv3.directed import context as module
-    from fbv3.tools import context_guidance as api
+    from fbv3.core import context as module
+    from fbv3.agent.tools import context_guidance as api
     manifest = {**RUNTIME, "binary":"bounded-mutator-status"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -852,7 +853,7 @@ def test_feature_novelty_uses_all_saved_measurements(tmp_path):
 
 def test_publish_does_not_change_the_original_ledger(tmp_path):
     import sqlite3
-    from fbv3.directed.context import file_digest
+    from fbv3.core.context import file_digest
     manifest = {**RUNTIME, "binary":"original-ledger"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -877,7 +878,7 @@ def test_publish_does_not_change_the_original_ledger(tmp_path):
 
 
 def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path,monkeypatch):
-    from fbv3.directed import context as module
+    from fbv3.core import context as module
     manifest = {**RUNTIME, "binary":"verified-history"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -919,7 +920,7 @@ def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path,
 @pytest.mark.parametrize("operation", ["restore", "publish"])
 @pytest.mark.parametrize("damaged", ["inputs", "exports"])
 def test_saved_context_validates_the_copied_bytes(tmp_path, monkeypatch, operation, damaged):
-    from fbv3.directed import context as module
+    from fbv3.core import context as module
     manifest = {**RUNTIME, "binary":"copied-evidence"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -979,7 +980,7 @@ def test_live_context_lists_reject_modified_definitions_before_ranking(tmp_path,
 
 def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypatch):
     import random
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     manifest = {**RUNTIME, "binary": "rotation"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -995,7 +996,7 @@ def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypat
     monkeypatch.setattr(store, "mutators", lambda **kwargs: pytest.fail("dispatch loaded every script"))
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.store, worker._random = store, random.Random(0)
-    worker.run = SimpleNamespace(cfg=SimpleNamespace(context_mutator_batch=1))
+    fixed({"context_mutator_batch": 1})
     worker._left = lambda: 100
     worker._sample = worker._publish_schedule = lambda: None
     executed = []
@@ -1006,7 +1007,7 @@ def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypat
 
 
 def test_mutator_candidate_reloads_checked_definition_before_execution(tmp_path):
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     manifest = {**RUNTIME, "binary":"candidate-integrity"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1026,7 +1027,7 @@ def test_mutator_candidate_reloads_checked_definition_before_execution(tmp_path)
 
 def test_mutation_starts_from_its_measured_witness_even_outside_recent_seeds(tmp_path):
     import random
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     manifest = {**RUNTIME, "binary":"older-context-witness"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1045,7 +1046,7 @@ def test_mutation_starts_from_its_measured_witness_even_outside_recent_seeds(tmp
 
 def test_infrastructure_retries_do_not_starve_untried_mutators(tmp_path):
     import random
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     manifest = {**RUNTIME, "binary":"retry-fairness"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1059,7 +1060,7 @@ def test_infrastructure_retries_do_not_starve_untried_mutators(tmp_path):
         "error_kind":"infrastructure", "phase":"coverage_measurement"})
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.store, worker._random = store, random.Random(0)
-    worker.run = SimpleNamespace(cfg=SimpleNamespace(context_mutator_batch=1))
+    fixed({"context_mutator_batch": 1})
     worker._left = lambda: 100
     worker._sample = worker._publish_schedule = lambda: None
     executed = []
@@ -1118,7 +1119,7 @@ def test_repair_candidates_retain_code_failures_and_exclude_retryable_infrastruc
 
 @pytest.mark.parametrize("damage", ["none", "missing", "wrong_mutator", "changed_log", "changed_result"])
 def test_complete_runtime_repair_requires_its_checked_execution_witness(tmp_path, damage):
-    from fbv3.fuzz.target_witness import retain_mutation
+    from fbv3.core.fuzz.target_witness import retain_mutation
     manifest = {**RUNTIME, "binary":"repair-witness", "source":"a"*64,
         "sanitizer_sha256":"1"*64, "sanitizer_runtime_sha256":"2"*64}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
@@ -1169,7 +1170,7 @@ def test_replacement_requires_execution_and_survives_restore(tmp_path):
     store.record_attempt(replacement,seeds[0],{"unchanged":True,"child_sha256":seeds[0]})
     assert [r["mutator_id"] for r in store.repair_candidates()] == [broken]
     child = store.stage_input(b"executed replacement output")
-    from fbv3.fuzz.target_witness import retain_mutation
+    from fbv3.core.fuzz.target_witness import retain_mutation
     runtime = {"binary_sha256":RUNTIME["sanitizer_sha256"], "runtime_sha256":RUNTIME["sanitizer_runtime_sha256"]}
     witness = retain_mutation(store.root/'execution-witnesses',input_path=store.input_path(child),manifest=manifest,
         runtime=runtime,output="clean target exit",exit_code=0,crash_class="",crashed=False,mutator_id=replacement)
@@ -1247,8 +1248,8 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
 
 def test_interrupted_context_restore_keeps_the_original_and_publishes_nothing(tmp_path, monkeypatch):
     import threading
-    from fbv3.budget import BudgetExpired
-    from fbv3.directed import context as module
+    from fbv3.common.time_limit import TimeLimitReached
+    from fbv3.core import context as module
     manifest = {**RUNTIME, "binary":"bounded restore"}
     original = ContextStore(tmp_path / "old", digest(canonical(manifest).encode()))
     original.initialize(manifest)
@@ -1264,7 +1265,7 @@ def test_interrupted_context_restore_keeps_the_original_and_publishes_nothing(tm
     restored = ContextStore(tmp_path / "new", original.identity)
     with monkeypatch.context() as scoped:
         scoped.setattr(module, "verify_coverage_export", interrupt)
-        with pytest.raises(BudgetExpired):
+        with pytest.raises(TimeLimitReached):
             restored.restore_from(tmp_path / "old", stopped=stopped)
     assert not restored.root.exists() and not list(restored.root.parent.glob(".restore-*"))
     assert original.path.read_bytes() == unchanged
@@ -1273,7 +1274,7 @@ def test_interrupted_context_restore_keeps_the_original_and_publishes_nothing(tm
 
 
 def test_empty_context_worker_samples_without_loading_full_seed_evidence(tmp_path, monkeypatch):
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     manifest = {**RUNTIME, "binary": "no-context-yet"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1294,8 +1295,8 @@ def test_empty_context_worker_samples_without_loading_full_seed_evidence(tmp_pat
 
 
 def test_native_schedule_retains_old_witnesses_without_duplicate_location_bias(tmp_path, monkeypatch):
-    from fbv3.directed.guidance import RuntimeGuidance, weighted_locations
-    from fbv3.build.afl_context import selection_hash
+    from fbv3.core.guidance import RuntimeGuidance, weighted_locations
+    from fbv3.harness.build.afl_context import selection_hash
     manifest = {**RUNTIME, "binary":"old-scheduling-witness"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1326,7 +1327,7 @@ def test_native_schedule_retains_old_witnesses_without_duplicate_location_bias(t
 
 
 def test_infrastructure_retries_preserve_children_without_pausing_good_mutators(tmp_path):
-    from fbv3.tools import context_guidance as api
+    from fbv3.agent.tools import context_guidance as api
     manifest = {**RUNTIME, "binary": "retries"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1363,7 +1364,7 @@ def test_infrastructure_retries_preserve_children_without_pausing_good_mutators(
 
 
 def test_failed_seed_measurement_is_retried_and_changed_files_get_a_new_budget(tmp_path):
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     corpus = tmp_path / "fuzz/global/corpus"
     corpus.mkdir(parents=True)
     seed = corpus / "input"
@@ -1394,8 +1395,8 @@ def test_failed_seed_measurement_is_retried_and_changed_files_get_a_new_budget(t
 
 @pytest.mark.parametrize("replacement", ["symlink", "fifo", "oversized"])
 def test_context_sampling_bounds_a_file_replaced_after_enumeration(tmp_path, replacement):
-    from fbv3.directed.context import MAX_INPUT
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.context import MAX_INPUT
+    from fbv3.core.guidance import RuntimeGuidance
     if replacement == "fifo" and not hasattr(os, "mkfifo"):
         pytest.skip("named pipes are unavailable")
     corpus = tmp_path / "fuzz/global/corpus"
@@ -1432,7 +1433,7 @@ def test_context_sampling_bounds_a_file_replaced_after_enumeration(tmp_path, rep
 
 
 def test_live_corpus_sampling_does_not_starve_older_unmeasured_inputs(tmp_path):
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     corpus = tmp_path / "fuzz/global/corpus"
     corpus.mkdir(parents=True)
     def add(number):
@@ -1458,7 +1459,7 @@ def test_live_corpus_sampling_does_not_starve_older_unmeasured_inputs(tmp_path):
 
 
 def test_context_sampling_resumes_a_slow_directory_scan_without_restarting(tmp_path, monkeypatch):
-    from fbv3.directed import guidance
+    from fbv3.core import guidance
     corpus = tmp_path / "fuzz/global/corpus"
     corpus.mkdir(parents=True)
     for number in range(96):
@@ -1478,7 +1479,8 @@ def test_context_sampling_resumes_a_slow_directory_scan_without_restarting(tmp_p
     monkeypatch.setattr(guidance.os,"scandir",TrackedScan)
     worker = guidance.RuntimeGuidance.__new__(guidance.RuntimeGuidance)
     worker.ws = SimpleNamespace(path=lambda relative:tmp_path / relative)
-    worker.run = SimpleNamespace(harness=SimpleNamespace(name="sample"),cfg=SimpleNamespace(context_seed_batch=96))
+    worker.run = SimpleNamespace(harness=SimpleNamespace(name="sample"))
+    fixed({"context_seed_batch": 96})
     worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
     measured = []
     worker.measure = measured.append
@@ -1494,7 +1496,7 @@ def test_context_sampling_resumes_a_slow_directory_scan_without_restarting(tmp_p
 
 
 def test_context_sampling_bounds_pending_inputs_and_eventually_visits_the_tail(tmp_path, monkeypatch):
-    from fbv3.directed import guidance
+    from fbv3.core import guidance
     corpus = tmp_path / "fuzz/global/corpus"
     corpus.mkdir(parents=True)
     for number in range(15):
@@ -1517,7 +1519,7 @@ def test_context_sampling_bounds_pending_inputs_and_eventually_visits_the_tail(t
 
 def test_stopping_context_worker_closes_a_partial_directory_scan(tmp_path):
     import threading
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     corpus = tmp_path / "fuzz/global/corpus"
     corpus.mkdir(parents=True)
     for number in range(40):
@@ -1538,12 +1540,12 @@ def test_stopping_context_worker_closes_a_partial_directory_scan(tmp_path):
 
 @pytest.mark.parametrize("share,pause", [(0.1,90), (0.25,30), (1.0,15)])
 def test_context_worker_obeys_the_configured_wall_time_share(monkeypatch, share, pause):
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     clock, waits = [0.0], []
-    monkeypatch.setattr("fbv3.directed.guidance.time.monotonic", lambda:clock[0])
+    monkeypatch.setattr("fbv3.core.guidance.time.monotonic", lambda:clock[0])
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
-    worker.run = SimpleNamespace(cfg=SimpleNamespace(context_slice_s=45, context_interval_s=15, context_wall_share=share),
-                                 _left=lambda:1000)
+    fixed({"context_slice_s": 45, "context_interval_s": 15, "context_wall_share": share})
+    worker.run = SimpleNamespace(_left=lambda:1000)
     worker.stop = SimpleNamespace(is_set=lambda:False, wait=lambda delay:waits.append(delay) or True)
     worker._started, worker._seconds, worker._error = 0, 0, ""
     worker.tick = lambda:clock.__setitem__(0,clock[0]+10)
@@ -1552,7 +1554,7 @@ def test_context_worker_obeys_the_configured_wall_time_share(monkeypatch, share,
 
 
 def test_coverage_failure_keeps_the_executed_mutation_identity(tmp_path):
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     manifest = {**RUNTIME, "binary": "test"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1589,8 +1591,8 @@ def test_coverage_failure_keeps_the_executed_mutation_identity(tmp_path):
 
 @pytest.mark.parametrize("changed", ["before", "during"])
 def test_mutation_replay_rejects_changed_shared_code_before_crash_promotion(tmp_path, changed):
-    from fbv3.directed.guidance import RuntimeGuidance
-    from fbv3.fuzz.runtime_identity import record
+    from fbv3.core.guidance import RuntimeGuidance
+    from fbv3.core.fuzz.runtime_identity import record
     runtime = tmp_path / "out/address"
     runtime.mkdir(parents=True)
     (runtime / "fuzz").write_bytes(b"original executable")
@@ -1629,7 +1631,7 @@ def test_mutation_replay_rejects_changed_shared_code_before_crash_promotion(tmp_
 
 
 def test_mutator_execution_rejects_a_changed_cached_script_before_running_it(tmp_path):
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     manifest = {**RUNTIME, 'binary':'mutator-script-identity'}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1659,7 +1661,7 @@ def test_mutator_execution_rejects_a_changed_cached_script_before_running_it(tmp
 
 @pytest.mark.parametrize("changed", ["parent_before", "parent_during", "script_during", "child_during"])
 def test_mutation_replay_binds_parent_script_and_executed_child(tmp_path, changed):
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     binary=tmp_path/"out/address/fuzz"
     binary.parent.mkdir(parents=True)
     binary.write_bytes(b"unchanged executable")
@@ -1703,7 +1705,7 @@ def test_mutation_replay_binds_parent_script_and_executed_child(tmp_path, change
     (1, b"ERROR: AddressSanitizer: heap-buffer-overflow", "independent_replay"),
 ])
 def test_interrupted_or_unconfirmed_runtime_replay_remains_retryable(tmp_path, code, stderr, phase):
-    from fbv3.directed.guidance import RuntimeGuidance
+    from fbv3.core.guidance import RuntimeGuidance
     manifest = {**RUNTIME, "binary":"retry-replay"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1738,9 +1740,9 @@ def test_interrupted_or_unconfirmed_runtime_replay_remains_retryable(tmp_path, c
 @pytest.mark.parametrize("lane", ["worker", "preflight"])
 @pytest.mark.parametrize("changed", ["symlink", "fifo", "oversized", "size_mismatch"])
 def test_mutator_output_is_bounded_and_matches_the_real_runner(tmp_path, lane, changed):
-    from fbv3.directed.context import MAX_INPUT
-    from fbv3.directed.guidance import RuntimeGuidance
-    from fbv3.tools import context_guidance as api
+    from fbv3.core.context import MAX_INPUT
+    from fbv3.core.guidance import RuntimeGuidance
+    from fbv3.agent.tools import context_guidance as api
     if changed == "fifo" and not hasattr(os,"mkfifo"):
         pytest.skip("named pipes are unavailable")
     manifest={**RUNTIME, "binary":"bounded-mutator-output"}
@@ -1834,7 +1836,7 @@ def test_mutator_execution_repeats_set_iteration_deterministically(tmp_path):
 
 
 def test_mutator_submission_executes_the_measured_witness_before_accepting_code(tmp_path):
-    from fbv3.tools import context_guidance as api
+    from fbv3.agent.tools import context_guidance as api
     manifest={**RUNTIME, "binary":"real-script-preflight"}
     store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1869,7 +1871,7 @@ def test_mutator_submission_executes_the_measured_witness_before_accepting_code(
 
 
 def test_context_submission_requires_measured_seed_and_real_source(tmp_path, monkeypatch):
-    from fbv3.tools import context_guidance as api
+    from fbv3.agent.tools import context_guidance as api
     monkeypatch.setattr(api,"preflight_mutator",lambda *args:{"unchanged":True})
     source = tmp_path / "src"
     source.mkdir()
@@ -1916,7 +1918,7 @@ def test_context_submission_requires_measured_seed_and_real_source(tmp_path, mon
 
 @pytest.mark.skipif(sys.platform != "linux" or not shutil.which("clang"), reason="needs Linux clang/libFuzzer")
 def test_native_mutator_really_selects_a_weighted_seed(tmp_path):
-    from fbv3.build.context_engine import instrument, available
+    from fbv3.harness.build.context_engine import instrument, available
     code = "#include <stddef.h>\n#include <stdint.h>\nint LLVMFuzzerTestOneInput(const uint8_t *p,size_t n) { volatile unsigned x=0; for(size_t i=0;i<n;i++) x+=p[i]; return 0; }\n"
     source, binary = tmp_path / "target.c", tmp_path / "target"
     source.write_text(instrument(code, enabled=True, engine="libfuzzer"))
@@ -1943,7 +1945,7 @@ def test_native_mutator_really_selects_a_weighted_seed(tmp_path):
 
 
 def test_afl_mutator_keeps_default_exploration_and_bounds_outputs(tmp_path, monkeypatch):
-    from fbv3.tools.container import fbv3_afl_context as afl
+    from fbv3.agent.tools.container import fbv3_afl_context as afl
     data = b"valid-structure"; sha = digest(data)
     (tmp_path / "inputs").mkdir()
     (tmp_path / "inputs" / sha).write_bytes(data)
@@ -1963,8 +1965,8 @@ def test_afl_mutator_keeps_default_exploration_and_bounds_outputs(tmp_path, monk
 
 
 def test_call_graph_preserves_file_identity_and_cites_calls(tmp_path):
-    from fbv3.tools import context_guidance as api
-    from fbv3.fuzz.coverage import FunctionRow, write_index
+    from fbv3.agent.tools import context_guidance as api
+    from fbv3.core.fuzz.coverage import FunctionRow, write_index
     index = tmp_path / "index.json"
     write_index([FunctionRow("parse", "/src/a.c", 1, 3, 1),
                  FunctionRow("parse", "/src/b.c", 8, 9, 0),
@@ -1990,7 +1992,7 @@ def test_call_graph_preserves_file_identity_and_cites_calls(tmp_path):
 @pytest.mark.skipif(sys.platform != "linux" or not shutil.which("cc"), reason="needs Linux C compiler")
 def test_native_afl_energy_and_mutation_limits(tmp_path, monkeypatch):
     import ctypes
-    from fbv3.build.afl_context import SOURCE, selection_hash
+    from fbv3.harness.build.afl_context import SOURCE, selection_hash
     source, library = tmp_path / "mutator.c", tmp_path / "mutator.so"
     source.write_text(SOURCE)
     subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-Werror", str(source), "-o", str(library)],

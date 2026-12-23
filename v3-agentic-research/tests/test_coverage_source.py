@@ -1,5 +1,5 @@
-from fbv3.fuzz.coverage import FunctionRow, exploration_evidence, write_index
-from fbv3.fuzz.coverage_source import SourceExpressions
+from fbv3.core.fuzz.coverage import FunctionRow, exploration_evidence, write_index
+from fbv3.core.fuzz.coverage_source import SourceExpressions
 
 
 def test_exact_short_circuit_expressions_and_macro_files_keep_measured_facts(tmp_path):
@@ -40,7 +40,7 @@ def test_source_expressions_do_not_read_outside_the_source_tree(tmp_path):
 
 
 def test_long_expressions_are_marked_incomplete_and_file_reads_are_bounded(tmp_path, monkeypatch):
-    from fbv3.fuzz import coverage_source
+    from fbv3.core.fuzz import coverage_source
     (tmp_path / "a.c").write_text("x" * 500 + "\n")
     reader = SourceExpressions(tmp_path)
     assert reader.expression('a.c',[1,1],[1,501]) == {
@@ -50,8 +50,8 @@ def test_long_expressions_are_marked_incomplete_and_file_reads_are_bounded(tmp_p
 
 
 def test_saved_frontier_exposes_the_measured_expression_without_reexport(tmp_path, monkeypatch):
-    from fbv3.tools import server
-    from fbv3.fuzz import coverage
+    from fbv3.agent.tools import server
+    from fbv3.core.fuzz import coverage
     source = tmp_path / "src"
     source.mkdir()
     (source / "a.c").write_text("int parse(int x) { return x > 0; }\n")

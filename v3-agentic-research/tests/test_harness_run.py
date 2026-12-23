@@ -6,13 +6,12 @@ from types import SimpleNamespace
 import pytest
 
 import fbv3.harness.run as harness_run
-from fbv3.config import Task
+from fbv3.common.config import Task
 
 
 def start(monkeypatch, tmp_path, *, stages=("harness", "directed"), left=1000.0, accepts=2):
-    task = Task.from_dict({"name": "t", "project": "p", "builder_image": "img", "stages": list(stages),
-                           "lgs": [{"entry_functions": ["parse"]}], "directed": {"duration_seconds": 300},
-                           "triage": {"enabled": False}})
+    task = Task.from_dict({"name": "t", "project": "p", "language": "c", "backend": "claude,codex", "builder_image": "img", "stages": list(stages),
+                           "lgs": [{"entry_functions": ["parse"]}], "directed": {"duration_seconds": 300}})
     events, seen = [], SimpleNamespace()
     store = SimpleNamespace(
         emit=lambda event, **fields: events.append((event, fields)),
@@ -42,9 +41,9 @@ def start(monkeypatch, tmp_path, *, stages=("harness", "directed"), left=1000.0,
 
 def test_the_first_finished_harness_reserves_directed_time_once(monkeypatch, tmp_path):
     seen, events, pool = start(monkeypatch, tmp_path)
-    assert [name for name, _ in events] == ["harness_budget"]
+    assert [name for name, _ in events] == ["harness_time"]
     deadline, = seen.deadlines  # stage, agents and builds all stop at the same moment
-    assert pool.deadline - deadline == pytest.approx(300, abs=1)
+    assert pool.deadline - deadline == pytest.approx(500, abs=1)  # half of what is left: 300s for directed and 600s for triage are more
     assert seen.stage.stopped is pool.stopped
 
 

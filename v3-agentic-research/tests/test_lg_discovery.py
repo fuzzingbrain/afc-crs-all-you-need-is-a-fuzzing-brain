@@ -4,16 +4,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3 import lg_discovery, threat_model_discovery
-from fbv3.config import Task
-from fbv3.sandbox.workspace import Workspace
-from fbv3.store import Store
-from fbv3.tools import server
+from fbv3.discovery import lg_discovery, threat_model_discovery
+from fbv3.common.config import Task
+from fbv3.common.sandbox.workspace import Workspace
+from fbv3.common.store import Store
+from fbv3.agent.tools import server
 
 
 @pytest.fixture(autouse=True)
 def cache(tmp_path, monkeypatch):
-    monkeypatch.setenv("FBV3_LG_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(lg_discovery, "cache_dir", lambda project: tmp_path / "cache" / project.lower())
     return tmp_path / "cache"
 
 
@@ -98,17 +98,13 @@ def test_existing_fuzzers_are_found_per_language(tmp_path):
     assert lg_discovery.find_fuzzers(src, "java") == ["JsonFuzzer.java"]
 
 
-def test_the_cache_and_known_lgs_override(tmp_path, cache):
+def test_the_cache_is_the_known_lgs(tmp_path, cache):
     task = Task(name="run", project="Lib")
     lg_discovery.remember("Lib", lg(), run_id="r1")
     lg_discovery.remember("Lib", lg(), run_id="r2")  # repeated lines are read once
     (cache / "lib/lgs.jsonl").open("a").write("not json\n")
     rows = lg_discovery.known(task)
     assert [(r["name"], r["origin"]) for r in rows] == [("byte buffer parsing", "cache")]
-    other = tmp_path / "other.jsonl"
-    other.write_text(json.dumps(lg(name="frame decoding", entries=("decode_frame",))) + "\n")
-    task.lg_discovery.known_lgs = str(other)
-    assert [(r["name"], r["origin"]) for r in lg_discovery.known(task)] == [("frame decoding", "known_lgs")]
 
 
 def _discover(tmp_path, monkeypatch, max_lgs, script, **task_fields):
@@ -116,14 +112,15 @@ def _discover(tmp_path, monkeypatch, max_lgs, script, **task_fields):
     ws = Workspace(root / "shared", run_id="run").layout()
     source(ws.path("src"))
     ws.container = "test"
-    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(ws.path("src")),
-                           "stages": ["threat_model_discovery"], "lg_discovery": {"max_lgs": max_lgs}, **task_fields})
+    task = Task.from_dict({"name": "p", "project": "p", "language": "c", "backend": "claude,codex", "source_dir": str(ws.path("src")),
+                           "stages": ["threat_model_discovery"], "max_lgs": max_lgs, **task_fields})
     store = Store(root)
     store.start_run("p", task.to_dict())
 
     class Pool:
         deadline = None
         stopped = threading.Event()
+        over = False
 
         def __init__(self):
             self.calls = []
@@ -159,12 +156,15 @@ def test_each_lg_is_chosen_in_its_own_session_and_cached_at_once(tmp_path, monke
     assert [row["name"] for row in cached] == ["byte buffer parsing", "frame decoding"]
     assert json.loads((cache / "p/fuzzers.json").read_text()) == ["fuzz/parse_fuzzer.c"]
     saved = json.loads((root / "results/threat_model/lgs.json").read_text())
-    assert saved["source"] == "lg_discovery" and saved["method"] == "lg_discovery"
+    assert saved["source"] == "lg_discovery"
     assert [lg["harness"] for lg in saved["lgs"]] == ["byte_buffer_parsing", "frame_decoding"]
     # The next run sees the cache and is told what is already covered.
     result, pool, _ = _discover(tmp_path / "again", monkeypatch, 1,
                                 [lambda srv: srv.submit_lg(None, "x" * 50)])
-    assert "byte buffer parsing" in pool.calls[0]["task"] and not result["lgs"]
+    assert "byte buffer parsing" in pool.calls[0]["task"]
+    # Nothing new is left, so the LGs of earlier runs are explored again.
+    assert [item["name"] for item in result["lgs"]] == ["byte buffer parsing"] and result["status"] == "completed"
+    assert len((cache / "p/lgs.jsonl").read_text().splitlines()) == 2
 
 
 def test_a_session_may_correct_five_rejections(tmp_path, monkeypatch):
@@ -180,10 +180,11 @@ def test_a_session_may_correct_five_rejections(tmp_path, monkeypatch):
     assert len(pool.calls) == 2 and [item["name"] for item in result["lgs"]] == ["byte buffer parsing"]
 
 
-def test_the_loop_ends_when_nothing_is_left_or_after_five_empty_rounds(tmp_path, monkeypatch):
+def test_the_loop_ends_when_nothing_is_left_or_after_five_empty_rounds(tmp_path, monkeypatch, cache):
     reason = "Every remaining function is an internal helper reached only through parse_bytes."
     result, pool, _ = _discover(tmp_path / "a", monkeypatch, 4, [submit(lg()), lambda srv: srv.submit_lg(None, reason)])
     assert len(pool.calls) == 2 and result["status"] == "completed" and "internal helper" in result["end_reason"]
+    (cache / "p/lgs.jsonl").unlink()
     result, pool, _ = _discover(tmp_path / "b", monkeypatch, 3, [lambda srv: None] * 5)
     assert len(pool.calls) == 5 and result["status"] == "incomplete" and not result["harnesses"]
 

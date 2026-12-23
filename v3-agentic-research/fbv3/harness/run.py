@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 
+from fbv3.common import constants
 from fbv3.harness.agents import HarnessAgents
 from fbv3.harness.model import Harness
 from fbv3.harness.stage import HarnessStage
@@ -16,16 +17,15 @@ logger = logging.getLogger(__name__)
 def directed_reserve(task, store, deadline: float) -> float:
     """Once a harness is finished, keep part of the remaining time for directed work."""
     remaining = max(0.0, deadline - time.monotonic())
-    triage = task.triage.reserve_seconds if task.triage.enabled else 0
-    reserve = min(remaining / 2, task.directed.duration_seconds + triage)
-    store.emit("harness_budget", available_seconds=round(remaining - reserve, 2),
+    reserve = min(remaining / 2, task.directed.duration_seconds + constants.TRIAGE_RESERVE_SECONDS)
+    store.emit("harness_time", available_seconds=round(remaining - reserve, 2),
                directed_reserve_seconds=round(reserve, 2))
-    logger.info("harness budget: %.0fs available; %.0fs reserved for directed", remaining - reserve, reserve)
+    logger.info("harness stage: %.0fs available; %.0fs reserved for directed", remaining - reserve, reserve)
     return deadline - reserve
 
 
 def write_harnesses(task, store, pool, ws, harnesses: list[Harness], toolchain, *, run_id: str) -> list[Harness]:
-    from fbv3.triage import harness_faults
+    from fbv3.triage.triage import harness_faults
     agents = HarnessAgents(task, store, pool, ws, toolchain, run_id=run_id, deadline=pool.deadline)
     lock, reserved = threading.Lock(), []
 

@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from fbv3 import summary_ui, terminal_summary
-from fbv3.directed import coverage_compare as compare
-from fbv3.fuzz import coverage
+from fbv3.report import summary_ui, terminal_summary
+from fbv3.core import coverage_compare as compare
+from fbv3.core.fuzz import coverage
 from test_directed_loop import make
 
 
@@ -45,9 +45,6 @@ def test_fresh_seed_replay_separates_provenance_and_preserves_live_corpus(tmp_pa
     (corpus / "engine").write_bytes(b"a")
     (corpus / "seed").write_bytes(b"b")
     (corpus / "mutated").write_bytes(b"c")
-    baseline = run.ws.path("fuzz/baseline/corpus")
-    baseline.mkdir(parents=True)
-    (baseline / "initial").write_bytes(b"a")
     tracker = run.breakthroughs
     tracker.seeds("s1", "breaker", [{"corpus": name, "sha1": hashlib.sha1(b"b").hexdigest()}
                                     for name in ("seed", "mutated")])
@@ -59,8 +56,7 @@ def test_fresh_seed_replay_separates_provenance_and_preserves_live_corpus(tmp_pa
         return [row(name, int(name in hits)) for name in "abc"], {
             "available": len(files), "selected": len(files), "replay_complete": True}, ""
     monkeypatch.setattr(coverage, "isolated_replay", replay)
-    output = tracker.compare("binary", lambda rows: rows, lambda: 100, baseline)
-    assert output["baseline"]["delta"] == 2
+    output = tracker.compare("binary", lambda rows: rows, lambda: 100)
     assert output["seed_replay"]["delta"] == 1
     assert output["seed_replay"]["direct_inputs"] == 1
     assert tracker.records[0]["reproduced"] == [{"name": "b", "file": "a.c"}]
@@ -69,7 +65,6 @@ def test_fresh_seed_replay_separates_provenance_and_preserves_live_corpus(tmp_pa
     summary = {"harness_runs": [{"harness": "parse<x>", "coverage_comparison": output,
                                   "breakthroughs": tracker.records}]}
     rendered = terminal_summary.render(summary)
-    assert "PLAIN FUZZING VS DIRECTED" in rendered and "+200.00%" in rendered
     assert "BREAKER COVERAGE HISTORY" in rendered and "+50.00%" in rendered
     html = summary_ui.hunt_summary(summary)
     assert "parse&lt;x&gt;" in html and "parse<x>" not in html
@@ -79,11 +74,14 @@ def test_fresh_seed_replay_separates_provenance_and_preserves_live_corpus(tmp_pa
 
 def test_incomplete_replay_has_no_percentage(tmp_path, monkeypatch):
     run, _, store = make(tmp_path)
-    run.ws.path("fuzz/global/corpus").mkdir(parents=True, exist_ok=True)
+    corpus = run.ws.path("fuzz/global/corpus")
+    corpus.mkdir(parents=True, exist_ok=True)
+    (corpus / "seed").write_bytes(b"b")
+    run.breakthroughs.seeds("s1", "seed", [{"corpus": "seed", "sha1": hashlib.sha1(b"b").hexdigest()}])
     monkeypatch.setattr(coverage, "isolated_replay", lambda *a, **kw: (
         [row("x")], {"available": 50, "selected": 3, "replay_complete": True}, ""))
-    result = run.breakthroughs.compare("bin", list, lambda: 100, run.ws.path("baseline"))
-    assert "baseline" not in result and "incomplete replay" in result["error"]
+    result = run.breakthroughs.compare("bin", list, lambda: 100)
+    assert "seed_replay" not in result and "incomplete replay" in result["error"]
     store.close()
 
 

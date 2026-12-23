@@ -47,8 +47,6 @@ def test_unchanged_real_hunt_continues_without_repeating_model_setup():
     assert completed, "the external case has no completed function analysis to preserve"
     backend = case["backend"]
     assert backend in {"claude", "codex", "local"}
-    duration = case.get("duration_seconds", 900)
-    assert type(duration) is int and 0 < duration <= 900
     assert not case.get("daybreak") or backend == "codex"
     prefix = case.get("cli")
     assert prefix is None or isinstance(prefix, list) and prefix and all(isinstance(arg, str) for arg in prefix)
@@ -59,10 +57,8 @@ def test_unchanged_real_hunt_continues_without_repeating_model_setup():
     def invoke(*args, **kwargs):
         return run_cli(*args, prefix=prefix, log_path=log, **kwargs)
 
-    process = invoke("resume", parent, "--budget", "20", "--duration", str(duration), "--mode", "directed",
-        "--profile", "small", "--backend", backend, "--set", "agents.fallback=false",
-        "--set", "directed.planning_mode=auto",
-        "--set", "directed.reuse_completed_analysis=true",
+    process = invoke("resume", parent, "--time-limit", "20m", "--mode", "directed",
+        "--profile", "small", "--backend", backend,
         *(["--local-url", case["local_url"]] if case.get("local_url") else []),
         *(["--local-model", case["local_model"]] if case.get("local_model") else []),
         *(["--daybreak"] if case.get("daybreak") else []), "-o", run, timeout=1320, expected=None)

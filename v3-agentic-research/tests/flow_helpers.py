@@ -7,10 +7,22 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from fbv3.config import Task
-from fbv3.harness.environment import CLANG_IMAGE
-from fbv3.jvm.toolchain import IMAGE as JAZZER_IMAGE
-from fbv3.runtime.session import SessionResult
+from fbv3.common.config import Task
+from fbv3.harness.build.environment import CLANG_IMAGE
+from fbv3.harness.build.jvm.toolchain import IMAGE as JAZZER_IMAGE
+from fbv3.agent.session import SessionResult
+
+def fixed(settings: dict) -> dict:
+    """Set the constants named in ``settings`` (in lower case) for this test; the rest are settings of a stage."""
+    from fbv3.common import constants
+    rest = {}
+    for name, value in settings.items():
+        if hasattr(constants, name.upper()):
+            setattr(constants, name.upper(), value)
+        else:
+            rest[name] = value
+    return rest
+
 
 C_LIBRARY = """#include <stddef.h>
 #include <stdlib.h>
@@ -105,14 +117,15 @@ class ScriptedPool:
         self.sessions, self.lock = [], threading.Lock()
 
     def run(self, role, *, task, subject, ctx, conversation=None, **_):
-        kind = ctx["submission_role"]
+        kind = ctx.get("submission_role") or role
         with self.lock:
             number = len(self.sessions)
             self.sessions.append((kind, subject, task, bool(conversation and conversation.started)))
         out = self.root / "sessions" / str(number) / "out"
         out.mkdir(parents=True)
-        saved, value = getattr(self, kind)(subject, ctx, out)
-        (out / saved).write_text(json.dumps(value))
+        if hasattr(self, kind):  # the others, such as those of the triage, hand in nothing
+            saved, value = getattr(self, kind)(subject, ctx, out)
+            (out / saved).write_text(json.dumps(value))
         if conversation is not None and not conversation.started:
             conversation.backend, conversation.history_id = "local", str(number)
         return SessionResult(str(number), role, "local", "completed", session_dir=str(out.parent))
@@ -161,11 +174,13 @@ def make_task(name, source, names, **changes):
         (source / path).parent.mkdir(parents=True, exist_ok=True)
         (source / path).write_text(text)
     value = {
-        "name": "flow", "project": "parser", "language": name, "source_dir": str(source), "stages": ["harness"],
+        "name": "flow", "project": "parser", "language": name, "backend": "claude,codex", "source_dir": str(source), "stages": ["harness"],
         "lgs": [{"name": n, "entry_functions": [language.entries[n]]} for n in names],
         "harness": {"smoke_seconds": 5, "build_memory_mb": 1024, "build_cpus": 1,
                     "sanitizers": ["address", "undefined"] if name == "c" else ["address"]},
-        "directed": {"fuzzer_memory_mb": 1024, "fuzzer_cpus": 1, "rss_limit_mb": 512}, "triage": {"enabled": False}}
+        "directed": {"fuzzer_memory_mb": 1024, "fuzzer_cpus": 1, "rss_limit_mb": 512}}
     for key, change in changes.items():
         value[key] = {**value[key], **change} if isinstance(change, dict) else change
+    for stage in ("harness", "directed"):
+        value[stage] = fixed(value[stage])
     return Task.from_dict(value)

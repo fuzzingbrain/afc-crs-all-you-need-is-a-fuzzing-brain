@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from fbv3.jvm.branch_details import parse
+from fbv3.core.jvm.branch_details import parse
 
 
 def test_branch_receipt_binds_original_bytes_and_rejects_partial_or_duplicate_edges(tmp_path):
@@ -51,8 +51,8 @@ def test_edge_identity_keeps_canonical_unicode_method_encoding(tmp_path):
 
 
 def test_branch_inventory_is_checked_on_every_read(tmp_path):
-    from fbv3.jvm.branch_details import inventory_bytes
-    from fbv3.jvm.guidance import Ledger
+    from fbv3.core.jvm.branch_details import inventory_bytes
+    from fbv3.core.jvm.guidance import Ledger
     records = [{"id": "a" * 64, "line": 7, "file": "É.java"}]
     raw = inventory_bytes(records)
     identity = hashlib.sha256(raw).hexdigest()
@@ -72,8 +72,8 @@ def test_branch_inventory_is_checked_on_every_read(tmp_path):
 
 
 def test_branch_record_cache_rechecks_inventory_and_is_bounded(tmp_path, monkeypatch):
-    from fbv3.jvm import guidance
-    from fbv3.jvm.branch_details import inventory_bytes
+    from fbv3.core.jvm import guidance
+    from fbv3.core.jvm.branch_details import inventory_bytes
     rows = [{"id": "a" * 64, "line": 7, "file": "Parser.java"},
             {"id": "b" * 64, "line": 8, "file": "Parser.java"}]
     raw = inventory_bytes(rows)
@@ -169,7 +169,7 @@ def test_source_mapped_branch_receipts_keep_edge_identity_and_unresolved_evidenc
 
 
 def test_condition_transitions_need_one_source_location_and_edge_identity():
-    from fbv3.jvm.guidance import Ledger, condition_observation, mutation_observation
+    from fbv3.core.jvm.guidance import Ledger, condition_observation, mutation_observation
     edge = {"id": "a" * 64, "function": "p.A.run(I)I", "file": "A.kt", "line": 7, "bytecode_line": 11,
         "class_sha256": "b" * 64, "instruction": 3, "opcode": "IFEQ", "edge": 0,
         "destination": 4, "kind": "fallthrough"}
@@ -190,8 +190,8 @@ def test_condition_transitions_need_one_source_location_and_edge_identity():
 
 
 def test_compact_branch_inventory_is_shared_across_measurements_and_retained_receipts_are_checked(tmp_path):
-    from fbv3.jvm.branch_details import SOURCE, compact, inventory, inventory_bytes, retained
-    from fbv3.jvm.branch_tool import VALIDATED_FILES
+    from fbv3.core.jvm.branch_details import SOURCE, compact, inventory, inventory_bytes, retained
+    from fbv3.core.jvm.branch_tool import VALIDATED_FILES
     encode = lambda value: base64.b64encode(value.encode()).decode()
     owner, method = encode("p/Parser"), encode("read(I)I")
     receipt = ("V\t3\t8\t8\nC\t" + owner + "\t" + "a" * 64 + "\t" + encode("Parser.java") + "\t" + encode("/out/p/Parser.class")
@@ -223,7 +223,7 @@ def test_compact_branch_inventory_is_shared_across_measurements_and_retained_rec
 
 
 def test_branch_tool_cache_verifies_runtime_and_compiled_files(tmp_path):
-    from fbv3.jvm.branch_tool import VALIDATED_FILES, ensure
+    from fbv3.core.jvm.branch_tool import VALIDATED_FILES, ensure
     calls = []
     def run(argv, mounts=()):
         calls.append(argv)
@@ -250,7 +250,7 @@ def test_branch_tool_cache_verifies_runtime_and_compiled_files(tmp_path):
 
 
 def test_every_validated_engine_gets_the_precise_analysis(tmp_path):
-    from fbv3.jvm import branch_tool
+    from fbv3.core.jvm import branch_tool
     checked = branch_tool.VALIDATED_ENGINES[-1]
     assert branch_tool.validated_engine(checked)
     assert not branch_tool.validated_engine({**checked, "/opt/jazzer/jazzer": "0" * 64})

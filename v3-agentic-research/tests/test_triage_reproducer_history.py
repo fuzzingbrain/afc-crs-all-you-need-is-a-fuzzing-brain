@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from fbv3 import policy
-from fbv3.triage import bundle_fingerprint, previous_reviewed_reproducer
+from fbv3.discovery import policy
+from fbv3.triage.triage import bundle_fingerprint, previous_reviewed_reproducer
 
 
 def test_reproducer_history_requires_same_input_source_and_intact_review(tmp_path):
