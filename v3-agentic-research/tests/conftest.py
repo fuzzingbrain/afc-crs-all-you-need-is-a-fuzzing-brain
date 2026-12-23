@@ -6,11 +6,12 @@ from business_helpers import retain_acceptance_evidence
 
 
 @pytest.fixture(autouse=True)
-def isolate_unit_resource_defaults(request, monkeypatch):
-    """Unit cases set their own limits; real workloads keep the user's caps."""
+def isolate_unit_cases(request, monkeypatch, tmp_path_factory):
+    """Unit cases set their own limits and never touch the user's data; real workloads keep the user's caps."""
     if not any(request.node.get_closest_marker(marker) for marker in ("docker", "agent", "browser")):
         for name in ("FBV3_RESOURCE_PROFILE", "FBV3_DOCKER_MEMORY_MB", "FBV3_DOCKER_CPUS"):
             monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
 
 
 @pytest.fixture(autouse=True)
