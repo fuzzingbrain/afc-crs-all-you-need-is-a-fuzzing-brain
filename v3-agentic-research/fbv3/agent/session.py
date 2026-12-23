@@ -78,8 +78,6 @@ def security_refusal(text: str, *, error_channel: bool = False) -> bool:
             or bool(re.search(r"\bi (?:am unable to|cannot|can't|will not|won't|am not able to) "
                               r"(?:assist|help|provide|create|generate|develop)\b", value)))
 
-STATUSES = ("completed", "max_turns", "timeout", "rate_limited", "content_filtered", "auth_error",
-            "error", "skipped", "cancelled")
 
 
 @dataclass
@@ -105,7 +103,7 @@ class SessionResult:
     session_id: str
     role: str
     backend: str
-    status: str
+    status: str  # completed | max_turns | timeout | rate_limited | content_filtered | auth_error | error | skipped | cancelled
     error: str = ""
     duration_s: float = 0.0
     turns: int = 0

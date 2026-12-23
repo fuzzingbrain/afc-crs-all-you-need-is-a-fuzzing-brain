@@ -57,7 +57,6 @@ class SmokePlan:
     cap_mb: int  # memory cap of each smoke container
     cpus: float
     budget_mb: int  # total the running smokes' caps may add up to
-    limited_by: str  # what set ``slots``: parallelism | targets | memory | cpus
 
 
 def plan(task, count: int, *, available_mb: Callable[[], int | None] = host_available_mb,
@@ -72,10 +71,8 @@ def plan(task, count: int, *, available_mb: Callable[[], int | None] = host_avai
     budget = int(min(known) * HOST_SHARE) if known else cap_mb
     by_memory = max(1, budget // cap_mb)
     by_cpu = max(1, int((os.cpu_count() or 1) // max(cpus, 0.01)))
-    limits = {"parallelism": max(1, hc.smoke_parallelism), "targets": max(1, count),
-              "memory": by_memory, "cpus": by_cpu}
-    reason = min(limits, key=lambda name: limits[name])
-    return SmokePlan(slots=limits[reason], cap_mb=cap_mb, cpus=cpus, budget_mb=budget, limited_by=reason)
+    slots = min(max(1, hc.smoke_parallelism), max(1, count), by_memory, by_cpu)
+    return SmokePlan(slots=slots, cap_mb=cap_mb, cpus=cpus, budget_mb=budget)
 
 
 class Admission:
@@ -87,7 +84,6 @@ class Admission:
         self.available_mb, self.margin_mb = available_mb, margin_mb
         self._running_mb = 0
         self._cond = threading.Condition()
-        self.waited = 0
 
     def _room(self) -> bool:
         if self._running_mb == 0:
@@ -100,13 +96,10 @@ class Admission:
     @contextmanager
     def slot(self):
         with self._cond:
-            waiting = False
             while not self._room():
                 if self.stopped is not None and self.stopped.is_set():
                     break
-                waiting = True
                 self._cond.wait(POLL_S)
-            self.waited += waiting
             self._running_mb += self.plan.cap_mb
         try:
             yield

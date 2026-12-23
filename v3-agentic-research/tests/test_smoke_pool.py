@@ -21,26 +21,26 @@ def test_the_cap_gives_each_smoke_the_rss_limit_it_has_alone():
     assert p.cap_mb == 2400  # 1800 / 0.75, so docker.rss_limit still allows 1800
 
 
-@pytest.mark.parametrize("available,engine,expected,why", [
-    (40000, 50000, 8, "memory"),     # half of 40000 = 20000 -> 8 caps of 2400
-    (10000, 50000, 2, "memory"),     # a loaded host gets fewer
-    (60000, 20000, 4, "memory"),     # the engine's own limit counts too
-    (None, None, 1, "memory"),       # nothing known: one at a time, as before
-    (1000, 1000, 1, "memory"),       # never below one
+@pytest.mark.parametrize("available,engine,expected", [
+    (40000, 50000, 8),     # half of 40000 = 20000 -> 8 caps of 2400
+    (10000, 50000, 2),     # a loaded host gets fewer
+    (60000, 20000, 4),     # the engine's own limit counts too
+    (None, None, 1),       # nothing known: one at a time, as before
+    (1000, 1000, 1),       # never below one
 ])
-def test_the_slots_follow_the_memory_the_host_can_give(available, engine, expected, why, monkeypatch):
+def test_the_slots_follow_the_memory_the_host_can_give(available, engine, expected, monkeypatch):
     monkeypatch.setattr(smoke_pool.os, "cpu_count", lambda: 64)
     p = plan(task(smoke_parallelism=50), 50, available_mb=lambda: available, engine_mb=lambda: engine)
-    assert p.slots == expected and p.limited_by == why
+    assert p.slots == expected
 
 
 def test_the_other_limits_apply_too(monkeypatch):
     monkeypatch.setattr(smoke_pool.os, "cpu_count", lambda: 64)
     rich = dict(available_mb=lambda: 400000, engine_mb=lambda: 400000)
-    assert plan(task(smoke_parallelism=3), 20, **rich).limited_by == "parallelism"
+    assert plan(task(smoke_parallelism=3), 20, **rich).slots == 3
     assert plan(task(smoke_parallelism=10), 4, **rich).slots == 4
     monkeypatch.setattr(smoke_pool.os, "cpu_count", lambda: 2)
-    assert plan(task(smoke_parallelism=10), 20, **rich) .limited_by == "cpus"
+    assert plan(task(smoke_parallelism=10), 20, **rich).slots == 2
 
 
 def test_the_small_profile_runs_one_smoke_at_a_time(monkeypatch):
@@ -50,7 +50,7 @@ def test_the_small_profile_runs_one_smoke_at_a_time(monkeypatch):
 
 
 def _plan(slots=4, cap=1000, budget=3500):
-    return SmokePlan(slots=slots, cap_mb=cap, cpus=1.0, budget_mb=budget, limited_by="memory")
+    return SmokePlan(slots=slots, cap_mb=cap, cpus=1.0, budget_mb=budget)
 
 
 def _run_many(admission, count, hold=0.05):
@@ -94,7 +94,7 @@ def test_admission_waits_while_the_host_is_short_of_memory_and_resumes_when_it_r
     free[0] = 50000
     first.join(5)
     second.join(5)
-    assert len(started) == 2 and admission.waited == 1
+    assert len(started) == 2
 
 
 def test_admission_always_lets_one_run_even_on_a_starved_host():

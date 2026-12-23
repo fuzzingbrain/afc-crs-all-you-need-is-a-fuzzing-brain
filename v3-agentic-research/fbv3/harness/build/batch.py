@@ -228,7 +228,7 @@ def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engin
     unexplained = proc.returncode and not (explained or (not links and any(errors.values())))
     for item in items:
         marked = matches[item.harness]
-        result = HarnessBuild(False, sanitizer, str(out), binaries=marked, log_path=str(log_path))
+        result = HarnessBuild(False, sanitizer, str(out), log_path=str(log_path))
         results[item.harness] = result
         if infra:
             result.infra = result.error = infra

@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
-PENDING, ACCEPTED, FAILED, DEFERRED = STATUSES = ("pending", "accepted", "failed", "deferred")
+PENDING, ACCEPTED, FAILED, DEFERRED = ("pending", "accepted", "failed", "deferred")
 WRITE, BUILD, ADVERSARIAL_PROBING, CHANGE = "write", "build", "adversarial_probing", "change"  # what a pending harness does next
 
 

@@ -71,11 +71,10 @@ def build(tmp_path, source, harness_path=HARNESS_PATH, **kw):
                          memory_mb=6144, cpus=2.0, **kw)
 
 
-def test_the_projects_own_build_compiles_a_candidate_harness(tmp_path):
+def test_the_projects_own_build_compiles_the_harness(tmp_path):
     res = build(tmp_path, HARNESS)
     assert res.ok, res.feedback()
     assert res.binary and (tmp_path / "build" / "out" / res.binary).is_file()
-    assert res.binary in res.binaries
 
 
 def test_sanitizer_address_layout_is_allowed_without_disabling_seccomp():

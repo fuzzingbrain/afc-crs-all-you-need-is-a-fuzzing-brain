@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -35,8 +35,7 @@ class BuildResult:
     ok: bool
     sanitizer: str
     out_dir: str
-    binary: str = ""  # the fuzz target built from the candidate source
-    binaries: list[str] = field(default_factory=list)  # every fuzz target in /out
+    binary: str = ""  # the fuzz target built from the harness source
     error: str = ""
     infra: str = ""  # set when the failure is not the harness's fault
     log_excerpt: str = ""
