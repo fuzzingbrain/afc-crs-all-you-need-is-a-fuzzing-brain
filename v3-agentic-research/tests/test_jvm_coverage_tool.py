@@ -33,7 +33,8 @@ def test_compiled_report_cache_rechecks_source_and_class_bytes(tmp_path):
 def test_compile_failure_falls_back_to_the_original_source_report(tmp_path, monkeypatch):
     import zipfile
     build, output = tmp_path / "build", tmp_path / "output"
-    build.mkdir(); output.mkdir()
+    build.mkdir()
+    output.mkdir()
     with zipfile.ZipFile(build / "project.jar", "w") as archive:
         archive.writestr("META-INF/versions/11/p/Api.class", b"versioned")
     monkeypatch.setattr(coverage_tool, "ensure", lambda *args: (None, {"status": "unavailable", "reason": "compiler unavailable"}))

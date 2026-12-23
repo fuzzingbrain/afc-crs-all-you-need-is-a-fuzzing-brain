@@ -6,7 +6,8 @@ from fbv3.core.jvm.class_info import FORMAT, launcher, parse
 
 
 def test_class_inspection_requires_complete_matching_member_inventory():
-    enc = lambda value: base64.b64encode(value.encode()).decode()
+    def enc(value):
+        return base64.b64encode(value.encode()).decode()
     header = "H\t" + FORMAT + "\t21\t" + enc("p.C") + "\t" + enc("file:/out/p/C.class") + "\t" + "a" * 64 + "\tpublic\t"
     header += "\t" + enc("java.lang.Object") + "\t" + enc("java.util.List,java.io.Serializable") + "\t1\n"
     row = "C\t" + enc("p.C") + "\t" + enc("<init>") + "\t" + enc("(Ljava/lang/String;)V") + "\t1\t\n"

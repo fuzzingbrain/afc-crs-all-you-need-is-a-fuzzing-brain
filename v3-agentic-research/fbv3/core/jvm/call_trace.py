@@ -195,7 +195,8 @@ def source(value: dict) -> str:
     lines = []
     entry = _phase(value) == "entry"
     for index, row in enumerate(value["methods"]):
-        strings = lambda values: ",".join(json.dumps(v, ensure_ascii=True) for v in values)
+        def strings(values):
+            return ",".join(json.dumps(v, ensure_ascii=True) for v in values)
         lines += [" @MethodHook(type=HookType." + ("BEFORE" if entry else "AFTER") + ",targetClassName=" + json.dumps(row["owner"])
             + ",targetMethod=" + json.dumps(row["member"]) + ",targetMethodDescriptor=" + json.dumps(row["descriptor"])
             + ",additionalClassesToHook={" + strings(row["additional_callers"]) + "})",

@@ -42,7 +42,8 @@ def _edge_ids(path: Path, records: list[dict]) -> list[str | None]:
     """Bind raw edge positions to the independently decoded selected inventory."""
     selected = {row["id"] for row in records}
     classes, result, found = {}, [], set()
-    text = lambda value: base64.b64decode(value, validate=True).decode("utf-8")
+    def text(value):
+        return base64.b64decode(value, validate=True).decode("utf-8")
     for line in _raw(path).decode("ascii").splitlines():
         fields = line.split("\t")
         if fields[0] == "C":

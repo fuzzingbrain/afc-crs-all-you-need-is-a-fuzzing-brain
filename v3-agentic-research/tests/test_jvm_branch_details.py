@@ -11,7 +11,8 @@ from fbv3.core.jvm.branch_details import parse
 
 
 def test_branch_receipt_binds_original_bytes_and_rejects_partial_or_duplicate_edges(tmp_path):
-    encode = lambda value: base64.b64encode(value.encode()).decode()
+    def encode(value):
+        return base64.b64encode(value.encode()).decode()
     owner, method = encode("p/Parser"), encode("read(I)I")
     receipt = ("V\t3\t8\t8\nC\t" + owner + "\t" + "a" * 64 + "\t" + encode("Parser.java") + "\t" + encode("/out/project/p/Parser.class")
         + "\t\nD\t" + owner + "\t" + method + "\t3\t" + encode("3\t153\t" + encode("instruction=4")) + "\n"
@@ -35,7 +36,8 @@ def test_branch_receipt_binds_original_bytes_and_rejects_partial_or_duplicate_ed
 
 
 def test_edge_identity_keeps_canonical_unicode_method_encoding(tmp_path):
-    encode = lambda value: base64.b64encode(value.encode()).decode()
+    def encode(value):
+        return base64.b64encode(value.encode()).decode()
     owner, method = "p/É", "read$µ([Ljava/lang/String;)I"
     name = owner.replace("/", ".") + "." + method
     receipt = ("V\t3\t8\t8\nC\t" + encode(owner) + "\t" + "a" * 64 + "\t" + encode("É.java")
@@ -111,7 +113,8 @@ def test_branch_record_cache_rechecks_inventory_and_is_bounded(tmp_path, monkeyp
 
 
 def test_instruction_context_preserves_edge_ids_and_requires_a_bound_complete_window(tmp_path):
-    encode = lambda value: base64.b64encode(value.encode()).decode()
+    def encode(value):
+        return base64.b64encode(value.encode()).decode()
     owner, method = encode("p/Parser"), encode("read(I)I")
     prefix = "C\t" + owner + "\t" + "a" * 64 + "\t" + encode("Parser.java") + "\t" + encode("/out/Parser.class") + "\t\n"
     branch = "B\t" + owner + "\t" + method + "\t2\t7\t162\t1\t5\t0\tjump\t\n"
@@ -135,7 +138,8 @@ def test_instruction_context_preserves_edge_ids_and_requires_a_bound_complete_wi
 
 
 def test_source_mapped_branch_receipts_keep_edge_identity_and_unresolved_evidence(tmp_path):
-    encode = lambda value: base64.b64encode(value.encode()).decode()
+    def encode(value):
+        return base64.b64encode(value.encode()).decode()
     (tmp_path / "A.kt").write_text("// source\n" * 10)
     owner, method = encode("p/A"), encode("run(I)I")
     prefix = "C\t" + owner + "\t" + "a" * 64 + "\t" + encode("A.kt") + "\t" + encode("/out/A.class")
@@ -192,7 +196,8 @@ def test_condition_transitions_need_one_source_location_and_edge_identity():
 def test_compact_branch_inventory_is_shared_across_measurements_and_retained_receipts_are_checked(tmp_path):
     from fbv3.core.jvm.branch_details import SOURCE, compact, inventory, inventory_bytes, retained
     from fbv3.core.jvm.branch_tool import VALIDATED_FILES
-    encode = lambda value: base64.b64encode(value.encode()).decode()
+    def encode(value):
+        return base64.b64encode(value.encode()).decode()
     owner, method = encode("p/Parser"), encode("read(I)I")
     receipt = ("V\t3\t8\t8\nC\t" + owner + "\t" + "a" * 64 + "\t" + encode("Parser.java") + "\t" + encode("/out/p/Parser.class")
         + "\t\nD\t" + owner + "\t" + method + "\t3\t" + encode("3\t153\t" + encode("instruction=4")) + "\n"
@@ -244,7 +249,8 @@ def test_branch_tool_cache_verifies_runtime_and_compiled_files(tmp_path):
     assert (path / "classes/helper.class").read_bytes() == b"compiled tool"
     assert len(list(path.parent.glob(path.name + ".replaced-*"))) == 1
     unknown = {**cfg, "image": "sha256:" + "b" * 64}
-    no_hashes = lambda argv: subprocess.CompletedProcess(argv, 0, b"", b"")
+    def no_hashes(argv):
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
     assert ensure(unknown, no_hashes, time.monotonic() + 60)[1]["status"] == "unavailable"
     assert ensure({**cfg, "image": "mutable-tag"}, run, time.monotonic() + 60)[0] is None
 

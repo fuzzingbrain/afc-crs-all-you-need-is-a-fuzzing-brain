@@ -15,7 +15,8 @@ FIELDS = ("id", "function_name", "function_file", "status", "finder_score", "sco
 def snapshot(rows: list[dict], method: dict, runtime_sha256: str, path: Path, *, limit: int = 6) -> dict:
     complete = [{key: row.get(key) for key in FIELDS} for row in rows]
     save(path, {"format": FORMAT, "runtime_sha256": runtime_sha256, "hypotheses": complete})
-    owner = lambda name: (name or "").partition("(")[0].rpartition(".")[0]
+    def owner(name):
+        return (name or "").partition("(")[0].rpartition(".")[0]
     ranked = sorted(complete, key=lambda row: (
         row.get("function_file") != method.get("file"), owner(row.get("function_name")) != owner(method.get("name")),
         -float(row.get("score") if row.get("score") is not None else row.get("finder_score") or 0),

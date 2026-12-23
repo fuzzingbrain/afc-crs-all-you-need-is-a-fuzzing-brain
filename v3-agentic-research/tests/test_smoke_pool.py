@@ -84,13 +84,16 @@ def test_admission_waits_while_the_host_is_short_of_memory_and_resumes_when_it_r
         with admission.slot():
             started.append(time.monotonic())
             time.sleep(0.3)
-    first = threading.Thread(target=one); first.start()
+    first = threading.Thread(target=one)
+    first.start()
     time.sleep(0.1)
-    second = threading.Thread(target=one); second.start()
+    second = threading.Thread(target=one)
+    second.start()
     time.sleep(0.15)
     assert len(started) == 1  # the first ran alone; the second is held back by the host check
     free[0] = 50000
-    first.join(5); second.join(5)
+    first.join(5)
+    second.join(5)
     assert len(started) == 2 and admission.waited == 1
 
 
@@ -107,7 +110,8 @@ def test_a_stopped_run_does_not_wait_for_memory():
         def other():
             with admission.slot():
                 done.set()
-        thread = threading.Thread(target=other); thread.start()
+        thread = threading.Thread(target=other)
+        thread.start()
         assert done.wait(5)
     thread.join(5)
 
@@ -115,7 +119,8 @@ def test_a_stopped_run_does_not_wait_for_memory():
 def test_the_container_has_its_own_memory_cap_and_a_read_only_workspace(tmp_path, monkeypatch):
     from fbv3.common.sandbox import docker
     ws = SimpleNamespace(container="fbv3-ws-x", root=tmp_path)
-    (tmp_path / "logs").mkdir(); (tmp_path / "src").mkdir()
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "src").mkdir()
     seen = {}
     monkeypatch.setattr(docker, "run", lambda argv, **kw: SimpleNamespace(returncode=0, stdout=b"sha256:" + b"a" * 64 + b"\n", stderr=b""))
     def container(argv, **kw):

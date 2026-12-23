@@ -697,7 +697,8 @@ def run_mutation(ctx, ledger, mutator, parent, command, timeout):
     if script.read_text() != mutator["code"]:
         raise ValueError("saved JVM mutator changed")
     work = Path(tempfile.mkdtemp(prefix="jvm-mutation-", dir=ledger.workspace / "coverage"))
-    to_container = lambda p: "/ws/" + p.relative_to(ledger.workspace).as_posix()
+    def to_container(p):
+        return "/ws/" + p.relative_to(ledger.workspace).as_posix()
     trial = {"mutator_id": mutator["id"], "parent_sha256": parent, "new_features": 0}
     if previous is not None:
         trial["measurement_recovery"] = {"previous_trial": previous, "previous_trial_sha256": key(previous)}

@@ -38,7 +38,8 @@ def _paths(graph, roots):
 def analysis_queue(methods, entries=(), graph=None):
     """Keep static path candidates distinct from actual runtime reachability."""
     selected = set(entries)
-    owner = lambda name: name.partition("(")[0].rsplit(".", 1)[0]
+    def owner(name):
+        return name.partition("(")[0].rsplit(".", 1)[0]
     reached = {owner(row["name"]) for row in methods if row["covered"]}
     indexed = (graph or {}).get("methods", {})
     roots = {name for name in indexed if selected_method(name, selected)}

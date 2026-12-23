@@ -127,18 +127,21 @@ def test_exact_measurement_checks_the_complete_runtime_before_publication(tmp_pa
             selected.write_bytes(b"changed runtime")
         return measurement(), ""
     monkeypatch.setattr(seed_coverage,"measure",run)
-    host = lambda value:tmp_path / value.removeprefix("/ws/")
+    def host(value):
+        return tmp_path / value.removeprefix("/ws/")
     if route == "worker":
         worker = RuntimeGuidance.__new__(RuntimeGuidance)
         worker.ws = SimpleNamespace(root=tmp_path,to_host=host,to_container=str)
         worker.store,worker.manifest = store,manifest
         worker.run = SimpleNamespace(harness=SimpleNamespace(binary="fuzz"))
         worker._left = lambda:100
-        execute = lambda:worker.measure(b"input")
+        def execute():
+            return worker.measure(b"input")
     else:
         server = SimpleNamespace(CTX={"coverage_bin":"/ws/out/coverage/fuzz"},
             _ws_root=lambda:tmp_path,_to_host=host,_to_container=str,_tool_timeout=lambda limit:limit)
-        execute = lambda:context_guidance.ensure_seed(server,store,b"input")
+        def execute():
+            return context_guidance.ensure_seed(server,store,b"input")
     if changed:
         with pytest.raises(ValueError,match="coverage (binary|runtime) changed"):
             execute()
@@ -436,11 +439,16 @@ def test_mutation_line_gains_are_checked_against_both_measured_inputs(tmp_path, 
     store.record_attempt(mutator, parent, result)
     assert store.publish(tmp_path / "good")["gains"] == 1
     assert ContextStore(tmp_path / "continued",store.identity).restore_from(tmp_path / "original")
-    if change == "false_claim": result["target_line_newly_reached"] = False
-    elif change == "non_boolean": result["target_line_newly_reached"] = 1
-    elif change == "unmeasured_child": result["child_sha256"] = store.stage_input(b"unmeasured")
-    elif change == "negative_features": result["new_features"] = -1
-    else: result["new_features"] = True
+    if change == "false_claim":
+        result["target_line_newly_reached"] = False
+    elif change == "non_boolean":
+        result["target_line_newly_reached"] = 1
+    elif change == "unmeasured_child":
+        result["child_sha256"] = store.stage_input(b"unmeasured")
+    elif change == "negative_features":
+        result["new_features"] = -1
+    else:
+        result["new_features"] = True
     with store.connect() as db:
         db.execute("UPDATE attempts SET result=?", (canonical(result),))
     with pytest.raises(ValueError, match="saved mutation (line observation|feature gain)"):
@@ -685,7 +693,8 @@ def test_mutation_execution_logs_survive_publication_and_resume_without_child_co
         crashed=status=="crash",mutator_id=mutator)
     result={"child_sha256":child,"exit_code":code,"crash_class":fault,"execution_witness":key,
             "sanitizer_runtime":runtime,"crashed":status=="crash"}
-    if status=="incomplete":result.update(error="replay timed out",error_kind="infrastructure")
+    if status=="incomplete":
+        result.update(error="replay timed out",error_kind="infrastructure")
     store.record_attempt(mutator,parent,result)
     assert store.seed(child) is None
     published=tmp_path/"published"
@@ -825,7 +834,8 @@ def test_mutator_status_limits_definitions_before_loading_them(tmp_path, monkeyp
     checked = []
     original = module.checked_definition
     def observe(text, key, kind, *args):
-        if kind == "context mutator":checked.append(key)
+        if kind == "context mutator":
+            checked.append(key)
         return original(text, key, kind, *args)
     monkeypatch.setattr(module, "checked_definition", observe)
     session = SimpleNamespace(CTX={"context_identity":store.identity}, _ws_root=lambda:tmp_path)
@@ -1127,7 +1137,8 @@ def test_complete_runtime_repair_requires_its_checked_execution_witness(tmp_path
     seeds = [store.add_seed(str(i).encode(),measurement()) for i in range(3)]
     context = store.add_context({"location":{"file":"a.c","line":2},"seed_sha256":seeds[0]})
     broken = store.add_mutator(context,{"code":"def mutate(seed): return seed[0]+b'x'"})
-    for seed in seeds:store.record_attempt(broken,seed,{"error":"TypeError", "error_kind":"mutator"})
+    for seed in seeds:
+        store.record_attempt(broken,seed,{"error":"TypeError", "error_kind":"mutator"})
     replacement = store.add_mutator(context,{"code":"def mutate(seed): return seed+b'x'", "replaces_mutator_id":broken})
     child = store.stage_input(b"changed input")
     runtime = {"binary_sha256":"1"*64, "runtime_sha256":"2"*64}
@@ -1135,14 +1146,18 @@ def test_complete_runtime_repair_requires_its_checked_execution_witness(tmp_path
         manifest=manifest,runtime=runtime,output="clean target exit",exit_code=0,crash_class="",crashed=False,
         mutator_id=broken if damage=="wrong_mutator" else replacement)
     result = {"child_sha256":child, "sanitizer_runtime":runtime, "exit_code":0, "crash_class":""}
-    if damage != "missing":result["execution_witness"] = witness
-    if damage == "changed_result":result.update(exit_code=1,crashed=True)
+    if damage != "missing":
+        result["execution_witness"] = witness
+    if damage == "changed_result":
+        result.update(exit_code=1,crashed=True)
     if damage == "changed_log":
         record=store.execution_witness(witness,child)
         (store.root/'execution-witnesses/logs'/(record['output_log_sha256']+'.log')).write_text('modified')
     store.record_attempt(replacement,seeds[0],result)
-    if damage == "none":assert store.repair_candidates() == []
-    elif damage == "missing":assert [row['mutator_id'] for row in store.repair_candidates()] == [broken]
+    if damage == "none":
+        assert store.repair_candidates() == []
+    elif damage == "missing":
+        assert [row['mutator_id'] for row in store.repair_candidates()] == [broken]
     else:
         with pytest.raises(ValueError,match="witness|log was modified"):
             store.repair_candidates()
@@ -1677,8 +1692,10 @@ def test_mutation_replay_binds_parent_script_and_executed_child(tmp_path, change
         calls.append(argv)
         if argv[0]=="python3":
             Path(argv[-1]).write_bytes(b"input!")
-            if changed=="parent_during":Path(argv[-2]).write_bytes(b"other input")
-            if changed=="script_during":Path(argv[-3]).write_text("def mutate(seed): return b'other'")
+            if changed=="parent_during":
+                Path(argv[-2]).write_bytes(b"other input")
+            if changed=="script_during":
+                Path(argv[-3]).write_text("def mutate(seed): return b'other'")
             return subprocess.CompletedProcess(argv,0,json.dumps({'ok':True,'size':Path(argv[-1]).stat().st_size}).encode(),b'')
         store.input_path(digest(b"input!")).write_bytes(b"different executed input")
         return subprocess.CompletedProcess(argv,1,b'',b'ERROR: AddressSanitizer: heap-buffer-overflow')
@@ -1689,7 +1706,8 @@ def test_mutation_replay_binds_parent_script_and_executed_child(tmp_path, change
     worker._left=lambda:100
     worker.run=SimpleNamespace(harness=SimpleNamespace(binary="fuzz"),cfg=SimpleNamespace(per_input_timeout_s=5),
         _monitor=SimpleNamespace(handle=lambda *args,**kwargs:pytest.fail("changed input promoted a crash")))
-    if changed=="parent_before":store.input_path(parent).write_bytes(b"other input")
+    if changed=="parent_before":
+        store.input_path(parent).write_bytes(b"other input")
     result=worker._execute(store.mutators()[0],store.context(context),store.seed(parent))
     assert result["error_kind"]=="infrastructure" and "crashed" not in result
     assert result["phase"]==("sanitizer_replay" if changed=="child_during" else "mutator_runner")
@@ -1761,12 +1779,17 @@ def test_mutator_output_is_bounded_and_matches_the_real_runner(tmp_path, lane, c
         proc=subprocess.run([sys.executable,"-S","-P",mutator_runner.__file__,*argv[4:]],
             capture_output=True,timeout=10,env={**os.environ,**kwargs.get("env",{})})
         assert json.loads(proc.stdout)["size"]==6
-        output=Path(argv[-1]);output.unlink()
-        if changed=="symlink":output.symlink_to(outside)
-        elif changed=="fifo":os.mkfifo(output)
+        output=Path(argv[-1])
+        output.unlink()
+        if changed=="symlink":
+            output.symlink_to(outside)
+        elif changed=="fifo":
+            os.mkfifo(output)
         elif changed=="oversized":
-            with output.open("wb") as stream:stream.truncate(MAX_INPUT+1)
-        else:output.write_bytes(b"short")
+            with output.open("wb") as stream:
+                stream.truncate(MAX_INPUT+1)
+        else:
+            output.write_bytes(b"short")
         calls.append(argv)
         return proc
     if lane=="worker":
@@ -1781,7 +1804,8 @@ def test_mutator_output_is_bounded_and_matches_the_real_runner(tmp_path, lane, c
             proc=execute(argv,**kwargs)
             return {"exit_code":proc.returncode,"stdout":proc.stdout.decode(),"stderr":proc.stderr.decode()}
         server=SimpleNamespace(_ws_root=lambda:tmp_path,_to_container=str,_dexec=dexec)
-        with pytest.raises(ValueError):api.preflight_mutator(server,store,context,code)
+        with pytest.raises(ValueError):
+            api.preflight_mutator(server,store,context,code)
     assert len(calls)==1 and outside.read_bytes()==b"must not be consumed"
     assert not list((tmp_path/"coverage").iterdir()) and store.summary()["attempts"]==0
 
@@ -1928,9 +1952,12 @@ def test_native_mutator_really_selects_a_weighted_seed(tmp_path):
     assert compiled.returncode == 0, compiled.stderr
     assert available(binary)
     inputs, corpus = tmp_path / "inputs", tmp_path / "corpus"
-    inputs.mkdir(); corpus.mkdir()
-    data = b"structured-input"; sha = digest(data)
-    (inputs / sha).write_bytes(data); (corpus / "seed").write_bytes(data)
+    inputs.mkdir()
+    corpus.mkdir()
+    data = b"structured-input"
+    sha = digest(data)
+    (inputs / sha).write_bytes(data)
+    (corpus / "seed").write_bytes(data)
     (tmp_path / "seeds.tsv").write_text(f"9 {sha}\n")
     result = subprocess.run([str(binary), "-runs=1000", str(corpus)], capture_output=True, text=True, timeout=30,
         env={**os.environ, "FBV3_CONTEXT_DIR": str(tmp_path), "FBV3_CONTEXT_EVENT": str(tmp_path / "selected"),
@@ -1946,7 +1973,8 @@ def test_native_mutator_really_selects_a_weighted_seed(tmp_path):
 
 def test_afl_mutator_keeps_default_exploration_and_bounds_outputs(tmp_path, monkeypatch):
     from fbv3.agent.tools.container import fbv3_afl_context as afl
-    data = b"valid-structure"; sha = digest(data)
+    data = b"valid-structure"
+    sha = digest(data)
     (tmp_path / "inputs").mkdir()
     (tmp_path / "inputs" / sha).write_bytes(data)
     (tmp_path / "seeds.tsv").write_text(f"9 {sha}\n")
@@ -1997,7 +2025,8 @@ def test_native_afl_energy_and_mutation_limits(tmp_path, monkeypatch):
     source.write_text(SOURCE)
     subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-Werror", str(source), "-o", str(library)],
                    capture_output=True, text=True, check=True)
-    data = b"selected real corpus bytes"; sha = digest(data)
+    data = b"selected real corpus bytes"
+    sha = digest(data)
     (tmp_path / "inputs").mkdir()
     (tmp_path / "inputs" / sha).write_bytes(data)
     (tmp_path / "seeds.tsv").write_text(f"9 {sha}\n")

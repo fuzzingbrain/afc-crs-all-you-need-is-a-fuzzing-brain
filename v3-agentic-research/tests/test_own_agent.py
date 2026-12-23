@@ -317,7 +317,8 @@ def test_assigned_condition_session_finishes_at_its_accepted_queue_submission(tm
     (tmp_path / "src").mkdir()
     (tmp_path / "src/a.c").write_text("int parse(int n) {\n return n;\n}\n")
     manifest = {**RUNTIME, "source": "protocol-test"}
-    ledger = ContextStore(tmp_path, identifier(manifest)); ledger.initialize(manifest)
+    ledger = ContextStore(tmp_path, identifier(manifest))
+    ledger.initialize(manifest)
     context = ledger.add_context({"location": {"file": "a.c", "line": 2}, "condition": "return 4",
         "seed_sha256": "a" * 64, "call_path": [], "citations": ["a.c:1-3"]})
     queue = ConditionQueue(ledger.path, ledger.identity).initialize()
@@ -594,8 +595,10 @@ def test_a_continued_local_chat_sends_the_earlier_exchanges_and_the_new_task(tmp
 
 def test_dropping_history_keeps_the_first_and_the_current_task():
     from fbv3.agent.own_agent import TASK, without_oldest_exchange
-    turn = lambda n: [{"role": "assistant", "content": n}, {"role": "tool", "content": n}]
-    task = lambda text: {"role": "user", "name": TASK, "content": text}
+    def turn(n):
+        return [{"role": "assistant", "content": n}, {"role": "tool", "content": n}]
+    def task(text):
+        return {"role": "user", "name": TASK, "content": text}
     messages = [{"role": "system"}, task("first"), *turn("a"), task("second"), *turn("b"), *turn("c")]
     once = without_oldest_exchange(messages)
     assert once == [{"role": "system"}, task("first"), task("second"), *turn("b"), *turn("c")]

@@ -445,6 +445,7 @@ def multi_runner(tmp_path, count, width):
     t.prebuilt = [type(t.prebuilt[0])(**{**vars(t.prebuilt[0]), "name": f"harness{i}"}) for i in range(count)]
     runner = runmod.Runner(t)
     runner.shared = runmod.Workspace(root=runner.run_dir / "shared", run_id="r").layout()
+    runner._prebuilt_images = lambda prebuilt: ("runner", "builder")  # no Docker here
     return runner
 
 

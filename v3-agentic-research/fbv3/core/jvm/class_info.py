@@ -60,7 +60,8 @@ def parse(output: bytes, class_name: str, visibility: str) -> dict:
         raise ValueError("JVM class inspection exceeds its output limit")
     lines = output.decode("ascii").splitlines()
     fields = lines[0].split("\t") if lines else []
-    text = lambda value: base64.b64decode(value, validate=True).decode("utf-8")
+    def text(value):
+        return base64.b64decode(value, validate=True).decode("utf-8")
     if (len(fields) != 11 or fields[:2] != ["H", FORMAT] or not re.fullmatch(r"(?:1\.)?\d+", fields[2])
             or text(fields[3]) != class_name or not re.fullmatch(r"[0-9a-f]{64}", fields[5])
             or fields[6] != visibility):

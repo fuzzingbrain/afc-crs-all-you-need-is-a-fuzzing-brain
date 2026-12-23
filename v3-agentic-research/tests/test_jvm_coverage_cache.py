@@ -73,7 +73,8 @@ def test_xml_cache_does_not_cache_classfile_receipts_or_keep_oversized_values(tm
 def test_compact_branch_cache_rechecks_every_evidence_byte_and_source(tmp_path, monkeypatch):
     from fbv3.core.jvm import branch_details, branch_tool
     ledger, xml = ledger_and_xml(tmp_path)
-    encode = lambda value: base64.b64encode(value.encode()).decode()
+    def encode(value):
+        return base64.b64encode(value.encode()).decode()
     receipt = ("V\t3\t21\t21\nC\t" + encode("Parser") + "\t" + "a" * 64 + "\t" + encode("Parser.java")
         + "\t" + encode("/out/Parser.class") + "\t\nD\t" + encode("Parser") + "\t" + encode("read(I)I") + "\t3\t"
         + encode("3\t153\t" + encode("instruction=4")) + "\nB\t" + encode("Parser") + "\t" + encode("read(I)I")
@@ -136,7 +137,8 @@ def test_compact_branch_cache_rechecks_every_evidence_byte_and_source(tmp_path, 
 def test_static_receipt_cache_preserves_each_inputs_coverage_and_requires_exact_static_bytes(tmp_path, monkeypatch):
     from fbv3.core.jvm import branch_details, branch_tool, branch_receipt_cache
     ledger, xml = ledger_and_xml(tmp_path)
-    encode = lambda value: base64.b64encode(value.encode()).decode()
+    def encode(value):
+        return base64.b64encode(value.encode()).decode()
     receipt = ("V\t3\t21\t21\nC\t" + encode("Parser") + "\t" + "a" * 64 + "\t" + encode("Parser.java")
         + "\t" + encode("/out/Parser.class") + "\t\nD\t" + encode("Parser") + "\t" + encode("read(I)I") + "\t3\t"
         + encode("3\t153\t" + encode("instruction=4")) + "\nB\t" + encode("Parser") + "\t" + encode("read(I)I")

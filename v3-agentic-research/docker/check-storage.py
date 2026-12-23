@@ -6,7 +6,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from fbv3.files import RunStorageGuard, atomic_text
+from fbv3.common.files import RunStorageGuard, atomic_text
 
 root = Path("/limited")
 assert root.is_dir() and shutil.disk_usage(root).free < 64 * 1024 * 1024
@@ -14,8 +14,8 @@ original = root / "existing-customer-data"
 original.write_bytes(b"keep existing customer data\n")
 destination = root / "new hunt" / "nested output"
 result = subprocess.run([
-    "fbv3", "scan", "https://github.com/zserge/jsmn.git", "--profile", "small",
-    "--budget", "1", "-o", str(destination),
+    "fbv3", "scan", "https://github.com/zserge/jsmn.git", "--language", "c",
+    "--backend", "claude", "--profile", "small", "--time-limit", "1m", "-o", str(destination),
 ], cwd="/tmp", capture_output=True, text=True, timeout=30)
 output = result.stdout + result.stderr
 assert result.returncode == 2, output

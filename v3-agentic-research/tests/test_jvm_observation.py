@@ -31,7 +31,8 @@ def test_observation_retains_compile_failure_and_rejects_target_class_shadowing(
     cfg = {"recipe": runtime["recipe"], "binary": "fuzz_parse",
         "runtime_sha256": identity, "runtime_files": runtime["files"], "image": runtime["image"],
         "build_out": str(build), "campaign": str(workspace / "fuzz/1"), "memory_mb": 1024, "cpus": 1}
-    path = tmp_path / "input"; path.write_bytes(b"input")
+    path = tmp_path / "input"
+    path.write_bytes(b"input")
     calls = []
     def failed(args, **kwargs):
         calls.append(args)
@@ -53,7 +54,9 @@ def test_observation_retains_compile_failure_and_rejects_target_class_shadowing(
         calls.append(args)
         root = next(p for p in Path(cfg["campaign"]).glob("api-observations/*") if not (p / "compile.log").exists())
         for name in ("fbv3/observe/Observation.class", "p/Real.class"):
-            dest = root / "classes" / name; dest.parent.mkdir(parents=True, exist_ok=True); dest.write_bytes(b"compiled")
+            dest = root / "classes" / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(b"compiled")
         return subprocess.CompletedProcess(args, 0, b"", b"")
     monkeypatch.setattr(docker, "run_container", wrong_namespace)
     result = observation.execute({"ws_root": str(workspace), "jvm": cfg}, "source", path, 30)

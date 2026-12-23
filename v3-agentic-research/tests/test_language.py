@@ -34,5 +34,6 @@ def test_no_way_to_name_a_target_starts_without_it(target, capsys):
 def test_a_task_file_can_set_it_and_the_command_line_wins(tmp_path):
     saved = tmp_path / "task.json"
     saved.write_text(json.dumps({"project": "p", "image": "i", "language": "jvm", "backend": "claude,codex"}))
-    parse = lambda *more: cli.task_from_args(cli.build_parser().parse_args(["scan", str(saved), *more]))
+    def parse(*more):
+        return cli.task_from_args(cli.build_parser().parse_args(["scan", str(saved), *more]))
     assert parse().language == "jvm" and parse("--language", "cpp").language == "c++"

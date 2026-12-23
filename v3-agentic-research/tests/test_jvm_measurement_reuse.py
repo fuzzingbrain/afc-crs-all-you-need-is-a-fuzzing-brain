@@ -16,7 +16,8 @@ from fbv3.common.provenance import source_fingerprint
 
 def measured_ledger(tmp_path):
     source, build, workspace = tmp_path / "source", tmp_path / "runtime", tmp_path / "shared"
-    source.mkdir(); build.mkdir()
+    source.mkdir()
+    build.mkdir()
     (source / "Parser.java").write_text("class Parser { int read(int n) { return n; } }\n")
     (build / "fuzz_parse").write_bytes(b"pinned launcher")
     runtime = {"source_sha256": source_fingerprint(source), "recipe": {"source_languages": ["java"]}, "image": "sha256:image",
@@ -55,7 +56,8 @@ def precise_witness(ledger, seed, changed=""):
     xml = directory / "coverage.xml"
     if changed == "coverage":
         xml.write_text(xml.read_text().replace('ci="2"', 'ci="3"'))
-    encode = lambda value: base64.b64encode(value.encode()).decode()
+    def encode(value):
+        return base64.b64encode(value.encode()).decode()
     raw = ("V\t3\t21\t21\nC\t" + encode("Parser") + "\t" + "a" * 64 + "\t" + encode("Parser.java")
         + "\t" + encode("/out/Parser.class") + "\t\nD\t" + encode("Parser") + "\t" + encode("read(I)I") + "\t3\t"
         + encode("3\t153\t" + encode("instruction=4")) + "\nB\t" + encode("Parser") + "\t" + encode("read(I)I")

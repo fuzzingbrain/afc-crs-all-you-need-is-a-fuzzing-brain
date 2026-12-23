@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 
 import pytest
 
@@ -15,7 +16,7 @@ def test_analysis_jdk_preserves_target_version_and_literal_arguments(tmp_path):
     (target / "java").write_text("#!/bin/sh\nprintf '    java.specification.version = 1.8\\n' >&2\n")
     (target / "java").chmod(0o755)
     helper = tools / "bin/java"
-    helper.write_text("#!/usr/bin/python3\nimport json,sys\n"
+    helper.write_text(f"#!{sys.executable}\nimport json,sys\n"
                       "if '-XshowSettings:properties' in sys.argv: print('    java.specification.version = 21',file=sys.stderr)\n"
                       "else: print(json.dumps(sys.argv[1:]))\n")
     helper.chmod(0o755)
@@ -34,7 +35,7 @@ def test_analysis_jdk_preserves_target_version_and_literal_arguments(tmp_path):
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == ["-Dfbv3.targetJavaVersion=11", "-Djdk.util.jar.version=11", "-Djdk.util.jar.version=8", *arguments]
     compiler = tools / "bin/javac"
-    compiler.write_text("#!/usr/bin/python3\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n")
+    compiler.write_text(f"#!{sys.executable}\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n")
     compiler.chmod(0o755)
     result = subprocess.run(command(arguments, tool="javac"), text=True, capture_output=True,
         env={**os.environ, "JAVA_HOME": str(alternate.parent), "FBV3_JAVA_TOOLS_HOME": str(tools)})

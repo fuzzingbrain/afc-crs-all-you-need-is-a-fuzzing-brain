@@ -48,7 +48,8 @@ def test_stackless_probe_retains_the_input_without_promoting_a_fault(tmp_path, m
     from fbv3.common.sandbox import docker
     workspace, build = tmp_path / "shared", tmp_path / "runtime"
     campaign = workspace / "fuzz/1"
-    campaign.mkdir(parents=True); build.mkdir()
+    campaign.mkdir(parents=True)
+    build.mkdir()
     (build / "fuzz_parse").write_bytes(b"pinned launcher")
     input_path = tmp_path / "input"
     input_path.write_bytes(b"stackless candidate")

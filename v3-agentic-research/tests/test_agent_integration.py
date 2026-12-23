@@ -83,7 +83,7 @@ def test_real_source_to_verified_report():
     daybreak = os.environ.get("FBV3_TEST_AGENT_DAYBREAK", "0")
     assert daybreak in {"0", "1"}, "FBV3_TEST_AGENT_DAYBREAK must be 0 or 1"
     assert daybreak != "1" or backend == "codex", "Daybreak requires the Codex backend"
-    budget = os.environ.get("FBV3_TEST_AGENT_BUDGET", "20")
+    budget = os.environ.get("FBV3_TEST_AGENT_TIME_LIMIT", "20")
     minutes = float(budget)
     assert math.isfinite(minutes) and minutes > 0, "agent budget must be positive and finite"
 
