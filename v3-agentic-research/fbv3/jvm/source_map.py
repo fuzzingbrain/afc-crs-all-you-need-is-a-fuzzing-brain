@@ -1,22 +1,10 @@
-"""Versioned source-package matching for measured JVM class files."""
+"""Match measured JVM class files to their sources by declared package."""
 from __future__ import annotations
 
 from pathlib import Path
 import unicodedata
 
-from fbv3.config import ConfigError
-
-PATH_MAPPING = "path-v1"
-LEGACY_PACKAGE_MAPPING = "package-v1"
-PACKAGE_MAPPING = "package-v2"
-PACKAGE_MAPPINGS = (LEGACY_PACKAGE_MAPPING, PACKAGE_MAPPING)
 HEADER_LIMIT = 256 * 1024
-
-
-def validate_mapping(value):
-    if value not in (PATH_MAPPING, *PACKAGE_MAPPINGS):
-        raise ConfigError("source_mapping must be path-v1, package-v1 or package-v2")
-    return value
 
 
 class _UnknownHeader(ValueError):
@@ -36,13 +24,13 @@ def _java_part(char):
     return _java_start(char) or unicodedata.category(char) in ("Nd", "Mc", "Mn") or _java_ignorable(char)
 
 
-def _identifier(value, kotlin, legacy):
-    if kotlin or legacy:
+def _identifier(value, kotlin):
+    if kotlin:
         return bool(value) and value.replace("$", "_").isidentifier()
     return bool(value) and _java_start(value[0]) and all(_java_part(c) for c in value[1:])
 
 
-def _translate_java(text, *, legacy=False):
+def _translate_java(text):
     """Apply JLS 3.3 before recognizing comments or package identifiers."""
     if "\\u" not in text:
         return text
@@ -57,7 +45,7 @@ def _translate_java(text, *, legacy=False):
             if len(digits) != 4 or any(c not in "0123456789abcdefABCDEF" for c in digits):
                 # A truncated/invalid escape matters only if the header needs
                 # to consume it. Earlier complete package declarations survive.
-                output.append("\0" if legacy else "\ufffd")
+                output.append("\ufffd")
                 break
             char, pos, translated = chr(int(digits, 16)), end + 4, True
         else:
@@ -68,7 +56,7 @@ def _translate_java(text, *, legacy=False):
     return "".join(output).encode("utf-16-le", errors="surrogatepass").decode("utf-16-le", errors="surrogatepass")
 
 
-def _tokens(text, kotlin, truncated, legacy):
+def _tokens(text, kotlin, truncated):
     """Read only header tokens; string/comment contents cannot become names."""
     pos, size = 0, len(text)
     def complete(kind, value):
@@ -84,7 +72,7 @@ def _tokens(text, kotlin, truncated, legacy):
     while pos < size:
         start, char = pos, text[pos]
         if char.isspace():
-            if not kotlin and not legacy and char not in " \t\f\n":
+            if not kotlin and char not in " \t\f\n":
                 raise _UnknownHeader("unsupported Java header whitespace")
             pos += 1
             continue
@@ -144,14 +132,14 @@ def _tokens(text, kotlin, truncated, legacy):
                 raise _UnknownHeader("unsupported quoted package identifier")
             yield complete("quoted", value)
             continue
-        start_identifier = char == "$" or char.isidentifier() if kotlin or legacy else _java_start(char)
+        start_identifier = char == "$" or char.isidentifier() if kotlin else _java_start(char)
         if start_identifier:
             pos += 1
             while pos < size and ((text[pos] == "$" or ("a" + text[pos]).isidentifier())
-                                  if kotlin or legacy else _java_part(text[pos])):
+                                  if kotlin else _java_part(text[pos])):
                 pos += 1
             value = text[start:pos]
-            if not kotlin and not legacy:
+            if not kotlin:
                 value = "".join(c for c in value if not _java_ignorable(c))
             yield complete("identifier", value)
             continue
@@ -165,9 +153,8 @@ def _tokens(text, kotlin, truncated, legacy):
 
 
 class _Header:
-    def __init__(self, text, kotlin, truncated, legacy):
-        self.legacy = legacy
-        self.tokens = iter(_tokens(text, kotlin, truncated, legacy))
+    def __init__(self, text, kotlin, truncated):
+        self.tokens = iter(_tokens(text, kotlin, truncated))
         self.current = next(self.tokens)
 
     def take(self):
@@ -195,7 +182,7 @@ class _Header:
         parts = []
         while True:
             kind, value = self.take()
-            if not (kind == "identifier" and _identifier(value, kotlin, self.legacy) or kotlin and kind == "quoted"):
+            if not (kind == "identifier" and _identifier(value, kotlin) or kotlin and kind == "quoted"):
                 raise _UnknownHeader("invalid package name")
             parts.append(value)
             if self.current != ("symbol", "."):
@@ -216,14 +203,13 @@ class _Header:
             self.group()
 
 
-def _parse_header(data, kotlin, truncated, legacy, encoding="utf-8"):
+def _parse_header(data, kotlin, truncated, encoding="utf-8"):
     try:
         text = data.decode(encoding, errors="replace")
         if not kotlin:
-            text = _translate_java(text, legacy=legacy)
-        if not legacy:
-            text = text.replace("\r\n", "\n").replace("\r", "\n")
-        header = _Header(text, kotlin, truncated, legacy)
+            text = _translate_java(text)
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        header = _Header(text, kotlin, truncated)
         while header.current == ("symbol", "@"):
             header.annotation(kotlin)
         if header.current == ("identifier", "package"):
@@ -232,23 +218,21 @@ def _parse_header(data, kotlin, truncated, legacy, encoding="utf-8"):
             if not kotlin and header.current != ("symbol", ";"):
                 raise _UnknownHeader("Java package declaration needs a semicolon")
             return package
-        if not kotlin and not legacy and header.current[0] == "symbol" and header.current[1] != ";":
+        if not kotlin and header.current[0] == "symbol" and header.current[1] != ";":
             raise _UnknownHeader("unsupported Java header token")
         return ""
     except (UnicodeError, _UnknownHeader):
         return None
 
 
-def declared_package(path: Path, *, mapping=PACKAGE_MAPPING, encoding="utf-8") -> str | None:
+def declared_package(path: Path, *, encoding="utf-8") -> str | None:
     """Return the declared JVM package, or None when its header is uncertain."""
-    if mapping not in PACKAGE_MAPPINGS:
-        raise ConfigError("declared package parsing needs a versioned package mapping")
     kotlin = path.suffix in (".kt", ".kts")
     with path.open("rb") as stream:
         data = stream.read(8192)
         while True:
             extra = stream.read(1)
-            value = _parse_header(data, kotlin, bool(extra), mapping == LEGACY_PACKAGE_MAPPING, encoding)
+            value = _parse_header(data, kotlin, bool(extra), encoding)
             if value is not None or not extra or len(data) >= HEADER_LIMIT:
                 return value
             target = min(HEADER_LIMIT, len(data) * 2)
@@ -256,9 +240,8 @@ def declared_package(path: Path, *, mapping=PACKAGE_MAPPING, encoding="utf-8") -
 
 
 class SourceIndex(dict):
-    def __init__(self, mapping=PATH_MAPPING, encoding=None):
+    def __init__(self, encoding=None):
         super().__init__()
-        self.mapping = validate_mapping(mapping)
         from fbv3.jvm.source_encoding import validate
         self.encoding = validate(encoding) if encoding is not None else None
         self.packages = {}
@@ -269,25 +252,20 @@ class SourceIndex(dict):
         if relative in paths:
             return
         paths.append(relative)
-        if self.mapping in PACKAGE_MAPPINGS:
-            package = declared_package(path, mapping=self.mapping, encoding=self.encoding or "utf-8")
-            if package is None:
-                self.unresolved.append(relative)
-            else:
-                self.packages.setdefault((package, path.name), []).append(relative)
+        package = declared_package(path, encoding=self.encoding or "utf-8")
+        if package is None:
+            self.unresolved.append(relative)
+        else:
+            self.packages.setdefault((package, path.name), []).append(relative)
 
     def matched(self, package: str, filename: str):
-        if self.mapping in PACKAGE_MAPPINGS:
-            matches = self.packages.get((package, filename), [])
-        else:
-            suffix = "/".join(filter(None, (package, filename)))
-            matches = [path for path in self.get(filename, []) if path == suffix or path.endswith("/" + suffix)]
+        matches = self.packages.get((package, filename), [])
         return matches[0] if len(matches) == 1 else ""
 
     def summary(self):
         ambiguous = [{"package": package, "filename": filename, "paths": paths}
                      for (package, filename), paths in sorted(self.packages.items()) if len(paths) > 1]
-        return {"format": "fbv3-jvm-source-map-v1", "mapping": self.mapping,
+        return {"format": "fbv3-jvm-source-map-v1",
             **({"source_encoding": self.encoding} if self.encoding is not None else {}),
             "selected_files": sum(map(len, self.values())), "unresolved_headers": len(self.unresolved),
             "unresolved_files": self.unresolved[:20], "unresolved_files_truncated": len(self.unresolved) > 20,

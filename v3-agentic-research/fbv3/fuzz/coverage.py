@@ -44,15 +44,21 @@ class FunctionRow:
     regions_covered: int = 0
     branches_total: int = 0
     branches_covered: int = 0
-    uncovered_lines: tuple[int, ...] = ()  # legacy name: starts of uncovered regions or branch sides
+    uncovered_starts: tuple[int, ...] = ()  # where uncovered regions and branch sides start
     uncovered_branches: tuple[tuple[int, int, int, int, int], ...] = ()  # start/end coordinates, side 0=true/1=false
-    expansions_measured: bool = False  # absent in indexes written before macro feedback
+    lines_total: int = 0
+    lines_covered: int = 0
     expanded_regions_total: int = 0
     expanded_regions_covered: int = 0
     expanded_branches_total: int = 0
     expanded_branches_covered: int = 0
     # file, start/end coordinates, side, compiled symbol, file ID, expanded file ID
     uncovered_expanded_branches: tuple[tuple, ...] = ()
+    written_name: str = ""  # its name in the source, when the build renamed it
+
+    @property
+    def aliases(self) -> set[str]:
+        return function_aliases(self.name) | ({self.written_name} if self.written_name else set())
 
     # Kept only on live LLVM rows. Index files and agent prompts stay compact.
     covered_branch_locations = ()
@@ -82,7 +88,6 @@ def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inpu
     cache_base = str(PurePosixPath(prof_dir).parent / ("profile-" + key))
     return f"""
 set -e
-export PATH=/ws/out/llvm:$PATH
 binary={shlex.quote(coverage_binary)}
 corpus={shlex.quote(corpus_dir)}
 prof={shlex.quote(prof_dir)}
@@ -232,7 +237,7 @@ python3 "$prof/replay_metadata.py" "$prof/selection.json" "$prof/replay.log" \\
   --binary-sha256 "$binary_sha" >&2
 """
 
-DEMANGLE = "export PATH=/ws/out/llvm:$PATH; c++filt 2>/dev/null || llvm-cxxfilt 2>/dev/null || cat"
+DEMANGLE = "c++filt 2>/dev/null || llvm-cxxfilt 2>/dev/null || cat"
 
 
 # llvm-cov region: [line_start, col_start, line_end, col_end, count, file_id,
@@ -361,10 +366,21 @@ def project_functions(rows, harness_files=(), *, exclude_ambiguous=False) -> lis
     return [row for row in rows if not is_harness_function(row.name, row.file, resolved)]
 
 
+def _line_hits(regions: list) -> dict[int, bool]:
+    """Executed or not, per line: inner regions decide, and a line two regions share counts if either ran."""
+    hits: dict[int, bool] = {}
+    for region in sorted(regions, key=lambda r: (r[0], r[1], -r[2], -r[3])):
+        first, last, ran = region[0], region[2], region[4] > 0
+        for line in range(first, last + 1):
+            hits[line] = ran or (line in (first, last) and hits.get(line, False))
+    return hits
+
+
 def parse_export(data: dict) -> list[FunctionRow]:
     rows: list[FunctionRow] = []
     region_hits: dict[tuple, dict[tuple, bool]] = {}
     branch_hits: dict[tuple, dict[tuple, bool]] = {}
+    line_hits: dict[tuple, dict[int, bool]] = {}
     expanded_hits: dict[tuple, tuple[dict, dict]] = {}
     active_expansions: dict[tuple, set] = {}
     for export in data.get("data", []):
@@ -379,6 +395,9 @@ def parse_export(data: dict) -> list[FunctionRow]:
                               int(start), int(end), int(fn.get("count", 0)))
             rows.append(row)
             key = row.name, row.file
+            measured = line_hits.setdefault(key, {})
+            for line, hit in _line_hits(regions).items():
+                measured[line] = measured.get(line, False) or hit
             measured = region_hits.setdefault(key, {})
             for region in fn.get("regions") or []:
                 if len(region) > REGION_KIND and region[REGION_KIND] == 0 and region[REGION_FILE_ID] == 0:
@@ -428,16 +447,16 @@ def parse_export(data: dict) -> list[FunctionRow]:
             cur.start_line = min(cur.start_line, row.start_line) or cur.start_line
             cur.end_line = max(cur.end_line, row.end_line)
     for key, row in merged.items():
-        regions, branches = region_hits[key], branch_hits[key]
+        regions, branches, lines = region_hits[key], branch_hits[key], line_hits[key]
+        row.lines_total, row.lines_covered = len(lines), sum(lines.values())
         row.regions_total, row.regions_covered = len(regions), sum(regions.values())
         row.branches_total, row.branches_covered = len(branches), sum(branches.values())
         row.covered_branch_locations = tuple((*loc[:4], loc[4] - 4) for loc, hit in branches.items() if hit)
-        row.uncovered_lines = tuple(sorted({location[0] for samples in (regions, branches)
+        row.uncovered_starts = tuple(sorted({location[0] for samples in (regions, branches)
                                             for location, hit in samples.items() if not hit}))[:32]
         row.uncovered_branches = tuple(sorted((*location[:4], location[4] - 4)
                                                for location, hit in branches.items() if not hit))[:32]
         expanded_regions, expanded_branches = expanded_hits[key]
-        row.expansions_measured = True
         row.expanded_regions_total, row.expanded_regions_covered = len(expanded_regions), sum(expanded_regions.values())
         row.expanded_branches_total, row.expanded_branches_covered = len(expanded_branches), sum(expanded_branches.values())
         row.uncovered_expanded_branches = tuple(sorted(
@@ -522,7 +541,12 @@ def _collect_functions(ws, *, coverage_binary: str, corpus_dir: str, timeout_s: 
             continue
         break
     remaining = int(timeout_s - (time.monotonic() - started))
-    return (demangle(ws, rows, timeout_s=min(120, remaining)) if remaining > 0 else rows), ""
+    if remaining > 0:
+        rows = demangle(ws, rows, timeout_s=min(120, remaining))
+    if getattr(ws, "root", None) is not None:
+        from fbv3.fuzz.written_names import add_written_names
+        add_written_names(rows, Path(ws.root) / "src")
+    return rows, ""
 
 
 def demangle(ws, rows: list[FunctionRow], timeout_s: int = 120) -> list[FunctionRow]:
@@ -573,27 +597,25 @@ def exploration_evidence(row: FunctionRow, *, max_branches: int = 8) -> dict:
     expanded = row.uncovered_expanded_branches[:max(0,min(32,max_branches))]
     return {"execution_count": row.execution_count, "regions_covered": row.regions_covered,
             "regions_total": row.regions_total, "branches_covered": row.branches_covered,
-            "branches_total": row.branches_total, "uncovered_lines": list(row.uncovered_lines),
-            "uncovered_lines_kind":"uncovered_region_or_branch_start",
+            "branches_total": row.branches_total, "uncovered_starts": list(row.uncovered_starts),
+            "uncovered_starts_kind":"uncovered_region_or_branch_start",
             "uncovered_branches":[{"start":list(branch[:2]), "end":list(branch[2:4]),
                 "side":"true" if branch[4] == 0 else "false"} for branch in selected],
             "uncovered_branches_complete":row.branches_total-row.branches_covered <= len(selected),
-            "expanded_coverage":{"measured":row.expansions_measured,
-                "regions_total":row.expanded_regions_total, "regions_covered":row.expanded_regions_covered,
+            "expanded_coverage":{"regions_total":row.expanded_regions_total, "regions_covered":row.expanded_regions_covered,
                 "branches_total":row.expanded_branches_total, "branches_covered":row.expanded_branches_covered,
                 "uncovered_branches":[{"file":branch[0], "start":list(branch[1:3]), "end":list(branch[3:5]),
                     "side":"true" if branch[5] == 0 else "false", "function":branch[6],
                     "file_id":branch[7], "expanded_file_id":branch[8]} for branch in expanded],
-                "uncovered_branches_complete":row.expansions_measured and
-                    row.expanded_branches_total-row.expanded_branches_covered <= len(expanded)}}
+                "uncovered_branches_complete":row.expanded_branches_total-row.expanded_branches_covered <= len(expanded)}}
 
 
 def exploration_state(rows: list[FunctionRow]) -> tuple:
     """Ignore increasing execution counts when deciding whether new code opened."""
     return tuple(sorted((row.name, row.file, bool(row.execution_count), row.regions_covered,
-                         row.branches_covered, tuple(row.uncovered_lines),
-                         row.expanded_regions_covered if row.expansions_measured else None,
-                         row.expanded_branches_covered if row.expansions_measured else None) for row in rows))
+                         row.branches_covered, tuple(row.uncovered_starts),
+                         row.expanded_regions_covered,
+                         row.expanded_branches_covered) for row in rows))
 
 
 def exploration_gained(before: tuple, after: tuple) -> bool:
@@ -601,15 +623,12 @@ def exploration_gained(before: tuple, after: tuple) -> bool:
     previous = {(name, file): (reached, regions, branches, set(lines), expanded_regions, expanded_branches)
                 for name, file, reached, regions, branches, lines, expanded_regions, expanded_branches in before}
     for name, file, reached, regions, branches, lines, expanded_regions, expanded_branches in after:
-        old = previous.get((name, file), (False, 0, 0, set(), None, None))
+        old = previous.get((name, file), (False, 0, 0, set(), 0, 0))
         if (reached and not old[0]) or regions > old[1] or branches > old[2]:
             return True
         if reached and old[0] and old[3].difference(lines):
             return True
-        # Learning that an old index omitted macros is a baseline update, not
-        # a discovery. Compare expanded counts only after both were measured.
-        if any(current is not None and previous is not None and current > previous
-               for current, previous in zip((expanded_regions, expanded_branches), old[4:])):
+        if expanded_regions > old[4] or expanded_branches > old[5]:
             return True
     return False
 
@@ -618,13 +637,11 @@ def exploration_union(before: tuple, after: tuple) -> tuple:
     """Keep the best measured frontier when corpus minimization drops paths."""
     combined = {(name, file): (reached, regions, branches, set(lines), expanded_regions, expanded_branches)
                 for name, file, reached, regions, branches, lines, expanded_regions, expanded_branches in before}
-    def measured_max(a, b):
-        return b if a is None else a if b is None else max(a, b)
     for name, file, reached, regions, branches, lines, expanded_regions, expanded_branches in after:
         old = combined.get((name, file))
         combined[name, file] = (reached, regions, branches, set(lines), expanded_regions, expanded_branches) if old is None else (
             old[0] or reached, max(old[1], regions), max(old[2], branches), old[3].intersection(lines),
-            measured_max(old[4], expanded_regions), measured_max(old[5], expanded_branches))
+            max(old[4], expanded_regions), max(old[5], expanded_branches))
     return tuple(sorted((name, file, reached, regions, branches, tuple(sorted(lines)), expanded_regions, expanded_branches)
                         for (name, file), (reached, regions, branches, lines, expanded_regions, expanded_branches)
                         in combined.items()))
@@ -645,7 +662,6 @@ def snapshot(rows: list[FunctionRow], path: Path) -> dict:
                "regions_covered": sum(r.regions_covered for r in rows),
                "branches_total": sum(r.branches_total for r in rows),
                "branches_covered": sum(r.branches_covered for r in rows),
-               "expanded_functions_measured": sum(r.expansions_measured for r in rows),
                "expanded_regions_total": sum(r.expanded_regions_total for r in rows),
                "expanded_regions_covered": sum(r.expanded_regions_covered for r in rows),
                "expanded_branches_total": sum(r.expanded_branches_total for r in rows),

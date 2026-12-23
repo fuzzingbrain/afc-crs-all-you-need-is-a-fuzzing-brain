@@ -19,12 +19,12 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.build.builder import build_harness
+from build_helpers import build_harness
 from fbv3.sandbox import docker, image
 from fbv3.sandbox.workspace import Workspace
 
 IMAGE = os.environ.get("FBV3_TEST_IMAGE", "fbv3-test-zlib")
-OVERLAY = os.environ.get("FBV3_TEST_OVERLAY", "/src/compress_fuzzer.c")
+HARNESS_PATH = os.environ.get("FBV3_TEST_HARNESS_PATH", "/src/compress_fuzzer.c")
 RUN_ID = "test-" + uuid.uuid4().hex[:8]
 
 HARNESS = """
@@ -65,8 +65,8 @@ def _requires_image():
     docker.kill_run_containers(RUN_ID)
 
 
-def build(tmp_path, source, overlay=OVERLAY, **kw):
-    return build_harness(builder_image=IMAGE, overlay=overlay, source=source,
+def build(tmp_path, source, harness_path=HARNESS_PATH, **kw):
+    return build_harness(builder_image=IMAGE, harness_path=harness_path, source=source,
                          build_dir=tmp_path / "build", run_id=RUN_ID, timeout_s=1800,
                          memory_mb=6144, cpus=2.0, **kw)
 
@@ -129,45 +129,6 @@ fi'''
     assert int(swap) == 0 and quota / period == 0.5 and int(pids) == 128
 
 
-def test_source_integrator_build_smoke_and_single_input_tools(tmp_path, monkeypatch):
-    from fbv3.tools import server
-    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
-    ws = Workspace(root=tmp_path / "ws", run_id=RUN_ID).layout()
-    source = ws.extract_source(IMAGE)
-    session = ws.path("sessions/source-integrator")
-    (session / "work").mkdir(parents=True)
-    (session / "out").mkdir()
-    (session / "work/input.bin").write_bytes(b"\x06hello from zlib")
-    ws.start(IMAGE, memory_mb=768, cpus=1, pids=256)
-    try:
-        monkeypatch.setattr(server, "CTX", {"container": ws.container, "ws_root": str(ws.root),
-            "run_id": RUN_ID, "session_id": "integrator-probe", "session_dir": str(session),
-            "builds_dir": str(ws.path("builds/integrate")), "source_dir": str(source), "base_image": IMAGE,
-            "build_memory_mb": 1024, "build_cpus": 1, "probe_memory_mb": 768, "smoke_rss_limit_mb": 512})
-        script = (source / "build.sh").read_text().replace("make -j2", "make -j1")
-        built = server.build_project(script, "compress_fuzzer.c", HARNESS, "compress_fuzzer")
-        assert built["ok"], built
-        smoked = server.smoke_test(seconds=5)
-        assert smoked["verdict"] in ("ok", "slow") and smoked["rss_limit_mb"] == 512, smoked
-        replay = server.run_harness(input_path="/ws/sessions/source-integrator/work/input.bin")
-        assert replay["ok"] and replay["exit_code"] == 0 and not replay["crashed"], replay
-        assert server.submit_build(entry_function="compress2")["ok"]
-        assert (session / "out/build.json").is_file() and (session / "out/last_smoke.json").is_file()
-        # A later harness round uses the same source recipe. Its replacement
-        # source must remain restartable even if the orchestrator then exits.
-        from fbv3.harness.integrate import read_initial_build
-        server.CTX.update(build_sh=script, harness_path="compress_fuzzer.c",
-                          expected_binary="compress_fuzzer", entry_function="compress2")
-        repaired = server.build_harness(HARNESS)
-        assert repaired["ok"], repaired
-        saved = read_initial_build(session / "out/last_build.json")
-        assert saved["build_sh"] == script and saved["harness_code"] == HARNESS
-        assert saved["entry_function"] == "compress2"
-        assert server.run_harness(input_path="/ws/sessions/source-integrator/work/input.bin")["exit_code"] == 0
-    finally:
-        ws.stop()
-
-
 def test_small_profile_builds_and_runs_real_zlib(tmp_path, monkeypatch):
     from fbv3.fuzz.symbols import linked_functions
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
@@ -193,40 +154,36 @@ def test_small_profile_builds_and_runs_real_zlib(tmp_path, monkeypatch):
         def to_host(self, _path):
             raise ValueError("source remains in the builder image")
 
+        def path(self, rel):
+            return tmp_path / "ws" / rel
+
     rows, error = linked_functions(BinaryWorkspace(), binary="/out/" + res.binary, timeout_s=60)
     assert not error
     assert any(row.name == "compress2" and row.file.endswith("/compress.c") and row.start_line > 0 for row in rows)
 
 
 def test_real_coverage_requires_the_selected_zlib_entry_to_execute(tmp_path, monkeypatch):
-    from fbv3.harness.integrate import instrumented_functions
+    from fbv3.fuzz.coverage import collect_functions
     from fbv3.harness.reachability import check_entry
-    from fbv3.harness.smoke import script
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
     result = build(tmp_path, HARNESS, sanitizer="coverage")
     assert result.ok, result.feedback()
-    kwargs = dict(image=IMAGE, cov_out=tmp_path / "build/out", binary=result.binary,
-                  run_id=RUN_ID, timeout_s=120, memory_mb=1024, cpus=1)
-    rows, error = instrumented_functions(**kwargs)
-    empty = check_entry(rows, "compress2", error=error)
-    assert not error and empty["located"] and not empty["passed"]
-    corpus = tmp_path / "corpus"
+    ws = Workspace(root=tmp_path / "ws", run_id=RUN_ID).layout()
+    ws.extra_mounts.append((result.out_dir, "/cov", "ro"))
+    corpus = ws.path("corpus")
     corpus.mkdir()
-    (corpus / "valid").write_bytes(b"\x05hello hello hello")
-    work = tmp_path / "smoke-work"
-    work.mkdir()
-    replay = docker.run_container(["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash",
-        *docker.label_args(RUN_ID, "fuzzer"), *docker.resource_args(768, 1),
-        "--user", docker.uid_gid(), "-e", "HOME=/tmp",
-        "-e", "LLVM_PROFILE_FILE=/work/smoke-%p.profraw",
-        *docker.bind_mount(result.out_dir, "/out", "ro"), *docker.bind_mount(corpus, "/seeds", "ro"),
-        *docker.bind_mount(work, "/work", "rw"), IMAGE, "-c",
-        script("/out/" + result.binary, "/work/corpus", 5, "/seeds")], timeout=60)
-    assert replay.returncode == 0, replay.stderr.decode(errors="replace")
-    assert (work / "corpus/initial-0").read_bytes() == b"\x05hello hello hello"
-    rows, error = instrumented_functions(**kwargs, corpus_dir=work / "corpus")
-    assert check_entry(rows, "compress2", error=error)["passed"]
-    assert (corpus / "valid").read_bytes() == b"\x05hello hello hello"
+    ws.start(IMAGE, memory_mb=1024, cpus=1, pids=256)
+    try:
+        def entry():
+            rows, error = collect_functions(ws, coverage_binary="/cov/" + result.binary, corpus_dir="/ws/corpus", timeout_s=120)
+            assert not error
+            return check_entry(rows, "compress2", error=error)
+        empty = entry()
+        assert empty["located"] and not empty["passed"]
+        (corpus / "valid").write_bytes(b"\x05hello hello hello")
+        assert entry()["passed"]
+    finally:
+        ws.stop()
 
 
 def test_standalone_coverage_replays_every_input_with_bounded_profile_storage():
@@ -383,7 +340,6 @@ def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
     import json
 
     from fbv3.fuzz.coverage import export_script, parse_export
-    from fbv3.harness.integrate import _OneOff
 
     harness = HARNESS.replace("if (size < 2)", "if (size < 8193)").replace("data[0] % 10", "data[size - 1] % 10")
     result = build(tmp_path, harness, sanitizer="coverage")
@@ -392,7 +348,9 @@ def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
     corpus.mkdir()
     for number in range(6):
         (corpus / f"seed-{number}").write_bytes(bytes([65 + number]) * 8192 + b"\x06")
-    probe = _OneOff(IMAGE, result.out_dir, RUN_ID, corpus, 1024, 1)
+    probe = Workspace(root=tmp_path / "probe", run_id=RUN_ID).layout()
+    probe.extra_mounts += [(result.out_dir, "/cov", "ro"), (str(corpus), "/corpus", "ro")]
+    probe.start(IMAGE, memory_mb=1024, cpus=1, pids=256)
     def measure(name):
         replay = probe.exec(["bash", "-lc", export_script("/cov/" + result.binary, "/corpus",
             "/ws/coverage/" + name, max_inputs=2, replay_seconds=60, cumulative=True,
@@ -421,7 +379,7 @@ def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
         reduced, third = measure("reduced")
         assert third["selected"] == 1 and third["cache_reused"]
         assert reduced["deflate_slow"] > 0 and reduced["deflate_stored"] > 0, "corpus rotation lost previous execution evidence"
-        caches = list(probe.prof.glob("profile-*.profdata"))
+        caches = list(probe.path("coverage").glob("profile-*.profdata"))
         assert len(caches) == 1
         caches[0].write_bytes(b"interrupted or incompatible saved profile")
         repaired, fourth = measure("repair")
@@ -429,23 +387,27 @@ def test_large_late_corpus_input_opens_a_real_zlib_coverage_path(tmp_path):
         assert repaired["deflate_slow"] == 0 and repaired["deflate_stored"] > 0
         # A rebuilt harness remains a valid caller of unchanged upstream zlib.
         # Its old profile must not be reused, even at the same container path.
-        rebuilt = build(tmp_path / "rebuilt", harness.replace("data[size - 1] % 10", "0"), sanitizer="coverage")
+        second = tmp_path / "rebuilt"
+        second.mkdir()
+        rebuilt = build(second, harness.replace("data[size - 1] % 10", "0"), sanitizer="coverage")
         assert rebuilt.ok and rebuilt.binary == result.binary, rebuilt.feedback()
-        probe.cov_out = Path(rebuilt.out_dir).resolve()
-        rebuilt_sha = hashlib.sha256((probe.cov_out / rebuilt.binary).read_bytes()).hexdigest()
+        probe.stop()
+        probe.extra_mounts[0] = (rebuilt.out_dir, "/cov", "ro")
+        probe.start(IMAGE, memory_mb=1024, cpus=1, pids=256)
+        rebuilt_sha = hashlib.sha256((Path(rebuilt.out_dir) / rebuilt.binary).read_bytes()).hexdigest()
         assert rebuilt_sha != original_sha
         fresh, fifth = measure("rebuilt")
         assert fifth["binary_sha256"] == rebuilt_sha and not fifth["cache_reused"] and fifth["generation"] == 1
         assert fresh["deflate_slow"] == 0 and fresh["deflate_stored"] > 0
-        assert len(list(probe.prof.glob("profile-*.profdata"))) == 1
-        blocked_cache, = probe.prof.glob("profile-*.profdata")
+        assert len(list(probe.path("coverage").glob("profile-*.profdata"))) == 1
+        blocked_cache, = probe.path("coverage").glob("profile-*.profdata")
         blocked_cache.unlink()
         blocked_cache.mkdir()
         uncached, sixth = measure("cache-unavailable")
         assert not sixth["cache_saved"] and not sixth["cache_reused"]
         assert uncached["deflate_stored"] > 0, "an unavailable optional cache discarded valid measured coverage"
     finally:
-        probe.cleanup()
+        probe.stop()
 
 
 def test_continuation_retains_real_zlib_execution_without_old_corpus(tmp_path):
@@ -458,8 +420,8 @@ def test_continuation_retains_real_zlib_execution_without_old_corpus(tmp_path):
     result = build(tmp_path, HARNESS, sanitizer="coverage")
     assert result.ok, result.feedback()
     old, new = tmp_path / "finished", tmp_path / "continued"
-    prior = old / "lg/compress"
-    current = new / "lg/compress"
+    prior = old / "harnesses/compress"
+    current = new / "harnesses/compress"
     for workspace in (prior, current):
         copy_runtime_bundle(Path(result.out_dir), workspace / "out/coverage", result.binary)
         (workspace / "fuzz/global/corpus").mkdir(parents=True)
@@ -478,6 +440,8 @@ def test_continuation_retains_real_zlib_execution_without_old_corpus(tmp_path):
                         if line.startswith("FBV3_COVERAGE_REPLAY="))
         return {row.name: row.execution_count for row in parse_export(json.loads(replay.stdout))}, metadata
 
+    from fbv3.fuzz.runtime_identity import record
+    record(prior, result.binary)
     before, first = measure(prior)
     assert before["deflate_slow"] > 0 and before["deflate_stored"] == 0 and first["cache_saved"]
     groups = [SimpleNamespace(name="compress", binary=result.binary, coverage_out=current / "out/coverage")]
@@ -501,7 +465,7 @@ def test_continued_zlib_replay_prioritizes_the_unfinished_input(tmp_path):
     result = build(tmp_path, HARNESS, sanitizer="coverage")
     assert result.ok, result.feedback()
     old, new = tmp_path / "finished", tmp_path / "continued"
-    prior, current = old / "lg/compress", new / "lg/compress"
+    prior, current = old / "harnesses/compress", new / "harnesses/compress"
     for workspace in (prior, current):
         copy_runtime_bundle(Path(result.out_dir), workspace / "out/coverage", result.binary)
         (workspace / "fuzz/global/corpus").mkdir(parents=True)
@@ -521,6 +485,8 @@ def test_continued_zlib_replay_prioritizes_the_unfinished_input(tmp_path):
                         if line.startswith("FBV3_COVERAGE_REPLAY="))
         return {row.name: row.execution_count for row in parse_export(json.loads(replay.stdout))}, metadata
 
+    from fbv3.fuzz.runtime_identity import record
+    record(prior, result.binary)
     before, first = measure(prior)
     assert before["deflate_stored"] > 0 and before["deflate_slow"] == 0
     groups = [SimpleNamespace(name="compress", binary=result.binary, coverage_out=current / "out/coverage")]
@@ -567,13 +533,6 @@ def test_a_compile_error_keeps_the_line_numbers_the_agent_wrote(tmp_path):
     # The marker injection must not shift the reported line.
     wanted = broken.splitlines().index("  no_such_function(dest);") + 1
     assert f":{wanted}:" in res.log_excerpt
-
-
-def test_an_overlay_the_build_ignores_is_not_a_success(tmp_path):
-    """A build.sh that never compiles the overlay must not pass as a build."""
-    res = build(tmp_path, HARNESS, overlay="/src/not_a_build_target.c")
-    assert not res.ok
-    assert "not compiled by build.sh" in res.error or res.infra
 
 
 def test_the_workspace_container_runs_commands_and_stays_inside_the_workspace(tmp_path):
@@ -699,7 +658,6 @@ def test_cancelling_a_foreground_replay_removes_its_real_container():
 
 
 def test_cancelling_a_source_build_preserves_its_log_and_removes_container(tmp_path):
-    from fbv3.build.workspace_build import build_workspace
     stopped = threading.Event()
     observed = []
     build_dir = tmp_path / "build"
@@ -707,7 +665,7 @@ def test_cancelling_a_source_build_preserves_its_log_and_removes_container(tmp_p
         until = time.monotonic() + 15
         while time.monotonic() < until:
             found = docker.run(["docker", "ps", "-q", "--filter", f"label=fbv3.run={RUN_ID}",
-                                "--filter", "label=fbv3.session=cancel-build"], timeout=5)
+                                "--filter", "label=fbv3.kind=build"], timeout=5)
             log = build_dir / "out/.fbv3_build.log"
             if found.stdout.strip() and log.is_file() and b"build started" in log.read_bytes():
                 observed.append(found.stdout.decode().strip())
@@ -719,18 +677,16 @@ def test_cancelling_a_source_build_preserves_its_log_and_removes_container(tmp_p
     watcher = threading.Thread(target=cancel_when_started, daemon=True)
     watcher.start()
     try:
-        result = build_workspace(base_image=IMAGE, source_dir=source,
-            build_sh="#!/bin/bash\necho 'build started'\nsleep 120\n",
-            harness_files={"fuzz.c": HARNESS}, build_dir=build_dir,
-            run_id=RUN_ID, session_id="cancel-build", timeout_s=30,
-            memory_mb=256, cpus=1, stopped=stopped)
+        result = build_harness(builder_image=IMAGE, harness_path="/src/fuzz.c", source=HARNESS, build_dir=build_dir,
+            recipe={"common": "echo 'build started'\nsleep 120", "links": {"harness": ":"}},
+            run_id=RUN_ID, timeout_s=30, memory_mb=256, cpus=1, stopped=stopped)
         assert observed and not result.ok and result.infra == "timeout"
         assert "build started" in Path(result.log_path).read_text()
         assert docker.run(["docker", "inspect", observed[0]], timeout=10).returncode != 0
     finally:
         stopped.set()
         watcher.join(timeout=20)
-        docker.kill_session_containers(RUN_ID, "cancel-build")
+        docker.kill_run_containers(RUN_ID)
 
 
 def test_real_bind_mount_accepts_colons_commas_quotes_and_unicode(tmp_path):

@@ -135,8 +135,9 @@ def test_fix_result_can_be_attached_and_exported_without_changing_official_statu
     record = replay._read(directory / "triage.json")
     store = Store(root)
     store.start_run("test", {"name": "test", "project": "lib"})
-    cid, _ = store.add_crash("f", "heap-buffer-overflow|parse@parse.c:42", "one", artifact=str(directory / "crash_input.bin"))
-    record.update(lg="f", project="lib", status="confirmed", crash_ids=[cid], report="results/findings/f/report.md")
+    cid, _ = store.add_crash("f", 1, "heap-buffer-overflow|parse@parse.c:42", "one", artifact=str(directory / "crash_input.bin"))
+    record.update(harness="f", project="lib", status="confirmed", crash_ids=[cid],
+                  evidence_packaging={"complete": True}, report="results/findings/f/report.md")
     store.set_triage("f", "f", "confirmed", record)
     store.end_run("completed")
     store.close()

@@ -125,7 +125,7 @@ def _bridge_targets(start, methods, transit, outgoing, resolve):
     return list(found.values()), truncated or bool(pending)
 
 
-def build_graph(text: str, measured: dict, runtime_sha256: str, project: str, *, source_root: Path | None = None) -> dict:
+def build_graph(text: str, measured: dict, runtime_sha256: str, *, source_root: Path | None = None) -> dict:
     from fbv3.jvm.smap import kotlin_source_map
     selected = {row["name"]: row for row in measured["methods"] if row.get("file") and row.get("line", 0) > 0}
     classes, methods, definitions, transit, raw, dynamic, maps, source_debug = {}, {}, {}, {}, [], [], {}, {}
@@ -209,7 +209,7 @@ def build_graph(text: str, measured: dict, runtime_sha256: str, project: str, *,
         if not mapped:
             omitted_methods += 1
             continue
-        methods[name] = {"name": name, "file": project + "/" + row["file"],
+        methods[name] = {"name": name, "file": row["file"],
             "line": min(mapped), "end_line": max(mapped), "executed": bool(row["covered"]), "access": access}
         if (first or row["line"], max(last, row["line"])) != (min(mapped), max(mapped)):
             methods[name]["bytecode_line_range"] = [first, last]

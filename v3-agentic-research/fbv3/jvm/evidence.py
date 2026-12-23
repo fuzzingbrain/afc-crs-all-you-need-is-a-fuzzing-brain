@@ -15,18 +15,7 @@ from fbv3.config import ConfigError
 from fbv3.files import atomic_text
 
 MAX_INPUT = 4 * 1024 * 1024
-FAULT_V1 = "fbv3-jvm-fault-v1"
-FAULT_V2 = "fbv3-jvm-fault-v2"
-FAULT_V3 = "fbv3-jvm-fault-v3"
-FAULT_V4 = "fbv3-jvm-fault-v4"
 UNKNOWN_THROWABLE = "jvm.unknown-throwable"
-
-
-def fault_format(recipe: dict) -> str:
-    value = recipe.get("fault_format", FAULT_V1)
-    if value not in (FAULT_V1, FAULT_V2, FAULT_V3, FAULT_V4):
-        raise ConfigError("unsupported JVM fault signature format")
-    return value
 
 
 def read_input(path: Path) -> bytes:
@@ -59,6 +48,24 @@ def vm_options(rss_limit_mb: int, cpus: float, *, gc_configured: bool = False) -
     return ":".join(option.replace("\\", "\\\\").replace(":", "\\:") for option in options)
 
 
+def read_saved(root: Path, path: Path, limit: int) -> bytes:
+    """Read a bounded regular file below ``root`` without following any symlink."""
+    current = root
+    for part in path.relative_to(root).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("saved JVM evidence path contains a symlink")
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise ValueError("saved JVM evidence is not a bounded regular file")
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("saved JVM evidence is too large")
+    return raw
+
+
 def save(path: Path, value) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_text(path, json.dumps(value, indent=2, ensure_ascii=False) + "\n")
@@ -79,7 +86,6 @@ def relative(value: str) -> str:
 def validate_recipe(value: dict) -> dict:
     if not isinstance(value, dict):
         raise ConfigError("JVM build recipe must be a JSON object")
-    fault_format(value)
     for key in ("build_sh", "target_class", "harness_path", "harness_code"):
         if not isinstance(value.get(key), str) or not value[key].strip():
             raise ConfigError("missing JVM build field: " + key)
@@ -87,7 +93,7 @@ def validate_recipe(value: dict) -> dict:
         raise ConfigError("invalid JVM target_class")
     harness = PurePosixPath(relative(value["harness_path"]))
     if harness.suffix == ".java" and value["target_class"].rsplit(".", 1)[-1].split("$", 1)[0] != harness.stem:
-        raise ConfigError("target_class must name the generated Jazzer harness or selected JUnit test class, "
+        raise ConfigError("target_class must name the Jazzer harness, "
                           "not the upstream library API; harness_path is " + str(harness))
     for key in ("class_path", "project_classes"):
         if not isinstance(value.get(key), list) or not value[key]:
@@ -96,40 +102,26 @@ def validate_recipe(value: dict) -> dict:
             if not isinstance(item, str):
                 raise ConfigError(key + " must contain relative paths")
             relative(item)
-    if not value.get("class_path_dirs") and set(value["class_path"]).issubset(value["project_classes"]):
+    if set(value["class_path"]).issubset(value["project_classes"]):
         raise ConfigError("class_path must include the separately compiled harness directory or JAR; "
                           "project_classes contains only upstream classes")
     patterns = value.get("instrumentation_includes")
     if not isinstance(patterns, list) or not patterns or any(not isinstance(p, str) or not re.fullmatch(r"[\w.$*]+", p, re.ASCII) for p in patterns):
         raise ConfigError("JVM build needs explicit instrumentation_includes")
-    for key in ("runtime_files", "workdir_files", "source_roots", "source_excludes", "class_path_dirs", "build_dependencies", "build_dependency_dirs"):
+    for key in ("runtime_files", "workdir_files", "source_roots", "source_excludes"):
         items = value.get(key, [])
         if not isinstance(items, list) or any(not isinstance(item, str) for item in items):
             raise ConfigError(key + " must be a list of relative paths")
         for item in items:
             relative(item)
-    source_extensions(value.get("source_languages", ["java"]))
-    from fbv3.jvm.source_map import PATH_MAPPING, validate_mapping
-    validate_mapping(value.get("source_mapping", PATH_MAPPING))
-    from fbv3.jvm.source_encoding import source as source_encoding, harness as harness_encoding
+    source_extensions(value["source_languages"])
+    from fbv3.jvm.source_encoding import source as source_encoding
     source_encoding(value)
-    harness_encoding(value)
-    extra = value.get("harness_sources", {})
-    if not isinstance(extra, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in extra.items()):
-        raise ConfigError("harness_sources must map relative Java paths to source text")
-    normalized = {relative(value["harness_path"])}
-    for name in extra:
-        path = relative(name)
-        if not path.endswith(".java") or path in normalized:
-            raise ConfigError("additional harness source must be a distinct Java file")
-        normalized.add(path)
-    for key in ("jvm_args", "target_args", "native_sanitizers"):
+    for key in ("jvm_args", "native_sanitizers"):
         if not isinstance(value.get(key, []), list) or any(not isinstance(x, str) or any(ord(c) < 32 for c in x) for x in value.get(key, [])):
             raise ConfigError(key + " must be a list of strings without control characters")
     if set(value.get("native_sanitizers", [])) - {"address", "undefined"}:
         raise ConfigError("native_sanitizers supports address and undefined")
-    if "" in value.get("target_args", []):
-        raise ConfigError("Jazzer target_args cannot represent empty arguments; supply them in harness initialization")
     for arg in value.get("jvm_args", []):
         if not arg.startswith("-") or arg.startswith(("-Djazzer.", "-javaagent", "-agentlib", "-agentpath", "-Xbootclasspath")):
             raise ConfigError("JVM argument changes fuzzing instrumentation: " + arg)
@@ -140,41 +132,7 @@ def validate_recipe(value: dict) -> dict:
         raise ConfigError("runtime_env cannot override the pinned JVM launcher")
     if not isinstance(value.get("runtime_setup_sh", ""), str) or "\0" in value.get("runtime_setup_sh", ""):
         raise ConfigError("runtime_setup_sh must be shell source without NUL bytes")
-    if not isinstance(value.get("target_method", ""), str) or (value.get("target_method") and not re.fullmatch(r"[\w$]+", value["target_method"], re.ASCII)):
-        raise ConfigError("target_method must name one JUnit fuzz test")
-    if not isinstance(value.get("original_harness_path", ""), str):
-        raise ConfigError("original_harness_path must be a relative path")
-    if value.get("original_harness_path"):
-        relative(value["original_harness_path"])
-    from fbv3.jvm.properties import API_DIR, declarations
-    if declarations(value):
-        if any(name == API_DIR or name.startswith(API_DIR + "/") for name in normalized):
-            raise ConfigError(API_DIR + " is reserved for the checked JVM property API source")
-        for key in ("class_path", "project_classes", "runtime_files", "workdir_files", "class_path_dirs"):
-            if any(name == API_DIR or name.startswith(API_DIR + "/") for name in value.get(key, [])):
-                raise ConfigError(API_DIR + " is provided by FBv3; omit it from " + key)
     return value
-
-
-def build_script(recipe: dict) -> str:
-    from fbv3.jvm.source_encoding import source, harness
-    import shlex
-    return ("#!/bin/bash\nset -euo pipefail\nexport SRC=/work/project OUT=/out HARNESS=/harness JAZZER_HOME=/opt/jazzer\n"
-            + ("export FBV3_JVM_SOURCE_ENCODING=" + shlex.quote(source(recipe)) + "\n" if "source_encoding" in recipe else "")
-            + ("export FBV3_JVM_HARNESS_ENCODING=" + shlex.quote(harness(recipe)) + "\n" if "harness_encoding" in recipe else "")
-            + ("export FBV3_PROPERTY_CLASSPATH=/fbv3-property-api\n" if recipe.get("semantic_properties") else "")
-            + "cd \"$SRC\"\n" + recipe["build_sh"] + "\n")
-
-
-def recipe_artifacts_match(group: Path, recipe: dict) -> bool:
-    try:
-        from fbv3.jvm.launch import sources
-        from fbv3.jvm.source_encoding import harness
-        return (bundle_manifest(group / "harness") == {
-                    name: hashlib.sha256(code.encode(harness(recipe))).hexdigest() for name, code in sources(recipe).items()}
-                and (group / "build.sh").read_bytes() == build_script(recipe).encode("utf-8"))
-    except (OSError, ConfigError, UnicodeError):
-        return False
 
 
 def bundle_manifest(root: Path) -> dict[str, str]:
@@ -199,7 +157,6 @@ def contains_class(path: Path, name: str) -> bool:
     return False
 
 
-_EXCEPTION = re.compile(r"(?:Java Exception:|Exception in thread \"[^\"]+\"|^Caused by:)\s*([\w.$]+)(?::[^\n]*)?", re.M)
 _EXCEPTION_HEADER = re.compile(r'(?:Java Exception:|Exception in thread "[^"]+"|^Caused by:)[ \t]*([^\r\n]*)', re.M)
 _THROWABLE_NAME = re.compile(r"((?:(?:[^\W\d]|\$)[\w$]*\.)+(?:[^\W\d]|\$)[\w$]*|[A-Z_$][\w$]*)(?::[^\r\n]*)?$")
 _FRAME = re.compile(r"^\s*at\s+(?:(?:[\w.@+-]+/)?[\w.@+-]*/)?([\w.$<>-]+)\(([^():]+\.(?:java|kt|kts)):(\d+)\)", re.M)
@@ -224,60 +181,45 @@ def unclassified_exception(output: str, exit_code: int) -> dict | None:
            if structured else {})}
 
 
-def fault(output: str, target_class: str = "", *, format: str = FAULT_V1) -> dict | None:
-    fault_format({"fault_format": format})
-    modern = format in (FAULT_V3, FAULT_V4)
-    matches = list((_EXCEPTION_HEADER if modern else _EXCEPTION).finditer(output))
+def fault(output: str, target_class: str = "") -> dict | None:
+    """The located failure a Jazzer run reported, or None."""
+    from fbv3.fuzz.signature import CrashSignature, compute_signature
+    matches = list(_EXCEPTION_HEADER.finditer(output))
     if not matches:
         if "Java Exception:" not in output and "Exception in thread" not in output:
-            from fbv3.fuzz.signature import compute_signature
             native = compute_signature(output)
             if native.crash_class and native.frames:
                 frames = [list(frame) for frame in native.frames]
                 return {"class": native.crash_class, "frames": frames, "source_frames": frames,
                         "signature": native.key, "signature_short": native.short}
         return None
-    header = matches[-1].group(1)
-    name = _THROWABLE_NAME.fullmatch(header) if modern else None
-    kind = (name.group(1) if name else UNKNOWN_THROWABLE) if modern else header
-    frames = [[m.group(1), m.group(2), int(m.group(3))] for m in _FRAME.finditer(output[matches[-1].start():])]
-    structured = None
-    if modern:
-        from fbv3.jvm.throwable import parse
-        structured = parse(output[matches[-1].start():])
-        if structured:
-            kind = structured["class"]
-            if structured["frames"]:
-                frames = structured["frames"]
-    from fbv3.jvm.properties import API_CLASS, PROPERTY_CLASS, violation
-    property_id = violation(kind, output[matches[-1].start():])
-    exception_class = kind
-    if property_id and frames and frames[0][:2] == [API_CLASS + ".check", "PropertyChecks.java"]:
-        kind = PROPERTY_CLASS + property_id
-    else:
-        property_id = ""
-    runtime = ("java.", "javax.", "jdk.", "sun.", "com.code_intelligence.jazzer.", target_class + ".")
-    canaries = ("jaz.Zer.", "jaz.Ter.") if format in (FAULT_V2, FAULT_V3, FAULT_V4) else ()
-    project = [f for f in frames if not f[0].startswith((*runtime, *canaries))]
-    located = project or [f for f in frames if not canaries or not f[0].startswith(canaries)]
-    chosen = located[:3]
-    recursive = []
-    if format == FAULT_V4 and kind == "java.lang.StackOverflowError":
+    text = output[matches[-1].start():]
+    name = _THROWABLE_NAME.fullmatch(matches[-1].group(1))
+    kind = name.group(1) if name else UNKNOWN_THROWABLE
+    frames = [[m.group(1), m.group(2), int(m.group(3))] for m in _FRAME.finditer(text)]
+    from fbv3.jvm.throwable import parse
+    structured = parse(text)
+    if structured:
+        kind = structured["class"]
+        frames = structured["frames"] or frames
+    canaries = ("jaz.Zer.", "jaz.Ter.")
+    runtime = ("java.", "javax.", "jdk.", "sun.", "com.code_intelligence.jazzer.", target_class + ".", *canaries)
+    project = [f for f in frames if not f[0].startswith(runtime)]
+    located = project or [f for f in frames if not f[0].startswith(canaries)]
+    chosen, recursive = located[:3], []
+    if kind == "java.lang.StackOverflowError":
         from fbv3.jvm.recursion import cycle
         recursive = cycle(project)
-        if recursive:
-            chosen = recursive
+        chosen = recursive or chosen
     if not chosen:
         return None
-    from fbv3.fuzz.signature import CrashSignature
     signature = CrashSignature(kind, tuple(tuple(f) for f in chosen), exact_locations=bool(recursive))
     return {"class": kind, "frames": chosen, "source_frames": located, "signature": signature.key,
-            **({"fault_format": format} if format != FAULT_V1 else {}),
-            **({"exception_class_status": "runtime" if structured else "unavailable" if kind == UNKNOWN_THROWABLE else "reported"} if modern else {}),
+            "exception_class_status": ("runtime" if structured else "unavailable" if kind == UNKNOWN_THROWABLE
+                                       else "reported"),
             **({"recursion_cycle": recursive} if recursive else {}),
             **({"exception_chain": structured["chain"], "exception_chain_complete": structured["complete"],
                 "exception_frames_status": "runtime" if structured["frames"] else "reported"} if structured else {}),
-            **({"property_id": property_id, "exception_class": exception_class} if property_id else {}),
             "signature_short": signature.short}
 
 
@@ -292,7 +234,7 @@ def source_extensions(languages) -> set[str]:
     return {extension for language in languages for extension in SOURCE_LANGUAGES[language]}
 
 
-def source_index(source: Path, *, selected=(), languages=("java",), excluded=(), mapping="path-v1", encoding=None) -> dict[str, list[str]]:
+def source_index(source: Path, *, selected=(), languages=("java",), excluded=(), encoding=None) -> dict[str, list[str]]:
     from fbv3.jvm.source_map import SourceIndex
     extensions = source_extensions(languages)
     resolved_source = source.resolve()
@@ -303,7 +245,7 @@ def source_index(source: Path, *, selected=(), languages=("java",), excluded=(),
                 or not (path.is_file() or path.is_dir())):
             raise ConfigError("JVM source exclusion is missing or escapes the project: " + str(path))
         exclusions.append(Path(name))
-    roots = SourceIndex(mapping, encoding)
+    roots = SourceIndex(encoding)
     def omitted(path):
         return any(path.relative_to(source).is_relative_to(item) for item in exclusions)
     for root in ([source / relative(name) for name in selected] if selected else [source]):
@@ -325,25 +267,19 @@ def source_index(source: Path, *, selected=(), languages=("java",), excluded=(),
 
 
 def recipe_sources(source: Path, recipe: dict) -> dict[str, list[str]]:
-    """A saved recipe without a language selection retains Java-only mapping."""
     return source_index(source, selected=recipe.get("source_roots", []),
-                        languages=recipe.get("source_languages", ["java"]), excluded=recipe.get("source_excludes", []),
-                        mapping=recipe.get("source_mapping", "path-v1"), encoding=recipe.get("source_encoding"))
+                        languages=recipe["source_languages"], excluded=recipe.get("source_excludes", []),
+                        encoding=recipe.get("source_encoding"))
 
 
 def coverage_xml(path: Path, source: Path, *, sources=None, covered_lines_only=False) -> dict:
     """Only count classes with one selected source in the frozen project."""
     roots = source_index(source) if sources is None else sources
-    from fbv3.jvm.source_map import PACKAGE_MAPPINGS, SourceIndex
     classes, methods, lines, line_counts = [], [], {}, {}
     totals = {k: {"covered": 0, "total": 0} for k in ("METHOD", "LINE", "BRANCH", "INSTRUCTION")}
     for package in ET.parse(path).getroot().iter("package"):
         def matched_source(filename):
-            if isinstance(roots, SourceIndex):
-                return roots.matched(package.get("name", ""), filename)
-            suffix = "/".join(filter(None, (package.get("name", ""), filename)))
-            matches = [p for p in roots.get(filename, []) if p == suffix or p.endswith("/" + suffix)]
-            return matches[0] if len(matches) == 1 else ""
+            return roots.matched(package.get("name", ""), filename)
         for cls in package.findall("class"):
             source_file = matched_source(cls.get("sourcefilename", ""))
             if not source_file:
@@ -389,26 +325,19 @@ def coverage_xml(path: Path, source: Path, *, sources=None, covered_lines_only=F
                           {"covered": sum(line["instructions_covered"] > 0 for value in lines.values() for line in value),
                            "total": sum(len(value) for value in lines.values())})
     return {"format": "jacoco-xml", "xml_sha256": digest(path), "classes": classes, "counters": totals,
-            "methods": methods, "lines": lines,
-            **({"source_mapping": roots.summary()} if isinstance(roots, SourceIndex) and roots.mapping in PACKAGE_MAPPINGS else {})}
+            "methods": methods, "lines": lines, "source_mapping": roots.summary()}
 
 
 INPUT_COVERAGE_FORMAT = "fbv3-jvm-input-coverage-v2"
 
 
-def input_coverage(measured: dict, *, measurement_format: str = INPUT_COVERAGE_FORMAT) -> dict:
+def input_coverage(measured: dict) -> dict:
     """Keep complete covered features while sharing the unexecuted inventory."""
-    if measurement_format not in ("", INPUT_COVERAGE_FORMAT):
-        raise ValueError("unsupported JVM input coverage format")
-    lines = measured["lines"]
-    if measurement_format:
-        lines = {file: covered for file, rows in lines.items()
-                 if (covered := [row for row in rows if row["instructions_covered"] or row["branches_covered"]])}
-    value = {"counters": measured["counters"],
+    lines = {file: covered for file, rows in measured["lines"].items()
+             if (covered := [row for row in rows if row["instructions_covered"] or row["branches_covered"]])}
+    value = {"format": INPUT_COVERAGE_FORMAT, "counters": measured["counters"],
         "covered_methods": [row["name"] for row in measured["methods"] if row["covered"]],
         "lines": lines, "xml_sha256": measured["xml_sha256"]}
-    if measurement_format:
-        value["format"] = measurement_format
     for field in ("classfile_selection", "bytecode_branches", "source_mapping"):
         if field in measured:
             value[field] = measured[field]

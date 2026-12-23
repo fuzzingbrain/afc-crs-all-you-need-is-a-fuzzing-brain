@@ -122,7 +122,6 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, workers: int, res
             task = Task.from_dict(json.loads(rows[0]["task"]))
             from fbv3.resources import environment
             resources.enter_context(environment(task.resource_profile))
-            old = report.load(root)
             for sig in (signal.SIGINT, signal.SIGTERM):
                 try:
                     handlers[sig] = signal.signal(sig, lambda signum, frame: stopped.set())
@@ -131,28 +130,17 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, workers: int, res
             from fbv3.operations import start as start_operation
             operation = start_operation(store, "collect-crashes", seconds=_budget_seconds(budget), task=task.to_dict(),
                                         options={"workers": workers, "retry_all": retry_all})
-            if task.language in ("java", "jvm"):
-                from fbv3.jvm.collect import collect as collect_jvm
-                result, operation_status = collect_jvm(root, store, task, old, deadline=deadline,
-                    stopped=stopped, workers=workers, retry_all=retry_all, operation=operation)
-                return result
-            metadata = {h["target"]: h for h in store.harnesses()}
-            metadata.update({p.name: {"binary": p.binary} for p in task.prebuilt})
-            metadata.update({g["lg"]: {**metadata.get(g["lg"], {}), **g} for g in old.get("logic_groups", [])})
-            for path in (root / "results/raw-crashes").glob("*/runtime.json"):
-                metadata[path.parent.name] = {**metadata.get(path.parent.name, {}), **crash_inputs.read(path)}
             attempted = replayed = 0
             exhausted = False
-            for name, info in sorted(metadata.items()):
-                directory = (root / "lg" / name).resolve()
-                raw = (root / "results/raw-crashes" / name).resolve()
-                binary = info.get("binary") or ""
-                if not directory.is_relative_to(root / "lg") or not raw.is_relative_to(root / "results/raw-crashes"):
-                    raise ConfigError(f"invalid saved logic group: {name}")
-                if not binary or Path(binary).name != binary:
-                    continue
+            versions = [h.at(v.number) for h in store.harnesses() for v in h.versions if h.sanitizer in v.builds]
+            for harness in versions:
+                name, binary = harness.name, harness.binary
+                directory = (root / "harnesses" / name).resolve()
+                raw = crash_inputs.version_dir(root, harness).resolve()
+                if not directory.is_relative_to(root / "harnesses") or not raw.is_relative_to(root / "results/raw-crashes"):
+                    raise ConfigError(f"invalid saved harness: {name}")
                 manifest = crash_inputs.read(raw / "runtime.json")
-                runtime = raw / "runtime" if manifest else directory / "out/address"
+                runtime = raw / "runtime" if manifest else harness.runtime_out
                 if not (runtime / binary).is_file():
                     continue
                 # Import the last files that arrived after the monitor stopped.
@@ -160,12 +148,14 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, workers: int, res
                               for saved in sorted((directory / "fuzz").glob("*/crashes")) if not saved.is_symlink()
                               for p in sorted(saved.iterdir()) if p.name.startswith(CRASH_PREFIXES)]
                 candidates += [("recovered_agent", p) for p in sorted((directory / "sessions").glob("*/out/crashing/*.bin"))]
+                if harness.status != "accepted" or harness.used is not harness.final:
+                    candidates = []  # the directed stage only runs the final version
                 try:
                     with store.working("crash_import", f"Preserve {name} saved crash inputs", target=name):
                         for source, artifact in candidates:
                             remaining_timeout(1, deadline, stopped)
                             if artifact.is_file() and not artifact.is_symlink() and artifact.resolve().is_relative_to(directory):
-                                crash_inputs.preserve(raw, artifact, source=source, lg=name, binary=binary)
+                                crash_inputs.preserve(raw, artifact, source=source, harness=name, binary=binary)
                         import_started = time.monotonic()
                         def import_progress(value):
                             from fbv3.operations import progress
@@ -174,7 +164,7 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, workers: int, res
                             store.emit("crash_collection_progress", **value)
                             logger.info("%s: imported %d/%d deferred crash inputs (%d remaining)",
                                         name, value["imported"], value["total"], value["remaining"])
-                        crash_inputs.import_deferred(raw, lg=name, binary=binary, deadline=deadline,
+                        crash_inputs.import_deferred(raw, harness=name, binary=binary, deadline=deadline,
                                                      stopped=stopped, on_progress=import_progress)
                 except BudgetExpired:
                     exhausted = exhausted or time.monotonic() >= deadline
@@ -186,9 +176,7 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, workers: int, res
                 if not pending:
                     continue
                 if not manifest:
-                    environment = crash_inputs.read(root / "results/environment/manifest.json")
-                    reference = (environment.get("runner") or {}).get("reference") or task.runner_image or task.builder_image or task.integrate.base_image
-                    manifest = crash_inputs.preserve_runtime(raw, build_out=runtime, binary=binary, image=reference)
+                    manifest = crash_inputs.preserve_runtime(raw, build_out=runtime, binary=binary, image=harness.used.image)
                     runtime = raw / "runtime"
                 try:
                     remaining_timeout(1, deadline, stopped)
@@ -198,18 +186,16 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, workers: int, res
                 try:
                     if manifest and bundle_fingerprint(runtime, deadline=deadline) != manifest.get("runtime_sha256"):
                         raise ConfigError(f"saved raw-crash runtime changed for {name}")
-                    original_runtime = directory / "out/address"
+                    original_runtime = harness.runtime_out
                     if manifest and (original_runtime / binary).is_file() and bundle_fingerprint(original_runtime, deadline=deadline) != manifest.get("runtime_sha256"):
-                        raise ConfigError(f"saved logic-group runtime changed for {name}")
-                    environment = crash_inputs.read(root / "results/environment/manifest.json")
-                    saved_image = manifest.get("runner") or environment.get("runner") or {}
-                    image = resolve_image(saved_image, task.runner_image or task.builder_image or task.integrate.base_image,
+                        raise ConfigError(f"saved harness runtime changed for {name}")
+                    image = resolve_image(manifest["runner"], harness.used.image,
                                           deadline=deadline)["reference"]
                 except BudgetExpired:
                     exhausted = exhausted or time.monotonic() >= deadline
                     continue
-                monitor = CrashMonitor(lg=name, store=store, image=image, build_out=runtime, binary=binary,
-                    harness_names=[binary], save_dir=directory / "crashes", run_id=store.run_id,
+                monitor = CrashMonitor(harness=name, version=harness.used.number, store=store, image=image, build_out=runtime, binary=binary,
+                    harness_names=harness.own_names(), save_dir=directory / "crashes", run_id=store.run_id,
                     afl=is_afl_target(runtime, binary), deadline=deadline, stopped=stopped, raw_dir=raw)
                 monitor.save_dir.mkdir(parents=True, exist_ok=True)
                 effective_workers = min(workers, len(pending))
@@ -245,7 +231,7 @@ def _collect(run_dir: Path, *, budget: float, retry_all: bool, workers: int, res
                 publish_progress()
             if any((root / "results/raw-crashes").glob("*/runtime.json")) or any((root / "results/raw-crashes").glob("*/*.bin")):
                 preserve_environment(task, root, root / "shared/src")
-            packaged = package_pending(task, store, root, root / "shared/src", logic_groups=old.get("logic_groups", []))
+            packaged = package_pending(task, store, root, root / "shared/src")
             remaining = sum(crash_inputs.read(path).get("state") != "replayed"
                             for path in (root / "results/raw-crashes").glob("*/*.json") if path.name != "runtime.json")
             remaining += sum(crash_inputs.deferred_count(path) for path in (root / "results/raw-crashes").glob("*")

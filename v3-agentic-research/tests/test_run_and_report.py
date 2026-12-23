@@ -7,14 +7,16 @@ the input that caused it.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import signal
 
 import pytest
 
 from fbv3 import report, run as runmod
-from fbv3.config import ConfigError, IntegrateConfig, Task
+from fbv3.config import ConfigError, Task
 from fbv3.store import Store
+from harness_helpers import finished
 
 
 def task(tmp_path, **kw) -> Task:
@@ -37,7 +39,7 @@ def task(tmp_path, **kw) -> Task:
 def stub(monkeypatch):
     """Docker and both logins succeed unless a test says otherwise."""
     monkeypatch.setattr(runmod.AgentPool, "run", lambda *a, **kw: pytest.fail("unexpected live agent session"))
-    state = {"images": {"img", "runner", IntegrateConfig().base_image}, "logins": {"claude": "claude: max", "codex": "codex: ChatGPT"},
+    state = {"images": {"img", "runner"}, "logins": {"claude": "claude: max", "codex": "codex: ChatGPT"},
              "docker": (0, b"27.0", b"")}
 
     def fake_run(argv, *, timeout, input=None):
@@ -45,12 +47,16 @@ def stub(monkeypatch):
             rc, so, se = state["docker"]
             return subprocess.CompletedProcess(argv, rc, so, se)
         if argv[:3] == ["docker", "image", "inspect"]:
-            return subprocess.CompletedProcess(argv, 0 if argv[3] in state["images"] else 1, b"", b"")
+            return subprocess.CompletedProcess(argv, 0 if argv[-1] in state["images"] else 1, argv[-1].encode(), b"")
         return subprocess.CompletedProcess(argv, 0, b"", b"")
 
     monkeypatch.setattr(runmod.docker, "run", fake_run)
     monkeypatch.setattr(runmod.image, "ensure_image", lambda *a, **k: "fbv3-ws:test")
-    monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda *a, **k: None)
+
+    # Preparing an image is its own test; here every target finds the default one.
+    from fbv3.harness import environment
+    monkeypatch.setattr(environment, "default_image", lambda task, **_: "img")
+    monkeypatch.setattr(environment, "add_tools", lambda task, image, **_: image)
 
     def login(backend):
         value = state["logins"].get(backend)
@@ -72,7 +78,7 @@ def test_preflight_accepts_a_header_only_cpp_library(tmp_path, stub):
     source = tmp_path / "header-only"
     source.mkdir()
     (source / "parser.hpp").write_text("inline int parse() { return 0; }\n")
-    t = task(tmp_path, source_dir=str(source), language="auto", runner_image="runner", stages=["integrate"], prebuilt=[], lgs=[{"entry_functions": ["parse"]}])
+    t = task(tmp_path, source_dir=str(source), language="auto", stages=["harness"], prebuilt=[], lgs=[{"entry_functions": ["parse"]}])
     pre = runmod.preflight(t)
     assert pre.ok, pre.text()
     assert "1 C/C++ source/header files" in pre.text()
@@ -83,15 +89,22 @@ def test_preflight_fails_on_a_missing_image(tmp_path, stub):
     assert not pre.ok and "docker pull nope" in pre.text()
 
 
-def test_prebuilt_triage_checks_its_toolchain_before_spending_sessions(tmp_path, stub):
-    stub["images"].remove(IntegrateConfig().base_image)
-    t = task(tmp_path, runner_image="runner")
-    assert "triage toolchain image" in runmod.preflight(t).text()
-    assert not runmod.preflight(t).ok
-    t.triage.enabled = False
-    assert not runmod.preflight(t).ok
-    stub["images"].add(IntegrateConfig().base_image)
-    assert runmod.preflight(t).ok
+def test_only_images_the_user_named_must_be_there(tmp_path, stub):
+    assert runmod.preflight(task(tmp_path)).ok
+    t = task(tmp_path, runner_image="gone")
+    assert not runmod.preflight(t).ok and "docker pull gone" in runmod.preflight(t).text()
+    t = task(tmp_path)
+    t.prebuilt[0].build_image = "gone-too"
+    assert not runmod.preflight(t).ok and "docker pull gone-too" in runmod.preflight(t).text()
+
+
+def test_a_runner_image_is_only_for_targets_the_user_built(tmp_path, stub):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "parse.c").write_text("int parse(void);\n")
+    t = task(tmp_path, source_dir=str(source), runner_image="runner", stages=["harness"], prebuilt=[],
+             lgs=[{"entry_functions": ["parse"]}])
+    assert not runmod.preflight(t).ok and "--prebuilt" in runmod.preflight(t).text()
 
 
 def test_retriage_preflight_needs_saved_runtime_but_not_hunt_inputs(tmp_path, stub):
@@ -99,14 +112,13 @@ def test_retriage_preflight_needs_saved_runtime_but_not_hunt_inputs(tmp_path, st
     source.mkdir()
     (source / "parser.h").write_text("int parse(const char *, unsigned);\n")
     t = task(tmp_path, builder_image="img", runner_image="runner", source_dir=str(source),
-             stages=["integrate", "directed"], lgs=[{"entry_functions": ["parse"]}],
-             integrate={"initial_build": str(tmp_path / "removed-build-draft.json")},
+             stages=["harness", "directed"], lgs=[{"entry_functions": ["parse"]}],
              directed={"corpus_dirs": [str(tmp_path / "removed-seeds")]})
     (tmp_path / "coverage/fuzz").unlink()
     assert not runmod.preflight(t, build_image=False).ok
     replay = runmod.preflight(t, build_image=False, triage_only=True)
     assert replay.ok, replay.text()
-    assert not {"fuzz coverage", "integration draft", "seed corpus"} & {name for name, _, _ in replay.checks}
+    assert not {"fuzz coverage", "seed corpus"} & {name for name, _, _ in replay.checks}
     (tmp_path / "out/fuzz").unlink()
     replay = runmod.preflight(t, build_image=False, triage_only=True)
     assert not replay.ok and "does not exist" in replay.text()
@@ -193,7 +205,7 @@ def test_preflight_checks_the_prebuilt_paths(tmp_path, stub):
 def test_preflight_only_checks_the_backends_a_task_uses(tmp_path, stub):
     stub["logins"].pop("codex")
     t = task(tmp_path, runner_image="runner", agents={"fallback": False, "roles": {
-        r: {"backend": "claude"} for r in ("lg_discoverer", "researcher", "harness", "reviewer", "seed",
+        r: {"backend": "claude"} for r in ("lg_discoverer", "researcher", "harness", "builder", "seed",
                                            "mapper", "breaker", "finder", "verifier", "poc", "fp_seed")}})
     assert runmod.preflight(t).ok
 
@@ -204,8 +216,7 @@ def test_preflight_only_checks_the_backends_a_task_uses(tmp_path, stub):
 def filled_store(tmp_path):
     store = Store(tmp_path)
     store.start_run("zlib", {"project": "zlib"})
-    store.set_harness("compress2", "accepted", binary="fuzz", overlay="/src/x.c", rounds=2,
-                      builds={"address": "/a", "coverage": "/c"}, source_path="/src.c")
+    store.save_harness(finished("compress2", "fuzz", "/a", coverage="/c", sources=["/src.c"]))
     vh = store.create_vh("compress2", function_name="deflate", finder_score=0.75, description="oob")
     store.move_vh(vh, "pending_poc")
     store.update_vh(vh, poc_status="crashed", evidence="see deflate.c:40")
@@ -213,7 +224,7 @@ def filled_store(tmp_path):
     store.create_vh("compress2", function_name="other")
     art = tmp_path / "crash.bin"
     art.write_bytes(b"\xff\xd8crash")
-    store.add_crash("compress2", "key", "sig1", crash_class="heap-buffer-overflow", source="global",
+    store.add_crash("compress2", 1, "key", "sig1", crash_class="heap-buffer-overflow", source="global",
                     vh_id=vh, artifact=str(art), top_frames=[["deflate", "deflate.c", "40"]],
                     output_tail="==1==ERROR: AddressSanitizer: heap-buffer-overflow")
 
@@ -229,7 +240,7 @@ def filled_store(tmp_path):
 def test_the_summary_covers_every_part_of_a_run(tmp_path):
     store, vh = filled_store(tmp_path)
     s = report.summarize(store, status="completed", stages=["harness", "directed"],
-                         logic_groups=[{"lg": "compress2", "vhs": 2, "pocs": 1, "crashes": 1,
+                         harness_runs=[{"harness": "compress2", "vhs": 2, "pocs": 1, "crashes": 1,
                                         "functions_analysed": 7, "seeds": 12}], elapsed_s=600)
     assert s["status"] == "completed" and s["elapsed_minutes"] == 10.0
     assert s["distinct_bugs"] == 1 and s["vhs"] == {"total": 2, "by_status": {"pending_verify": 1,
@@ -244,9 +255,9 @@ def test_the_package_keeps_the_input_and_writes_a_note(tmp_path):
     store, vh = filled_store(tmp_path)
     packaged = report.package(store, tmp_path)
     assert len(packaged) == 1
-    blob = tmp_path / "results" / "pocs" / "compress2-sig1.bin"
+    blob = tmp_path / "results" / "pocs" / "compress2-v1-sig1.bin"
     assert blob.read_bytes() == b"\xff\xd8crash"
-    note = (tmp_path / "results" / "compress2-sig1.md").read_text()
+    note = (tmp_path / "results" / "compress2-v1-sig1.md").read_text()
     assert "heap-buffer-overflow" in note and "deflate" in note
     assert "see deflate.c:40" in note  # the verifier's evidence travels with the crash
 
@@ -254,7 +265,7 @@ def test_the_package_keeps_the_input_and_writes_a_note(tmp_path):
 def test_a_crash_whose_artifact_vanished_is_skipped(tmp_path):
     store = Store(tmp_path)
     store.start_run("t", {})
-    store.add_crash("lg", "k", "sig", artifact=str(tmp_path / "gone.bin"))
+    store.add_crash("harness", 1, "k", "sig", artifact=str(tmp_path / "gone.bin"))
     assert report.package(store, tmp_path) == []
 
 
@@ -282,15 +293,15 @@ def test_live_summary_retains_started_stages_and_finished_target_work(tmp_path):
     try:
         runner.run_id = runner.store.start_run(runner.task.name, runner.task.to_dict())
         runner._start_stage("threat_model_discovery")
-        runner._start_stage("integrate")
+        runner._start_stage("harness")
         runner._start_stage("directed")
-        runner._groups.append({"lg": "parser", "functions_analysed": 3})
+        runner._harness_runs.append({"harness": "parser", "functions_analysed": 3})
         runner._start_stage("triage")
         runner._start_stage("triage")
         summary = report.load(runner.run_dir)
         assert summary["status"] == "running"
-        assert summary["stages"] == ["threat_model_discovery", "integrate", "directed", "triage"]
-        assert summary["logic_groups"] == [{"lg": "parser", "functions_analysed": 3}]
+        assert summary["stages"] == ["threat_model_discovery", "harness", "directed", "triage"]
+        assert summary["harness_runs"] == [{"harness": "parser", "functions_analysed": 3}]
     finally:
         runner.store.close()
 
@@ -317,24 +328,23 @@ def test_failed_lg_discovery_does_not_invent_an_automatic_entry(tmp_path, stub, 
     source.mkdir()
     (source / "api.h").write_text("int parse(const char *data);\n")
     t = task(tmp_path, output=str(tmp_path / "run"), source_dir=str(source), prebuilt=[],
-             stages=["threat_model_discovery", "integrate", "harness", "directed"],
+             stages=["threat_model_discovery", "harness", "directed"],
              lgs=[{"entry_functions": ["parse"]}] if explicit else [])
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: source)
     monkeypatch.setattr(runmod.Workspace, "start", lambda *a, **k: None)
     monkeypatch.setattr(runmod.Workspace, "stop", lambda *a, **k: None)
-    monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda *a, **k: None)
     monkeypatch.setattr(lg_discovery, "run", lambda *a, **k: {
-        "status": "incomplete", "end_reason": "5 rounds in a row produced no new LG", "lgs": [], "targets": []})
+        "status": "incomplete", "end_reason": "5 rounds in a row produced no new LG", "lgs": [], "harnesses": []})
     selected = []
-    def collect(stage, targets, deadline=None):
-        selected.extend(t.function for t in targets)
-        raise runmod.StageIncomplete("explicit target reached batch generation")
-    monkeypatch.setattr(runmod.HarnessStage, "run", collect)
+    def collect(task, store, pool, ws, harnesses, toolchain, *, run_id):
+        selected.extend(h.entries[0] for h in harnesses)
+        raise runmod.StageIncomplete("the written LG reached the harness stage")
+    monkeypatch.setattr("fbv3.harness.run.write_harnesses", collect)
     result = runmod.Runner(t).run()
     assert result["status"] == "incomplete"
     assert selected == (["parse"] if explicit else [])
     # Written LGs are kept as they are; lg_discovery runs only without them.
-    assert result["stages"] == (["threat_model_discovery", "integrate", "harness"] if explicit
+    assert result["stages"] == (["threat_model_discovery", "harness"] if explicit
                                 else ["threat_model_discovery"])
     saved = json.loads((tmp_path / "run/results/threat_model/lgs.json").read_text())
     assert saved["source"] == ("lgs" if explicit else "lg_discovery")
@@ -366,7 +376,7 @@ def test_security_refusal_stops_and_preserves_a_readable_report(tmp_path, stub, 
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
     removed = []
     monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: removed.append(rid) or 0)
-    def refused(task, lg, store, pool, **kwargs):
+    def refused(task, harness, store, pool, **kwargs):
         pool._refused(SessionResult("s1", "finder", "codex", "content_filtered", error="Provider denied the request"))
         raise ProviderRefusal(pool.refusal)
     monkeypatch.setattr(runmod, "DirectedRun", refused)
@@ -391,7 +401,7 @@ def test_whole_run_budget_stops_work_preserves_report_and_restores_signals(tmp_p
             return False
         def run(self):
             assert self.stop.wait(5), "whole-run timer did not stop the stage"
-            return {"lg": "fuzz", "crashes": 0}
+            return {"harness": "fuzz", "crashes": 0}
     monkeypatch.setattr(runmod, "DirectedRun", WaitingStage)
     before = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
     runner = runmod.Runner(t)
@@ -420,7 +430,7 @@ def test_storage_exhaustion_stops_the_hunt_and_records_an_incomplete_result(tmp_
         def run(self):
             monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(free=0))
             assert self.stop.wait(5), "storage exhaustion did not stop active work"
-            return {"lg": "fuzz", "crashes": 0}
+            return {"harness": "fuzz", "crashes": 0}
     monkeypatch.setattr(runmod, "DirectedRun", WaitingStage)
     result = runmod.Runner(t).run()
     assert result["status"] == "incomplete" and "workspace disk space exhausted" in result["end_reason"]
@@ -432,39 +442,41 @@ def test_storage_exhaustion_stops_the_hunt_and_records_an_incomplete_result(tmp_
 
 
 def test_shared_exploration_deadline_reserves_triage_once(tmp_path, monkeypatch):
-    from types import SimpleNamespace
+    from fbv3.harness.run import directed_reserve
     t = task(tmp_path, output=str(tmp_path / "time-plan"), directed={"duration_seconds": 1800})
     runner = runmod.Runner(t)
     try:
         monkeypatch.setattr(runmod.time, "monotonic", lambda: 100.0)
         assert runner._exploration_deadline() is None
         runner.pool.deadline = 1300.0
-        assert runner._harness_deadline(None) == 1300.0
-        assert runner._harness_deadline(SimpleNamespace(usable=True)) == 700.0
+        assert directed_reserve(t, runner.store, 1300.0) == 700.0
         assert runner._exploration_deadline() == 700.0
         t.triage.enabled = False
-        assert runner._exploration_deadline() == 1300.0
+        assert runner._exploration_deadline() == 1300.0 - runmod.CLOSING_SECONDS
         t.triage.enabled = True
         t.triage.reserve_seconds = 0
-        assert runner._exploration_deadline() == 1300.0
+        assert runner._exploration_deadline() == 1300.0 - runmod.CLOSING_SECONDS
         t.directed.duration_seconds = 30
-        assert runner._harness_deadline(SimpleNamespace(usable=True)) == 1270.0
+        assert directed_reserve(t, runner.store, 1300.0) == 1270.0
     finally:
         runner.store.close()
 
 
 def multi_runner(tmp_path, count, width):
     t = task(tmp_path, output=str(tmp_path / "parallel"),
-             directed={"lg_parallelism": width, "duration_seconds": 43200}, triage={"enabled": False})
-    t.prebuilt = [type(t.prebuilt[0])(**{**vars(t.prebuilt[0]), "name": f"lg{i}"}) for i in range(count)]
-    return runmod.Runner(t)
+             directed={"parallelism": width, "duration_seconds": 43200}, triage={"enabled": False})
+    t.prebuilt = [type(t.prebuilt[0])(**{**vars(t.prebuilt[0]), "name": f"harness{i}"}) for i in range(count)]
+    runner = runmod.Runner(t)
+    runner.shared = runmod.Workspace(root=runner.run_dir / "shared", run_id="r").layout()
+    return runner
 
 
 @pytest.mark.parametrize("count,width", [(15, 5), (10, 10), (3, 2), (2, 1), (2, 10)])
-def test_parallel_lgs_share_deadlines_and_preserve_order(tmp_path, monkeypatch, count, width):
+def test_parallel_harnesses_share_deadlines_and_preserve_order(tmp_path, monkeypatch, count, width):
+    monkeypatch.setattr(runmod, "CLOSING_SECONDS", 0)
     import threading
     runner = multi_runner(tmp_path, count, width)
-    groups = runner._logic_groups([])
+    groups = runner._usable([])
     clock = [100.0]
     monkeypatch.setattr(runmod.time, "monotonic", lambda: clock[0])
     runner.pool.deadline = 3700.0
@@ -474,20 +486,20 @@ def test_parallel_lgs_share_deadlines_and_preserve_order(tmp_path, monkeypatch, 
                 for i in range(0, count, width)]
     seen = {}
     class Directed:
-        def __init__(self, task, lg, store, pool, **kw):
-            self.lg = lg
-            seen[lg.name] = (kw["deadline"], kw["lg_root"])
+        def __init__(self, task, harness, store, pool, **kw):
+            self.harness = harness
+            seen[harness.name] = (kw["deadline"], kw["run_root"])
         def extend_deadline(self, end):
             return False
         def run(self):
-            barriers[int(self.lg.name[2:]) // width].wait(5)
-            return {"lg": self.lg.name, "crashes": 0}
+            barriers[int(self.harness.name.removeprefix("harness")) // width].wait(5)
+            return {"harness": self.harness.name, "crashes": 0}
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
     try:
-        assert not runner._run_parallel_groups(groups, src=tmp_path, ws_image="test", llvm=None)
-        assert [g["lg"] for g in runner._groups] == [g.name for g in groups]
+        assert not runner._explore(groups, src=tmp_path)
+        assert [g["harness"] for g in runner._harness_runs] == [g.name for g in groups]
         for i, group in enumerate(groups):
-            assert seen[group.name] == (100 + (1+i//width)*seconds, runner.run_dir / "lg" / group.name)
+            assert seen[group.name] == (100 + (1+i//width)*seconds, runner.run_dir / "harnesses" / group.name)
     finally:
         runner.store.close()
 
@@ -495,28 +507,28 @@ def test_parallel_lgs_share_deadlines_and_preserve_order(tmp_path, monkeypatch, 
 def test_parallel_slot_refills_before_other_worker_finishes(tmp_path, monkeypatch):
     import threading
     runner = multi_runner(tmp_path, 3, 2)
-    groups = runner._logic_groups([])
+    groups = runner._usable([])
     both = threading.Barrier(2)
     started = threading.Event()
     class Directed:
-        def __init__(self, task, lg, store, pool, **kw):
-            self.name, self.reserve = lg.name, kw["reserve_successor"]
+        def __init__(self, task, harness, store, pool, **kw):
+            self.name, self.reserve = harness.name, kw["reserve_successor"]
         def extend_deadline(self, end):
             return False
         def run(self):
-            if self.name == "lg0":
+            if self.name == "harness0":
                 assert self.reserve()
                 both.wait(5)
-            elif self.name == "lg1":
+            elif self.name == "harness1":
                 both.wait(5)
                 assert not self.reserve()
                 assert started.wait(5)
             else:
                 started.set()
-            return {"lg": self.name}
+            return {"harness": self.name}
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
     try:
-        assert not runner._run_parallel_groups(groups, src=tmp_path, ws_image="test", llvm=None)
+        assert not runner._explore(groups, src=tmp_path)
         assert started.is_set()
     finally:
         runner.store.close()
@@ -525,119 +537,74 @@ def test_parallel_slot_refills_before_other_worker_finishes(tmp_path, monkeypatc
 def test_last_started_lgs_take_the_time_no_one_is_waiting_for(tmp_path, monkeypatch):
     import threading
     runner = multi_runner(tmp_path, 3, 2)
-    groups = runner._logic_groups([])
+    groups = runner._usable([])
     runner.pool.deadline = runmod.time.monotonic() + 3600
     third = threading.Event()
     extended = {}
     class Directed:
-        def __init__(self, task, lg, store, pool, **kw):
-            self.name, self.reserve = lg.name, kw["reserve_successor"]
+        def __init__(self, task, harness, store, pool, **kw):
+            self.name, self.reserve = harness.name, kw["reserve_successor"]
         def extend_deadline(self, end):
             extended.setdefault(self.name, []).append(end)
-            if self.name == "lg1":
+            if self.name == "harness1":
                 third.set()
             return True
         def run(self):
-            if self.name == "lg0":
+            if self.name == "harness0":
                 assert self.reserve()
-            elif self.name == "lg1":
-                assert third.wait(5), "lg1 stayed on its share after every LG had a slot"
-            return {"lg": self.name}
+            elif self.name == "harness1":
+                assert third.wait(5), "harness1 stayed on its share after every harness had a slot"
+            return {"harness": self.name}
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
     try:
-        assert not runner._run_parallel_groups(groups, src=tmp_path, ws_image="test", llvm=None)
-        assert "lg1" in extended and len(set(extended["lg1"])) == 1
+        assert not runner._explore(groups, src=tmp_path)
+        assert "harness1" in extended and len(set(extended["harness1"])) == 1
     finally:
         runner.store.close()
-
-
 
 
 def test_triage_consumes_crashes_while_parallel_workers_continue(tmp_path, monkeypatch):
     import threading
     from fbv3 import triage
+    from fbv3.triage_worker import TriageWorker
     runner = multi_runner(tmp_path, 2, 2)
     runner.task.triage.enabled = True
     first_review = threading.Event()
     producers_finished = threading.Event()
     seen = []
     class Directed:
-        def __init__(self, task, lg, store, pool, **kw):
-            self.lg, self.store = lg, store
+        def __init__(self, task, harness, store, pool, **kw):
+            self.harness, self.store = harness, store
         def extend_deadline(self, end):
             return False
         def run(self):
-            if self.lg.name == "lg0":
-                self.store.add_crash("lg0", "first", "first", crash_class="heap-buffer-overflow")
+            if self.harness.name == "harness0":
+                self.store.add_crash("harness0", 1, "first", "first", crash_class="heap-buffer-overflow")
                 assert first_review.wait(5), "triage waited for exploration to finish"
-                self.store.add_crash("lg0", "first", "first", crash_class="heap-buffer-overflow")
+                self.store.add_crash("harness0", 1, "first", "first", crash_class="heap-buffer-overflow")
             else:
                 assert first_review.wait(5)
-                self.store.add_crash("lg1", "second", "second", crash_class="ABRT")
+                self.store.add_crash("harness1", 1, "second", "second", crash_class="ABRT")
                 producers_finished.set()
-            return {"lg": self.lg.name}
-    def review(stage, lg, *, only_id):
+            return {"harness": self.harness.name}
+    def review(stage, harness, *, only_id):
         seen.append((only_id, threading.get_ident()))
         assert stage.deadline == runner.pool.deadline
-        if lg.name == "lg0":
+        if harness.name == "harness0":
             first_review.set()
             assert producers_finished.wait(5), "report verification blocked the fuzz workers"
-        stage.interrupted = lg.name == "lg0"
+        stage.interrupted = harness.name == "harness0"
     monkeypatch.setattr(runmod, "DirectedRun", Directed)
     monkeypatch.setattr(triage.TriageStage, "run", review)
     try:
-        result = runner._run_parallel_groups(runner._logic_groups([]), src=tmp_path, ws_image="test", llvm=None)
-        assert "lg0-first: report triage did not finish" in result
-        assert [item[0] for item in seen] == ["lg0-first", "lg1-second"]
+        with TriageWorker(runner.task, runner.store, runner.pool, run_id="r", run_dir=runner.run_dir, source=tmp_path) as worker:
+            assert not runner._explore(runner._usable([]), src=tmp_path)
+        assert worker.incomplete == ["harness0-v1-first: report triage did not finish"]
+        assert [item[0] for item in seen] == ["harness0-v1-first", "harness1-v1-second"]
         assert len({item[1] for item in seen}) == 1
         assert seen[0][1] != threading.get_ident()
     finally:
         runner.store.close()
-
-
-def test_a_deferred_harness_still_fuzzes_the_verified_integration(tmp_path, stub, monkeypatch):
-    from fbv3 import triage
-    from fbv3.harness.integrate import Integration
-    from fbv3.harness.pipeline import HarnessOutcome
-    src = tmp_path / "src"
-    src.mkdir()
-    harness = src / "fuzz.c"
-    harness.write_text("/* retained integration */\n")
-    t = task(tmp_path, output=str(tmp_path / "reserved-hunt"), stages=["integrate", "harness", "directed"],
-             source_dir=str(src), prebuilt=[], lgs=[{"entry_functions": ["compress2"]}])
-    clock, events = [100.0], []
-    monkeypatch.setattr(runmod.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
-    monkeypatch.setattr(runmod.Workspace, "start", lambda *a, **k: "container")
-    monkeypatch.setattr(runmod.Workspace, "stop", lambda *a: None)
-    monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda *a: None)
-    monkeypatch.setattr(runmod.Runner, "_source", lambda self: src)
-    t.integrate.initial_build = "saved-build.json"
-    monkeypatch.setattr("fbv3.harness.integrate.read_initial_build", lambda path: {"ok": True})
-    integrated = Integration("integrate", "integrated", binary="fuzz", source_path=str(harness),
-        builds={"address": str(tmp_path / "out"), "coverage": str(tmp_path / "coverage")}, harness_path="fuzz.c", source_dir=str(src))
-    monkeypatch.setattr(runmod.IntegrateStage, "run", lambda *a: integrated)
-    def improve(stage, targets, deadline=None):
-        assert deadline == 700.0
-        clock[0] = deadline
-        return [HarnessOutcome("compress2", "deferred")]
-    monkeypatch.setattr(runmod.HarnessStage, "run", improve)
-    class Directed:
-        def __init__(self, task, lg, store, pool, **kwargs):
-            self.lg, self.deadline = lg, kwargs["deadline"]
-        def extend_deadline(self, end):
-            return False
-        def run(self):
-            events.append(("hunt", self.lg.name, self.deadline))
-            clock[0] = self.deadline
-            return {"lg": self.lg.name, "crashes": 0}
-    monkeypatch.setattr(runmod, "DirectedRun", Directed)
-    monkeypatch.setattr(triage.TriageStage, "run", lambda *a, **kw: pytest.fail("no crashes to triage"))
-    runner = runmod.Runner(t)
-    runner.pool.deadline = 1300.0
-    result = runner.run()
-    assert result["status"] == "incomplete" and "harness" in result["end_reason"]
-    assert events == [("hunt", "integrate", 1000.0)]
 
 
 def test_a_stopped_run_is_recorded_as_cancelled(tmp_path, stub, monkeypatch):
@@ -652,8 +619,8 @@ def test_a_stopped_run_is_recorded_as_cancelled(tmp_path, stub, monkeypatch):
 
 
 @pytest.mark.parametrize("stages,reason", [
-    (["harness", "directed"], "no usable fuzz target"),
-    (["harness"], "harness targets failed"),
+    (["harness", "directed"], "no usable harness for the directed stage|one or more harnesses failed"),
+    (["harness"], "one or more harnesses failed"),
 ])
 def test_missing_harnesses_make_the_run_incomplete(tmp_path, stub, monkeypatch, stages, reason):
     t = Task.from_dict({"name": "t", "project": "p", "stages": stages,
@@ -662,12 +629,11 @@ def test_missing_harnesses_make_the_run_incomplete(tmp_path, stub, monkeypatch, 
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
     monkeypatch.setattr(runmod.Workspace, "start", lambda self, *a, **k: "c")
     monkeypatch.setattr(runmod.Workspace, "stop", lambda self: None)
-    monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda self, image: None)
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
-    monkeypatch.setattr(runmod.HarnessStage, "run", lambda self, targets, deadline=None: [])
+    monkeypatch.setattr("fbv3.harness.run.write_harnesses", lambda *a, **k: [])
     summary = runmod.Runner(t).run()
     assert summary["status"] == "incomplete"
-    assert reason in summary["end_reason"]
+    assert re.search(reason, summary["end_reason"])
 
 
 def test_a_previous_run_directory_is_not_reused(tmp_path):
@@ -709,34 +675,6 @@ def test_viewing_a_directory_with_no_run_creates_nothing(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_the_logic_group_fuzzes_the_sanitizer_that_was_asked_for(tmp_path, stub):
-    from fbv3.harness.pipeline import HarnessOutcome
-
-    t = Task.from_dict({"name": "t", "project": "p", "stages": ["harness", "directed"],
-                        "builder_image": "img", "runner_image": "runner",
-                        "lgs": [{"entry_functions": ["f"]}],
-                        "harness": {"sanitizers": ["address", "undefined"]},
-                        "directed": {"sanitizer": "undefined"}})
-    runner = runmod.Runner(t, out_dir=tmp_path / "run")
-    h = HarnessOutcome("t1", "accepted", binary="fuzz", source_path="/s.c",
-                       builds={"address": "/a", "undefined": "/u", "coverage": "/c"})
-    lg = runner._logic_groups([h])[0]
-    assert lg.sanitizer == "undefined" and str(lg.asan_out) == "/u"
-    assert str(lg.coverage_out) == "/c"  # the index still comes from the coverage build
-
-
-def test_a_missing_requested_sanitizer_cannot_silently_change_the_hunt(tmp_path, stub):
-    from fbv3.harness.pipeline import HarnessOutcome
-
-    t = Task.from_dict({"name": "t", "project": "p", "stages": ["directed"],
-                        "prebuilt": [{"name": "f", "binary": "f", "asan_out": str(tmp_path)}],
-                        "directed": {"sanitizer": "memory"}})
-    runner = runmod.Runner(t, out_dir=tmp_path / "run2")
-    h = HarnessOutcome("t1", "accepted", binary="fuzz", builds={"address": "/a"})
-    with pytest.raises(runmod.StageIncomplete, match="missing required builds: coverage, memory"):
-        runner._logic_groups([h])
-
-
 def test_prebuilt_without_coverage_requires_an_explicit_baseline(tmp_path, stub):
     t = task(tmp_path, builder_image="img", runner_image="runner")
     t.prebuilt[0].coverage_out = ""
@@ -747,21 +685,28 @@ def test_prebuilt_without_coverage_requires_an_explicit_baseline(tmp_path, stub)
     assert runmod.preflight(t).ok
 
 
-def test_prebuilt_scan_requires_its_coverage_toolchain_even_without_triage(tmp_path, stub, monkeypatch):
-    t = task(tmp_path, runner_image="runner", directed={"mode": "baseline"}, triage={"enabled": False})
-    stub["images"].remove(t.integrate.base_image)
-    pre = runmod.preflight(t)
-    assert not pre.ok and "coverage toolchain image" in pre.text()
-    stub["images"].add(t.integrate.base_image)
-    assert runmod.preflight(t).ok
-    asked = []
-    monkeypatch.setattr(runmod.Workspace, "extract_llvm_tools", lambda self, image: asked.append(image))
-    monkeypatch.setattr(runmod.Workspace, "stop", lambda self: None)
-    monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path)
-    monkeypatch.setattr(runmod.Runner, "_logic_groups", lambda self, harnesses: [])
-    monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: 0)
-    runmod.Runner(t, out_dir=tmp_path / "run").run()
-    assert asked == [t.integrate.base_image]
+@pytest.mark.parametrize("named,expected", [
+    ({}, ("id:default", "id:default")),
+    ({"runner_image": "runner"}, ("id:runner", "id:runner")),
+    ({"builder_image": "img"}, ("id:img", "id:img")),
+    ({"builder_image": "img", "runner_image": "runner"}, ("id:runner", "id:img"))])
+def test_a_target_the_user_built_runs_where_they_say_or_in_the_default_image(tmp_path, monkeypatch, named, expected):
+    from fbv3 import provenance
+    from fbv3.harness import environment
+    recorded = []
+    monkeypatch.setattr(environment, "default_image", lambda task, **_: "default")
+    monkeypatch.setattr(environment, "image_id", lambda name: "id:" + name.removeprefix("id:"))
+    monkeypatch.setattr(environment, "add_tools", lambda task, image, **_: image + "+tools")
+    monkeypatch.setattr(provenance, "record_image", lambda run_dir, image, **_: recorded.append(image))
+    t = task(tmp_path, output=str(tmp_path / "run"), directed={"mode": "baseline"}, triage={"enabled": False}, **named)
+    runner = runmod.Runner(t)
+    runner.shared = runmod.Workspace(root=tmp_path / "shared", run_id="r")
+    try:
+        assert runner._prebuilt_images(t.prebuilt[0]) == expected == tuple(recorded)
+        t.triage.enabled = True  # sessions work in the build image
+        assert runner._prebuilt_images(t.prebuilt[0]) == (expected[0], expected[1] + "+tools")
+    finally:
+        runner.store.close()
 
 
 def test_the_report_carries_the_reasoning_not_just_the_counts(tmp_path):
@@ -769,13 +714,10 @@ def test_the_report_carries_the_reasoning_not_just_the_counts(tmp_path):
     is the product -- a rejected hypothesis is a finding about the code too --
     and it was reachable only by opening the SQLite file by hand."""
     store, vh = filled_store(tmp_path)
-    store.add_harness_round("compress2", 1, verdict="reject", build_ok=1, binary="fuzz",
-                            gate={"smoke": {"verdict": "ok", "edges": 812, "exec_s": 5141},
-                                  "findings": [{"principle": "P2", "severity": "high", "line": 7,
-                                                "message": "the length is not derived from the input"}]},
-                            review={"violations": [{"principle": "P1", "blocking": True,
-                                                    "lines": "42-50", "description": "NUL truncation",
-                                                    "consequence": "half the input space is dead"}]})
+    harness = finished("compress2", "fuzz", "/a", coverage="/c", sources=["/src.c"], versions=2)
+    harness.version(1).disqualified = "P1.5 reads past the input"
+    harness.version(2).coverage = {"lines_covered": 40, "lines_total": 90, "branches_covered": 12, "branches_total": 30}
+    store.save_harness(harness)
     rejected = store.create_vh("compress2", function_name="late", finder_score=0.5,
                                description="missing bound on ImgNum")
     store.update_vh(rejected, score=0.12, verifier_session="v1",
@@ -783,7 +725,7 @@ def test_the_report_carries_the_reasoning_not_just_the_counts(tmp_path):
     store.move_vh(rejected, "rejected", reason="verifier score 0.12 below the PoC threshold")
 
     summary = report.summarize(store, status="completed", stages=["harness", "directed"],
-                               logic_groups=[{"lg": "compress2", "seeds": 12, "functions_analysed": 7,
+                               harness_runs=[{"harness": "compress2", "seeds": 12, "functions_analysed": 7,
                                               "functions_queued": 40,
                                               "coverage_initial": {"functions_covered": 169,
                                                                    "functions_total": 1000},
@@ -792,11 +734,10 @@ def test_the_report_carries_the_reasoning_not_just_the_counts(tmp_path):
     md = report.markdown(store, summary, tmp_path)
 
     assert "1 crash(es) reproduced" in md
-    # the harness, round by round, with the gate and the reviewer in their own words
-    assert "**round 1**, reject, build ok, smoke ok, 812 edges" in md
-    assert "P2 [high] line 7: the length is not derived from the input" in md
-    assert "P1 [blocking] lines 42-50: NUL truncation" in md
-    assert "half the input space is dead" in md
+    # the harness, version by version, with what each one covered and why it was dropped
+    assert "### compress2 — accepted" in md and "2 version(s)" in md
+    assert "version 1: disqualified: P1.5 reads past the input" in md
+    assert "version 2: final; lines 40/90, branches 12/30" in md
     # every hypothesis, including the one nothing crashed for
     assert "### late — rejected" in md
     assert "missing bound on ImgNum" in md
@@ -824,17 +765,17 @@ def test_a_crash_with_no_stack_trace_still_says_where_it_came_from(tmp_path):
     input was generated for."""
     store = Store(tmp_path)
     store.start_run("libyaml", {"project": "libyaml"})
-    store.set_harness("yaml_parser_load", "accepted", binary="libyaml_fuzzer")
+    store.save_harness(finished("yaml_parser_load", "libyaml_fuzzer"))
     vh = store.create_vh("yaml_parser_load", function_name="yaml_parser_load_sequence",
                          function_file="/src/libyaml/src/loader.c", sink_line=360,
                          finder_score=0.5, description="unbounded recursion")
     art = tmp_path / "crash-deep"
     art.write_bytes(b"[" * 1000)
-    store.add_crash("yaml_parser_load", "segv", "sig9", crash_class="segv", source="poc_agent",
+    store.add_crash("yaml_parser_load", 1, "segv", "sig9", crash_class="segv", source="poc_agent",
                     vh_id=vh, artifact=str(art), top_frames=[],
                     output_tail="Running: /input\n")
     summary = report.summarize(store, status="completed", stages=["directed"],
-                               logic_groups=[{"lg": "yaml_parser_load"}], elapsed_s=600)
+                               harness_runs=[{"harness": "yaml_parser_load"}], elapsed_s=600)
     md = report.markdown(store, summary, tmp_path)
 
     assert "### segv at yaml_parser_load_sequence" in md
@@ -849,7 +790,7 @@ def test_a_crash_report_names_its_frames_the_way_a_human_reads_them(tmp_path):
     regenerated for that run."""
     store, vh = filled_store(tmp_path)
     summary = report.summarize(store, status="completed", stages=["directed"],
-                               logic_groups=[{"lg": "compress2"}], elapsed_s=600)
+                               harness_runs=[{"harness": "compress2"}], elapsed_s=600)
     md = report.markdown(store, summary, tmp_path)
     assert "### heap-buffer-overflow at deflate (deflate.c:40)" in md
 
@@ -860,7 +801,7 @@ def test_a_run_recorded_before_a_column_existed_is_still_readable(tmp_path):
     with a PoC died on the missing `cycle` column."""
     store = Store(tmp_path)
     store.start_run("old", {})
-    store.add_crash("lg", "key", "sig1", crash_class="segv", source="global",
+    store.add_crash("harness", 1, "key", "sig1", crash_class="segv", source="global",
                     top_frames=[["f", "f.c", "1"]])
     store._db.execute("ALTER TABLE crashes DROP COLUMN cycle")
     store._db.commit()

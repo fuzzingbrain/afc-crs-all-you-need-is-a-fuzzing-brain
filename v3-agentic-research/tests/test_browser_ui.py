@@ -18,7 +18,7 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
     browser_api = pytest.importorskip("playwright.sync_api")
     root = tmp_path / "run"
     store = Store(root)
-    store.start_run("Public parser", {"stages": ["threat_model_discovery", "integrate", "directed"],
+    store.start_run("Public parser", {"stages": ["threat_model_discovery", "harness", "directed"],
                                       "limits": {"wall_time_seconds": 120}})
     store._x("INSERT INTO run_metadata(key,value) VALUES ('orchestrator_process',?)",
              (json.dumps(identity(os.getpid())),))
@@ -35,8 +35,8 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 page.get_by_role("button", name="Pause updates", exact=True).click()
                 store._x("INSERT INTO run_metadata(key,value) VALUES ('finalization_context',?)",
                          (json.dumps({"stages": ["threat_model_discovery"]}),))
-                store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
-                         (json.dumps({"lg": "parser", "functions_analysed": 3, "functions_queued": 9,
+                store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:harness:parser',?)",
+                         (json.dumps({"harness": "parser", "functions_analysed": 3, "functions_queued": 9,
                                       "exploration": {"coverage_agent": "paused", "coverage_pushes": 2, "stagnant_rounds": 2},
                                       "coverage_initial": {"functions_covered": 8, "functions_total": 12},
                                       "coverage_current": {"functions_covered": 9, "functions_total": 12}}),))
@@ -45,11 +45,11 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 (session / "activity.json").write_text(json.dumps({"tool": "exec", "command_kind": "build",
                     "state": "running", "started_at": time.time() - 45}))
                 (session / "ctx.json").write_text(json.dumps({"session_timeout_s": 120}))
-                store.start_session("build", "integrator", "claude", "integrate", "parser/coverage", str(session))
+                store.start_session("build", "builder", "claude", "harness", "parser/coverage", str(session))
                 threat_model = root / "results/threat_model"
                 threat_model.mkdir(parents=True)
                 (threat_model / "lgs.json").write_text(json.dumps({"source": "lg_discovery", "status": "completed",
-                    "lgs": [{"name": "document parsing", "lg": "document_parsing", "entry_functions": ["parse_document"],
+                    "lgs": [{"name": "document parsing", "harness": "document_parsing", "entry_functions": ["parse_document"],
                              "core_functions": ["decode_document"],
                              "description": "The supported document parser accepts external byte buffers.",
                              "related_file_paths": {"parser.h": "declares the public parser"}}]}))
@@ -171,7 +171,7 @@ def test_customer_can_continue_a_zero_finding_scan_from_its_offline_summary(tmp_
     store.end_run("incomplete", "whole-run wall-clock budget exhausted")
     page_file = summary_ui.write({"name": "Parser with unfinished work", "status": "incomplete",
         "end_reason": "whole-run wall-clock budget exhausted", "vhs": {"by_status": {"pending_verify": 2}},
-        "logic_groups": [{"lg": "parse_document", "functions_analysed": 3, "functions_reused": 2,
+        "harness_runs": [{"harness": "parse_document", "functions_analysed": 3, "functions_reused": 2,
             "functions_queued": 8, "corpus_inputs": 27, "coverage_final": {"functions_covered": 11,
             "functions_total": 14, "branches_covered": 31, "branches_total": 50}}]}, tmp_path)
     store.close()

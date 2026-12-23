@@ -1,70 +1,112 @@
-"""One clean compiler invocation for compatible logic groups, with per-binary evidence."""
+"""One clean compiler invocation for compatible harnesses, with per-binary evidence."""
 from __future__ import annotations
 
 import hashlib
 import json
 import re
 import shlex
+import subprocess
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from fbv3.budget import remaining_timeout
-from fbv3.build.builder import BuildResult, choose_binary, classify_infra, excerpt, fuzz_targets, inject_marker, prune_out
+from fbv3.build.builder import BuildResult, classify_infra, excerpt, fuzz_targets, inject_marker, prune_out
 from fbv3.build.context_engine import instrument
 from fbv3.build.evidence import record, sha256
-from fbv3.build.workspace_build import SCRIPT
+from fbv3.config import ConfigError
+from fbv3.harness.sources import is_part
 from fbv3.sandbox import docker
 
 
+# The source tree is read-only at /src_ro; each build starts from a clean copy of
+# it at /src. ``compile`` is OSS-Fuzz's: it puts the sanitizer and coverage flags
+# into $CFLAGS, builds $LIB_FUZZING_ENGINE and then runs /src/build.sh. Java needs
+# none of that, because Jazzer instruments classes when it loads them. Builds have
+# network, because Maven, Gradle and others fetch dependencies while they compile.
+SCRIPT = """
+set -u
+mkdir -p /src /work && cp -a /src_ro/. /src/ 2>/dev/null
+cp /fbv3/build.sh /src/build.sh && chmod +x /src/build.sh
+{harness_copies}
+cd /src
+{command} > /out/.fbv3_build.log 2>&1; rc=$?
+chown -R {uid_gid} /out 2>/dev/null
+exit $rc
+"""
+
+
+def script_for(recipe: dict, names) -> str:
+    """One build script (``install`` is already in the image): ``common`` once, then every link block in parallel in its own subshell."""
+    parts = ["#!/bin/bash", "set -e", 'echo common > "$OUT/.fbv3-phase"', recipe["common"],
+             'echo links > "$OUT/.fbv3-phase"', "set +e", "fbv3_failed=0", "fbv3_pids=()"]
+    for index, name in enumerate(names):
+        parts += ["(", "set -e", recipe["links"][name], f') >"$OUT/.fbv3-link-{index}".log 2>&1 &', 'fbv3_pids+=("$!")']
+    for index, _ in enumerate(names):
+        prefix = f'"$OUT/.fbv3-link-{index}"'
+        parts += [f'wait "${{fbv3_pids[{index}]}}"', "fbv3_rc=$?", f'echo "$fbv3_rc" >{prefix}.rc',
+                  f"cat {prefix}.log", 'if [ "$fbv3_rc" -ne 0 ]; then fbv3_failed=1; fi']
+    return "\n".join([*parts, 'exit "$fbv3_failed"']) + "\n"
+
+
+def syntax_errors(recipe: dict) -> list[str]:
+    """What bash rejects in each block, without running anything."""
+    errors = []
+    for name, block in (("install", recipe["install"]), ("common", recipe["common"]), *recipe["links"].items()):
+        checked = subprocess.run(["bash", "-n"], input=block, capture_output=True, text=True, timeout=30)
+        if checked.returncode:
+            errors.append(f"{name}: {checked.stderr.strip()[:1000]}")
+    return errors
+
+
 @dataclass
-class BatchBuildResult(BuildResult):
-    failure_stage: str = ""
+class HarnessBuild(BuildResult):
+    failure_stage: str = ""  # source | link | common | mapping | install
 
 
 @dataclass(frozen=True)
-class Submission:
-    lg: str
-    revision: int
+class HarnessSource:
+    harness: str
+    version: int
     path: str
     code: str
     binary: str
+    parts: dict[str, str] = field(default_factory=dict)  # further files beside ``path``
+
+    @classmethod
+    def of(cls, harness: str, version) -> "HarnessSource":
+        return cls(harness, version.number, version.path, Path(version.source_path).read_text(), version.binary,
+                   {Path(p).name: Path(p).read_text() for p in version.extra_sources})
+
+    @property
+    def part_paths(self) -> dict[str, str]:
+        return {str(PurePosixPath(self.path).with_name(name)): text for name, text in self.parts.items()}
 
     def __post_init__(self):
         path = PurePosixPath(self.path)
         if (not self.code.strip() or not path.name or str(path) != self.path or '..' in path.parts
-                or (path.is_absolute() and not self.path.startswith('/src/'))
-                or path.suffix not in ('.c', '.cc', '.cpp', '.cxx', '.C')
+                or path.is_absolute()
+                or path.suffix not in ('.c', '.cc', '.cpp', '.cxx', '.C', '.java')
                 or any(c in self.path for c in '\0\n:')):
-            raise ValueError("Expected harness source and a normalized C/C++ path")
-        if self.binary and not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.+-]*', self.binary):
+            raise ValueError("Expected harness source and a normalized C, C++ or Java path")
+        if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.+-]*', self.binary):
             raise ValueError("Invalid target executable name")
+        if not all(is_part(name, path.name) for name in self.parts):
+            raise ValueError("Invalid name of a further harness file")
 
     def identity(self):
-        return dict(lg=self.lg, revision=self.revision, path=self.path, binary=self.binary,
-                    sha256=hashlib.sha256(self.code.encode()).hexdigest())
-
-
-def batches(items, limit):
-    groups = []
-    for item in items:
-        for group in groups:
-            if len(group) < limit and all(other.path != item.path and
-                    (not item.binary or other.binary != item.binary) for other in group):
-                group.append(item)
-                break
-        else:
-            groups.append([item])
-    return groups
+        return dict(harness=self.harness, version=self.version, path=self.path, binary=self.binary,
+                    sha256=hashlib.sha256(self.code.encode()).hexdigest(),
+                    parts={name: hashlib.sha256(text.encode()).hexdigest() for name, text in self.part_paths.items()})
 
 
 def diagnostics(log, item, *, isolated=False):
-    """Only compiler diagnostics anchored to this exact translation unit."""
-    path = '/src/' + item.path.removeprefix('/src/')
-    paths = [path]
+    """Only compiler diagnostics anchored to this harness's own files."""
+    path = '/src/' + item.path
+    own = [item.path, *item.part_paths]
+    paths = ['/src/' + name for name in own]
     if isolated:
-        relative = path.removeprefix('/src/')
-        paths.extend([relative, './' + relative])
+        paths += [prefix + name for name in own for prefix in ('', './')]
     pattern = re.compile('(?:' + '|'.join(map(re.escape, paths)) + ')' + r':\d+(?::\d+)?: (?:fatal )?(error|note):')
     errors, notes = [], []
     active = False
@@ -77,12 +119,13 @@ def diagnostics(log, item, *, isolated=False):
                 notes.append(line)
         elif re.search(r": (?:fatal )?error:", line):
             active = False
+        elif active and path.endswith(".java") and (line.startswith(" ") or line.strip() == "^"):
+            errors.append(line)  # javac explains an error below it: the code, a caret, symbol, location
         elif isolated and active and re.match(r"[^:]+[.](?:h|hpp|hh|hxx|inc):[0-9]+(?::[0-9]+)?: note:", line):
             # Clang explains argument type mismatches at the declaration in
-            # a header. Keep these only for a proven per-LG command block.
+            # a header. Keep these only for a proven per-harness command block.
             notes.append(line)
-    return "\n".join(dict.fromkeys(errors + notes))[:6000]
-
+    return "\n".join(errors if path.endswith(".java") else dict.fromkeys(errors + notes))[:6000]
 
 
 def _link_results(out, items):
@@ -98,50 +141,51 @@ def _link_results(out, items):
             continue
         status.replace(out.parent / status.name)
         saved = log.replace(out.parent / log.name)
-        results[item.lg] = (int(value), saved.read_text(errors="replace"), saved)
+        results[item.harness] = (int(value), saved.read_text(errors="replace"), saved)
     return results
 
 
 def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engine, language,
-                context_guidance, run_id, timeout_s, memory_mb, cpus, allow_network, stopped):
-    """Run a single attempt. An absolute overlay selects the existing image recipe."""
+                context_guidance, run_id, timeout_s, memory_mb, cpus, stopped, package=None):
+    """Run ``recipe`` once in a fresh container and report on every harness separately.
+
+    ``package(out, item)`` turns what a Java link block compiled into the runnable
+    target and raises ConfigError when something is missing."""
+    java = language in ("java", "jvm")
     remaining_timeout(timeout_s, stopped=stopped)
-    if not items or len(batches(items, len(items))) != 1 or len({i.lg for i in items}) != len(items):
-        raise ValueError("Expected one compatible batch with unique LGs")
-    workspace = source_dir is not None
-    if any(Path(i.path).is_absolute() == workspace for i in items):
-        raise ValueError("Mixed source and image overlays")
+    if not items or any(len({getattr(i, key) for i in items}) != len(items) for key in ("harness", "path", "binary")):
+        raise ValueError("Expected harnesses with unique names, paths and executables")
     out, stage = build_dir / "out", build_dir / "stage"
     out.mkdir(parents=True)
     stage.mkdir()
-    markers = {i.lg: 'FBV3MARK-' + uuid.uuid4().hex for i in items}
-    manifest = [dict(i.identity(), marker=markers[i.lg]) for i in items]
+    markers = {i.harness: 'FBV3MARK-' + uuid.uuid4().hex for i in items}
+    manifest = [dict(i.identity(), marker=markers[i.harness]) for i in items]
     (build_dir / 'inputs.json').write_text(json.dumps(manifest, indent=2))
-    mounts, copies, staged = [], [], {}
+    copies, staged = [], {}
     for n, item in enumerate(items):
         src = stage / f'h{n}{Path(item.path).suffix}'
-        code = instrument(item.code, enabled=context_guidance, engine=engine)
-        src.write_text(inject_marker(code, markers[item.lg]))
-        staged[item.lg] = sha256(src)
-        if workspace:
-            target = PurePosixPath('/src') / item.path
-            copies.append(f'mkdir -p {shlex.quote(str(target.parent))} && cp /fbv3/{src.name} {shlex.quote(str(target))} || exit 1')
-        else:
-            mounts.extend(docker.bind_mount(src, item.path, 'ro'))
-    if workspace:
-        (stage / 'build.sh').write_text(recipe)
-        mounts.extend(docker.bind_mount(source_dir, '/src_ro', 'ro'))
-        mounts.extend(docker.bind_mount(stage, '/fbv3', 'ro'))
-        script = SCRIPT.format(harness_copies='\n'.join(copies), uid_gid=docker.uid_gid())
-    else:
-        script = ('cp "$SRC/build.sh" /out/.fbv3_build_recipe\n'
-                  'compile > /out/.fbv3_build.log 2>&1; rc=$?; '
-                  f'chown -R {docker.uid_gid()} /out 2>/dev/null; exit $rc')
+        src.write_text(item.code if java else inject_marker(
+            instrument(item.code, enabled=context_guidance, engine=engine), markers[item.harness]))
+        files = {item.path: src}
+        for m, (name, text) in enumerate(item.part_paths.items()):
+            files[name] = stage / f'h{n}p{m}{Path(name).suffix}'
+            files[name].write_text(text)
+        staged[item.harness] = {name: sha256(file) for name, file in files.items()}
+        for name, file in files.items():
+            target = PurePosixPath('/src') / name
+            copies.append(f'mkdir -p {shlex.quote(str(target.parent))} && cp /fbv3/{file.name} {shlex.quote(str(target))} || exit 1')
+    (stage / 'build.sh').write_text(recipe)
+    volumes = [arg for host, guest, mode in ((source_dir, '/src_ro', 'ro'), (stage, '/fbv3', 'ro'))
+               for arg in docker.bind_mount(host, guest, mode)]
+    script = SCRIPT.format(harness_copies='\n'.join(copies), uid_gid=docker.uid_gid(),
+                           command='bash /src/build.sh' if java else 'compile')
+    environment = (dict(SRC='/src', OUT='/out', WORK='/work', JAZZER_HOME='/opt/jazzer') if java else
+                   dict(FUZZING_ENGINE=engine, SANITIZER=sanitizer, ARCHITECTURE='x86_64',
+                        FUZZING_LANGUAGE='c++' if language == 'c++' else 'c'))
     argv = ['docker', 'run', '--rm', '--entrypoint', 'bash', *docker.label_args(run_id, 'build', ''),
             *docker.resource_args(memory_mb, cpus, 4096), *docker.build_environment(memory_mb, cpus),
-            '-e', f'FUZZING_ENGINE={engine}', '-e', f'SANITIZER={sanitizer}', '-e', 'ARCHITECTURE=x86_64',
-            '-e', 'FUZZING_LANGUAGE=' + ('c++' if language == 'c++' else 'c'),
-            *([] if allow_network else ['--network', 'none']), *mounts, *docker.bind_mount(out, '/out'),
+            *[arg for key, value in environment.items() for arg in ('-e', f'{key}={value}')],
+            *volumes, *docker.bind_mount(out, '/out'),
             image, '-c', docker.BUILD_PREFIX + script]
     proc = docker.run_container(argv, timeout=timeout_s, stopped=stopped)
     log_path = build_dir / 'build.log'
@@ -150,28 +194,31 @@ def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engin
     log += proc.stderr.decode(errors='replace')
     log_path.write_text(log)
     raw.unlink(missing_ok=True)
-    saved = out / '.fbv3_build_recipe'
-    if not workspace and saved.is_file():
-        recipe = saved.read_text(errors='replace')
-        saved.unlink()
     phase = out / ".fbv3-phase"
-    in_common = (workspace and phase.is_file() and not phase.is_symlink()
+    in_common = (phase.is_file() and not phase.is_symlink()
                  and phase.read_bytes() == b"common\n")
     phase.unlink(missing_ok=True)
-    links = _link_results(out, items) if workspace else {}
-    targets = fuzz_targets(out)
-    matches = {i.lg: [] for i in items}
-    for name in targets:
+    links = _link_results(out, items)
+    matches = {i.harness: [] for i in items}
+    unpackaged = {}
+    for item in items if java else ():
+        if item.harness in links and not links[item.harness][0]:
+            try:
+                package(out, item)
+                matches[item.harness].append(item.binary)
+            except ConfigError as exc:
+                unpackaged[item.harness] = str(exc)
+    for name in () if java else fuzz_targets(out):
         binary = out / name
         if binary.is_symlink():
             continue
         data = binary.read_bytes()
-        owners = [lg for lg, marker in markers.items() if marker.encode() in data]
+        owners = [harness for harness, marker in markers.items() if marker.encode() in data]
         if len(owners) == 1:
             matches[owners[0]].append(name)
     results = {}
     infra = classify_infra(log, proc.returncode) if proc.returncode else ""
-    errors = {i.lg: diagnostics(log, i) for i in items} if proc.returncode and not links else {}
+    errors = {i.harness: diagnostics(log, i) for i in items} if proc.returncode and not links else {}
     # A known sibling failure can leave valid earlier executables. An unexplained
     # nonzero exit could mean any build step failed, including runtime packaging.
     explained = len(links) == len(items) and any(rc for rc, _, _ in links.values())
@@ -180,9 +227,9 @@ def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engin
         infra = ""
     unexplained = proc.returncode and not (explained or (not links and any(errors.values())))
     for item in items:
-        marked = matches[item.lg]
-        result = BatchBuildResult(False, sanitizer, str(out), binaries=marked, log_path=str(log_path))
-        results[item.lg] = result
+        marked = matches[item.harness]
+        result = HarnessBuild(False, sanitizer, str(out), binaries=marked, log_path=str(log_path))
+        results[item.harness] = result
         if infra:
             result.infra = result.error = infra
             continue
@@ -191,9 +238,9 @@ def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engin
             result.error = "shared project build stopped before linking"
             result.log_excerpt = excerpt(log)
             continue
-        own = errors.get(item.lg)
-        if item.lg in links:
-            rc, link_log, saved_log = links[item.lg]
+        own = errors.get(item.harness)
+        if item.harness in links:
+            rc, link_log, saved_log = links[item.harness]
             own = diagnostics(link_log, item, isolated=True) if rc else ""
             if rc:
                 result.log_path = str(saved_log)
@@ -212,19 +259,18 @@ def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engin
             if len(items) == 1:
                 result.log_excerpt = excerpt(log)
             continue
-        if (item.binary and item.binary not in marked) or not marked:
+        if item.binary not in marked:
             result.failure_stage = "mapping"
-            result.error = f'No unique marker match for {item.binary or item.path} in this build'
+            result.error = (unpackaged.get(item.harness)
+                            or f'the link block did not produce $OUT/{item.binary} from /src/{item.path}')
             if len(items) == 1:
                 result.log_excerpt = excerpt(log)
             continue
-        result.binary, result.error = choose_binary(marked, item.path, item.binary)
-        if result.error:
-            result.failure_stage = "mapping"
-            continue
+        result.binary = item.binary
         record(out, result.binary, log=log, recipe=recipe, image=image, sanitizer=sanitizer,
-               engine=engine, language=language, marker=markers[item.lg],
-               provided_sources={item.path: item.identity()['sha256']}, staged_sources={item.path: staged[item.lg]})
+               engine=engine, language=language, marker=markers[item.harness],
+               provided_sources={item.path: item.identity()['sha256'], **item.identity()['parts']}, staged_sources=staged[item.harness])
         result.ok = True
-    prune_out(out, {r.binary for r in results.values() if r.ok})
+    if not java:
+        prune_out(out, {r.binary for r in results.values() if r.ok})
     return results

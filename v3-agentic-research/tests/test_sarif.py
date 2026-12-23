@@ -12,9 +12,9 @@ def evidence():
 
 def add(store, name, **updates):
     signature = "heap-buffer-overflow|parse@parser.c:7|" + name + "@caller.c"
-    cid, _ = store.add_crash(name, signature, name, crash_class="heap-buffer-overflow",
+    cid, _ = store.add_crash(name, 1, signature, name, crash_class="heap-buffer-overflow",
                              top_frames=[["parse", "/src/project/lib/parser.c", 7]])
-    finding = {**evidence(), "id": name, "project": "p", "lg": name, "status": "confirmed",
+    finding = {**evidence(), "id": name, "project": "p", "harness": name, "status": "confirmed",
         "crash_ids": [cid], "signatures": [signature], "analysis": {"title": "Parser reads beyond input"},
         "report": "results/findings/" + name + "/report.md", **updates}
     store.set_triage(name, name, finding["status"], finding)
@@ -29,7 +29,7 @@ def test_sarif_uses_current_evidence_and_keeps_known_findings_out(tmp_path, caps
     add(store, "ready")
     add(store, "known", upstream_status="known_issue")
     add(store, "pending", feedback_pending=True)
-    add(store, "legacy", verification_version=0)
+    add(store, "unverified", verification_version=0)
     add(store, "lookup-failed", upstream_lookup={"error": "rate limit"})
     result = sarif.generate(store, tmp_path)
     validate_if_selected(result)

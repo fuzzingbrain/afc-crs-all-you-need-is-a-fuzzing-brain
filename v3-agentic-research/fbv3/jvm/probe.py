@@ -69,7 +69,7 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
     build = Path(cfg["build_out"])
     if cfg.get("runtime_files") and bundle_manifest(build) != cfg["runtime_files"]:
         raise ValueError("JVM runtime changed before input execution")
-    args = ["/out/fbv3-jvm", *(["--coverage_dump=/probe/coverage.exec"] if measure_coverage else []),
+    args = ["/out/" + cfg["binary"], *(["--coverage_dump=/probe/coverage.exec"] if measure_coverage else []),
         "--reproducer_path=/probe", "--keep_going=1",
         "-artifact_prefix=/probe/", "-runs=1", "/input"]
     def run(argv, mounts=()):
@@ -85,8 +85,7 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
     execution_seconds = time.monotonic() - execution_started
     output = result.stdout + result.stderr
     atomic_bytes(root / "execution.log", output)
-    from fbv3.jvm.evidence import fault_format
-    finding = fault(output.decode(errors="replace"), recipe["target_class"], format=fault_format(recipe))
+    finding = fault(output.decode(errors="replace"), recipe["target_class"])
     unclassified = unclassified_exception(output.decode(errors="replace"), result.returncode) if not finding else None
     from fbv3.jvm.poc_evidence import PROBE_FORMAT
     value = {"format": PROBE_FORMAT, "session_id": ctx.get("session_id", ""), "role": ctx.get("role", ""),
@@ -100,9 +99,6 @@ def execute(ctx: dict, input_path: Path, timeout: int, *, measure_coverage: bool
         value["coverage_status"] = "not_requested"
     from fbv3.jvm.detectors import observe
     value["detectors"] = observe(output, image=cfg["image"], runtime_sha256=cfg["runtime_sha256"])
-    if finding and finding.get("property_id"):
-        from fbv3.jvm.properties import binding
-        value["semantic_property"] = binding(recipe, finding, cfg.get("runtime_files") or bundle_manifest(build))
     publish_input(cfg, data, identity, finding or unclassified, result.returncode)
     coverage_started = time.monotonic()
     if measure_coverage and (root / "coverage.exec").is_file():

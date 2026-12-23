@@ -12,10 +12,10 @@ from fbv3.tools import server
 HARNESS = {"fuzz_zlib.c": "int LLVMFuzzerTestOneInput(const uint8_t *d, size_t n) { return 0; }"}
 
 DIRECTED_KW = {
-    "seed": dict(lg="compress", targets="compress2", description="d"),
+    "seed": dict(harness="compress", targets="compress2", description="d"),
     "fp_seed": dict(function_name="f", description="d", controlflow="c", notes="n", evidence="e"),
-    "mapper": dict(lg="compress", targets="compress2", description="d", max_functions=12),
-    "breaker": dict(lg="compress", targets="compress2", description="d"),
+    "mapper": dict(harness="compress", targets="compress2", description="d", max_functions=12),
+    "breaker": dict(harness="compress", targets="compress2", description="d"),
     "finder": dict(name="deflate", file="/src/deflate.c", start=1, end=99, call_path="a -> b", reason="r"),
     "verifier": dict(function_name="f", function_file="/src/f.c", description="d", controlflow="c",
                      finder_score=0.75, sink_code="memcpy(a,b,n)", sink_line=12),
@@ -53,37 +53,17 @@ def test_an_unknown_role_is_an_error():
         prompts.directed("hacker", harness_src=HARNESS, target="f")
 
 
-def test_harness_stage_prompts_build():
+def test_the_lg_discovery_prompt_builds():
     system, task = prompts.lg_discoverer(project="zlib", language="c", fuzzers=["fuzz/zlib_fuzzer.c"],
                                          known=[], number=1, wanted=2)
     assert "submit_lg" in system and "zlib" in task and "fuzz/zlib_fuzzer.c" in task
-    system, task = prompts.researcher(project="zlib", function="compress2", description="d",
-                                      entries=("compress",))
-    assert "submit_report" in system and "compress" in task
-    system, task = prompts.harness(project="zlib", function="compress2", description="d",
-                                   overlay="/src/x.c", research="REPORT", sanitizers=("address",))
-    assert "build_harness" in system and "REPORT" in task and "P4" in system
-    assert "revision" not in system  # no feedback rules on the first round
-    system, task = prompts.harness(project="zlib", function="compress2", description="d",
-                                   previous="the reviewer said no")
-    assert "This is a revision" in system and "the reviewer said no" in task
-    system, task = prompts.reviewer(project="zlib", function="compress2", description="d", overlay="/src/x.c",
-                                    binary="/ws/builds/b1/out/fuzz", code="int x;", notes="n",
-                                    findings="[]", gate="smoke ok", round_no=2)
-    assert "submit_review" in system and "smoke ok" in system and "int x;" in task
-
-
-def test_msan_principles_only_appear_for_an_msan_build():
-    system, _ = prompts.harness(project="p", function="f", description="d", sanitizers=("address",))
-    assert "P5" not in system
-    system, _ = prompts.harness(project="p", function="f", description="d", sanitizers=("address", "memory"))
-    assert "P5" in system and "__msan_check_mem_is_initialized" in system
 
 
 def test_every_role_has_tools_and_every_tool_exists():
     from fbv3.config import ROLES
 
-    assert set(prompts.ROLE_TOOLS) == set(ROLES)  # every role can act
+    # The harness stage hands its roles their tools step by step.
+    assert set(prompts.ROLE_TOOLS) == set(ROLES) - {"researcher", "harness", "builder"}
     for role, tools in prompts.ROLE_TOOLS.items():
         assert tools, role
         for tool in tools:
@@ -96,8 +76,6 @@ def test_roles_only_get_the_tools_they_need():
     assert {"run_target", "reach_probe"} <= set(prompts.ROLE_TOOLS["finder"])
     assert "submit_vh" not in prompts.ROLE_TOOLS["verifier"]
     assert "submit_poc" not in prompts.ROLE_TOOLS["verifier"]
-    assert "build_harness" not in prompts.ROLE_TOOLS["reviewer"]
-    assert "submit_harness" not in prompts.ROLE_TOOLS["reviewer"]
     for role in ("seed", "fp_seed", "breaker"):
         assert "create_seed" in prompts.ROLE_TOOLS[role]
 
@@ -113,15 +91,6 @@ def test_every_role_is_told_to_submit_early(role):
     system, _ = prompts.directed(role, harness_src=HARNESS, target="fuzz", **DIRECTED_KW[role])
     assert "Submit a first answer through your submit tool EARLY" in system
     assert "A session that ends without submitting" in system
-
-
-def test_the_harness_roles_are_told_the_same():
-    for system, _ in (prompts.harness(project="p", function="f", description="d"),
-                      prompts.reviewer(project="p", function="f", description="d", overlay="/src/x.c",
-                                       binary="b", code="c", notes="n", findings="[]", gate="g",
-                                       round_no=1),
-                      prompts.researcher(project="p", function="f", description="d")):
-        assert "Submit a first answer" in system
 
 
 def test_the_breaker_seeds_as_it_goes():
@@ -140,18 +109,11 @@ def test_every_role_knows_loopback_is_available():
 
 
 def test_the_harness_author_is_told_to_build_a_hostile_peer():
-    system, _ = prompts.harness(project="p", function="SSL_read", description="a TLS stack")
-    assert "give it a HOSTILE one" in system
+    from fbv3.harness.principles import principles_text
+    system = principles_text(("address",))
+    assert "the FUZZ INPUT controls" in system
     assert "BIO pair" in system and "127.0.0.1" in system
-    assert "nothing outside the process is involved" in system
-
-
-def test_the_integrator_knows_the_principles_its_harness_is_judged_by():
-    """It writes the first harness, and the same gate applies to it."""
-    system, _ = prompts.integrator(project="p", function="f")
-    assert all(p in system for p in ("P1", "P2", "P3", "P4")) and "P5" not in system
-    msan, _ = prompts.integrator(project="p", function="f", sanitizers=("address", "memory"))
-    assert "__msan_check_mem_is_initialized" in msan
+    assert "Never an outside host" in system
 
 
 def test_triager_uses_bounded_discussion_without_removing_saved_full_text():

@@ -7,6 +7,7 @@ from fbv3 import cli, collect_crashes, crash_inputs, report, triage
 from fbv3.config import ConfigError, Task
 from fbv3.fuzz import fuzzer
 from fbv3.store import Store
+from harness_helpers import finished
 
 ASAN = """==7==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x1234
     #0 0x4f1a2b in parse /src/parse.c:42:9
@@ -16,14 +17,13 @@ SUMMARY: AddressSanitizer: heap-buffer-overflow /src/parse.c:42:9
 
 def previous(root, monkeypatch, profile="standard"):
     task = Task.from_dict({"name": "parse", "project": "p", "source_dir": str(root / "shared/src"),
-        "stages": ["integrate", "directed"], "runner_image": "builder", "resource_profile": profile,
-        "integrate": {"base_image": "builder"}})
+        "stages": ["harness", "directed"], "lgs": [{"entry_functions": ["parse"]}], "resource_profile": profile})
     store = Store(root)
     store.start_run(task.name, task.to_dict())
     source = root / "shared/src"
     source.mkdir(parents=True)
     (source / "parse.c").write_text("/* source */\n")
-    group = root / "lg/parser"
+    group = root / "harnesses/parser"
     runtime = group / "out/address"
     runtime.mkdir(parents=True)
     (runtime / "fuzz").write_bytes(b"runtime")
@@ -32,7 +32,7 @@ def previous(root, monkeypatch, profile="standard"):
     crashes = group / "fuzz/global/crashes"
     crashes.mkdir(parents=True)
     (crashes / "crash-first").write_bytes(b"trigger")
-    store.set_harness("parser", "accepted", binary="fuzz", builds={"address": str(runtime)})
+    store.save_harness(finished("parser", "fuzz", runtime, sources=[group / "harness/fuzz.c"], root=group / "harness"))
     store.end_run("incomplete", "budget exhausted")
     store.close()
     monkeypatch.setattr(triage, "_image_ref", lambda image, **kw: {"id": "image-id", "reference": "image-id", "requested": image})
@@ -75,8 +75,8 @@ def test_expired_monitor_archives_without_starting_replay(tmp_path, monkeypatch)
     group, runtime = previous(root, monkeypatch)
     monkeypatch.setattr(fuzzer, "reproduce", lambda **kw: pytest.fail("replay started after deadline"))
     store = Store(root)
-    raw = root / "results/raw-crashes/parser"
-    monitor = fuzzer.CrashMonitor(lg="parser", store=store, image="builder", build_out=runtime,
+    raw = root / "results/raw-crashes/parser-v1"
+    monitor = fuzzer.CrashMonitor(harness="parser", version=1, store=store, image="builder", build_out=runtime,
         binary="fuzz", harness_names=["fuzz"], save_dir=group / "crashes", raw_dir=raw,
         deadline=time.monotonic() - 1)
     monitor.watch("global", group / "fuzz/global/crashes")
@@ -101,8 +101,8 @@ def test_crash_burst_is_retained_without_copying_each_input_at_shutdown(tmp_path
         (watched / name).write_bytes(data)
         expected[name] = data
     store = Store(root)
-    raw = root / "results/raw-crashes/parser"
-    monitor = fuzzer.CrashMonitor(lg="parser", store=store, image="builder", build_out=runtime,
+    raw = root / "results/raw-crashes/parser-v1"
+    monitor = fuzzer.CrashMonitor(harness="parser", version=1, store=store, image="builder", build_out=runtime,
         binary="fuzz", harness_names=["fuzz"], save_dir=group / "crashes", raw_dir=raw,
         deadline=time.monotonic() - 1)
     monitor.watch("global", watched)
@@ -132,7 +132,7 @@ def test_deferred_import_is_resumable_and_rejects_changed_paths(tmp_path, monkey
     watched.mkdir()
     for name in ("crash-a", "crash-b"):
         (watched / name).write_bytes(name.encode())
-    crash_inputs.defer_directory(raw, watched, source="global", lg="p", binary="fuzz",
+    crash_inputs.defer_directory(raw, watched, source="global", harness="p", binary="fuzz",
                                  excluded=set(), prefixes=("crash-",))
     stopped = threading.Event()
     original = crash_inputs.preserve
@@ -144,7 +144,7 @@ def test_deferred_import_is_resumable_and_rejects_changed_paths(tmp_path, monkey
     with monkeypatch.context() as scoped:
         scoped.setattr(crash_inputs, "preserve", first)
         with pytest.raises(BudgetExpired):
-            crash_inputs.import_deferred(raw, lg="p", binary="fuzz", stopped=stopped, on_progress=progress.append)
+            crash_inputs.import_deferred(raw, harness="p", binary="fuzz", stopped=stopped, on_progress=progress.append)
     assert progress == [{'phase':'import','imported':0,'total':2,'remaining':2},
                         {'phase':'import','imported':1,'total':2,'remaining':1}]
     assert crash_inputs.deferred_count(raw) == 1
@@ -154,11 +154,11 @@ def test_deferred_import_is_resumable_and_rejects_changed_paths(tmp_path, monkey
     path.unlink()
     path.symlink_to(tmp_path / "outside")
     with pytest.raises(ValueError, match="input changed"):
-        crash_inputs.import_deferred(raw, lg="p", binary="fuzz")
+        crash_inputs.import_deferred(raw, harness="p", binary="fuzz")
     path.unlink()
     path.write_bytes(data)
     progress.clear()
-    assert crash_inputs.import_deferred(raw, lg="p", binary="fuzz", on_progress=progress.append) == 1
+    assert crash_inputs.import_deferred(raw, harness="p", binary="fuzz", on_progress=progress.append) == 1
     assert progress == [{'phase':'import','imported':0,'total':1,'remaining':1},
                         {'phase':'import','imported':1,'total':1,'remaining':0}]
     assert crash_inputs.deferred_count(raw) == 0
@@ -170,9 +170,9 @@ def test_deferred_originals_survive_verified_export_and_unpack(tmp_path, monkeyp
     from fbv3.unpack import unpack
     root = tmp_path / "run"
     group, runtime = previous(root, monkeypatch)
-    raw = root / "results/raw-crashes/parser"
+    raw = root / "results/raw-crashes/parser-v1"
     crash_inputs.preserve_runtime(raw, build_out=runtime, binary="fuzz", image="builder")
-    crash_inputs.defer_directory(raw, group / "fuzz/global/crashes", source="global", lg="parser",
+    crash_inputs.defer_directory(raw, group / "fuzz/global/crashes", source="global", harness="parser",
                                  binary="fuzz", excluded=set(), prefixes=fuzzer.CRASH_PREFIXES)
     store = Store(root)
     store.run_id = store._rows("SELECT id FROM runs ORDER BY started_at DESC LIMIT 1")[0]["id"]
@@ -182,9 +182,9 @@ def test_deferred_originals_survive_verified_export_and_unpack(tmp_path, monkeyp
     assert verify_bundle(archive)["files"] > 0
     restored = tmp_path / "restored"
     unpack(archive, restored)
-    saved = restored / "results/raw-crashes/parser"
+    saved = restored / "results/raw-crashes/parser-v1"
     assert crash_inputs.deferred_count(saved) == 1
-    assert crash_inputs.import_deferred(saved, lg="parser", binary="fuzz") == 1
+    assert crash_inputs.import_deferred(saved, harness="parser", binary="fuzz") == 1
     assert next(saved.glob("*.bin")).read_bytes() == b"trigger"
 
 
@@ -193,13 +193,13 @@ def test_deferred_index_rejects_unsafe_names(tmp_path, name):
     raw, watched = tmp_path / "raw", tmp_path / "crashes"
     watched.mkdir()
     (watched / "crash-a").write_bytes(b"data")
-    crash_inputs.defer_directory(raw, watched, source="global", lg="p", binary="fuzz",
+    crash_inputs.defer_directory(raw, watched, source="global", harness="p", binary="fuzz",
                                  excluded=set(), prefixes=("crash-",))
     index, record = next(crash_inputs.deferred_batches(raw))
     record["entries"][0]["name"] = name
     crash_inputs.write(index, record)
     with pytest.raises(ValueError, match="invalid deferred crash batch"):
-        crash_inputs.import_deferred(raw, lg="p", binary="fuzz")
+        crash_inputs.import_deferred(raw, harness="p", binary="fuzz")
 
 
 def test_interrupted_replay_is_retryable_and_runtime_tampering_is_rejected(tmp_path, monkeypatch):
@@ -211,7 +211,7 @@ def test_interrupted_replay_is_retryable_and_runtime_tampering_is_rejected(tmp_p
     events = [json.loads(line) for line in (root/'events.jsonl').read_text().splitlines()]
     progress = [row for row in events if row['event'] == 'crash_collection_progress'][-1]
     assert progress['attempted'] == progress['remaining'] == 1 and progress['replayed'] == 0
-    (root / "results/raw-crashes/parser/runtime/fuzz").write_bytes(b"changed")
+    (root / "results/raw-crashes/parser-v1/runtime/fuzz").write_bytes(b"changed")
     with pytest.raises(ConfigError, match="runtime changed"):
         collect_crashes.collect(root, budget=1)
 
@@ -263,10 +263,10 @@ def test_report_failure_keeps_collection_failed_and_recoverable(tmp_path, monkey
 def test_raw_input_hash_is_checked_before_reuse(tmp_path):
     artifact = tmp_path / "original"
     artifact.write_bytes(b"original")
-    saved, _ = crash_inputs.preserve(tmp_path / "saved", artifact, source="test", lg="p", binary="fuzz")
+    saved, _ = crash_inputs.preserve(tmp_path / "saved", artifact, source="test", harness="p", binary="fuzz")
     saved.write_bytes(b"changed")
     with pytest.raises(ValueError, match="content hash"):
-        crash_inputs.preserve(saved.parent, artifact, source="test", lg="p", binary="fuzz")
+        crash_inputs.preserve(saved.parent, artifact, source="test", harness="p", binary="fuzz")
 
 
 def test_collect_rejects_changed_pending_input(tmp_path, monkeypatch):
@@ -274,10 +274,10 @@ def test_collect_rejects_changed_pending_input(tmp_path, monkeypatch):
     previous(root, monkeypatch)
     monkeypatch.setattr(fuzzer, "reproduce", lambda **kw: ("[timeout]", 124))
     collect_crashes.collect(root, budget=1)
-    saved = next((root / "results/raw-crashes/parser").glob("*.bin"))
+    saved = next((root / "results/raw-crashes/parser-v1").glob("*.bin"))
     saved.write_bytes(b"corrupted")
     # Remove the original fuzzer copy so this check exercises the saved input.
-    (root / "lg/parser/fuzz/global/crashes/crash-first").unlink()
+    (root / "harnesses/parser/fuzz/global/crashes/crash-first").unlink()
     with pytest.raises(ConfigError, match="raw crash input changed"):
         collect_crashes.collect(root, budget=1)
 
@@ -390,7 +390,7 @@ def test_collection_checks_input_again_before_publishing_replay(tmp_path, monkey
     finally:
         store.close()
     assert all(crash_inputs.read(p)["state"] == "pending"
-               for p in (root / "results/raw-crashes/parser").glob("*.json") if p.name != "runtime.json")
+               for p in (root / "results/raw-crashes/parser-v1").glob("*.json") if p.name != "runtime.json")
 
 
 def test_expired_parallel_queue_does_not_launch_queued_inputs(tmp_path, monkeypatch):

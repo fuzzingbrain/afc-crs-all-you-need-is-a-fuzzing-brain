@@ -8,7 +8,7 @@ from fbv3.config import ConfigError
 
 def saved(root, findings, *, project="lib", covered=1):
     triage._json(root / "result.json", {"run_id": root.name, "status": "completed",
-        "logic_groups": [{"lg": "parse", "coverage_final": {"functions_covered": covered}}]})
+        "harness_runs": [{"harness": "parse", "coverage_final": {"functions_covered": covered}}]})
     triage._json(root / "results/environment/manifest.json", {"project": project, "source_commit": root.name})
     for item in findings:
         triage._json(root / "results/findings" / item["id"] / "triage.json", {"project": project, **item})
@@ -116,8 +116,8 @@ def test_growth_table_compares_each_run_with_its_own_baseline(tmp_path):
         base = growth(count, 24, 100)
         base["branches"] = growth(0, 2, 100)
         triage._json(tmp_path / label / "result.json", {"name": label, "run_id": label,
-            "logic_groups": [{"lg": "BlobToImage", "coverage_comparison": {
-                "baseline": base, "control": {"seconds": count}}}, {"lg": "DrawImage"}]})
+            "harness_runs": [{"harness": "BlobToImage", "coverage_comparison": {
+                "baseline": base, "control": {"seconds": count}}}, {"harness": "DrawImage"}]})
     table = compare.growth_table(compare.compare(tmp_path / "Qwen4", tmp_path / "Claude Code"))
     assert "A  Qwen4" in table and "B  Claude Code" in table
     assert "20→24" in table and "+20.00%" in table and "-20.00%" in table

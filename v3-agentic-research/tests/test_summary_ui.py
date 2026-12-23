@@ -76,7 +76,7 @@ def test_zero_findings_summary_explains_coverage_and_real_next_actions(tmp_path)
     store.start_run("customer parser", {})
     store.end_run("incomplete", "budget exhausted")
     summary = {"run_dir": str(tmp_path), "status": "incomplete", "end_reason": "budget exhausted",
-               "vhs": {"by_status": {"pending_verify": 2}}, "logic_groups": [{"lg": "parser<unsafe>",
+               "vhs": {"by_status": {"pending_verify": 2}}, "harness_runs": [{"harness": "parser<unsafe>",
                "functions_analysed": 3, "functions_reused": 2, "functions_queued": 8, "corpus_inputs": 27,
                "coverage_final": {"functions_covered": 11, "functions_total": 14,
                                   "branches_covered": 31, "branches_total": 50}}]}

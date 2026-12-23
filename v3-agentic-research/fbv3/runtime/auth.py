@@ -69,12 +69,11 @@ def scrubbed_env(base: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
-def agent_env(backend: str, base: dict[str, str] | None = None) -> dict[str, str]:
+def agent_env(backend: str) -> dict[str, str]:
     """Only the local HTTP worker receives the existing model's credential."""
-    source = os.environ if base is None else base
-    env = scrubbed_env(source)
-    if backend == "local" and source.get(LOCAL_API_KEY_ENV):
-        env[LOCAL_API_KEY_ENV] = source[LOCAL_API_KEY_ENV]
+    env = scrubbed_env()
+    if backend == "local" and os.environ.get(LOCAL_API_KEY_ENV):
+        env[LOCAL_API_KEY_ENV] = os.environ[LOCAL_API_KEY_ENV]
     return env
 
 
@@ -123,11 +122,6 @@ def check_codex_daybreak() -> str:
 
 
 CHECKS = {"claude": check_claude_login, "codex": check_codex_login}
-
-
-def check_backends(backends) -> dict[str, str]:
-    """Check every backend in ``backends``; returns backend -> status line."""
-    return {b: CHECKS[b]() for b in sorted(set(backends))}
 
 
 def claude_init_error(event: dict) -> str:

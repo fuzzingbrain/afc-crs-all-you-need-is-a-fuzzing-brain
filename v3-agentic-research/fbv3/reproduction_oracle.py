@@ -22,16 +22,6 @@ MAX_WITNESS = 4 * 1024 * 1024
 
 
 def validate(spec: dict) -> dict:
-    if isinstance(spec, dict) and spec.get("kind") == "property_output":
-        from fbv3.jvm.properties import ID_PATTERN
-        if (set(spec) != {"kind", "property_id", "path", "sha256"}
-                or not isinstance(spec.get("property_id"), str) or not re.fullmatch(ID_PATTERN, spec["property_id"])
-                or not isinstance(spec.get("path"), str) or not re.fullmatch(r"[0-9a-f]{64}", str(spec.get("sha256", "")))):
-            raise ConfigError("property_output needs the declared property_id, output path and exact output SHA-256")
-        path = relative(spec["path"])
-        if PurePosixPath(path).parts[0].startswith(".fbv3-") or path == "input.bin":
-            raise ConfigError("property output uses a reserved output path")
-        return {**spec, "path": path}
     if isinstance(spec, dict) and spec.get("kind") == "http_request":
         if (set(spec) != {"kind", "port", "method", "path"}
                 or type(spec["port"]) is not int or not 1 <= spec["port"] <= 65535
@@ -73,19 +63,6 @@ def _fault_identity(expected: dict, spec: dict) -> str:
     from fbv3.fuzz.signature import compute_signature
     kind = expected.get("crash_class", "")
     output = expected.get("output_tail", "")
-    if spec["kind"] == "property_output":
-        from fbv3.jvm.properties import API_EXCEPTION, PROPERTY_CLASS, validate_binding, violation
-        if not isinstance(output, str):
-            raise ConfigError("property_output requires the original JVM diagnostic")
-        property = validate_binding(expected.get("semantic_property"))
-        actual = compute_signature(output, jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
-        frames = expected.get("top_frames") or []
-        if (property["id"] != spec["property_id"] or kind != PROPERTY_CLASS + property["id"]
-                or violation(API_EXCEPTION, output) != property["id"] or actual.crash_class != kind
-                or not actual.frames or not frames or tuple(frames[0]) != actual.frames[0]
-                or frames[0] != property["assertion_frame"]):
-            raise ConfigError("property_output is not bound to the original declared JVM property fault")
-        return actual.key
     prefix = "com.code_intelligence.jazzer.api.FuzzerSecurityIssue"
     if spec["kind"] == "file_created":
         diagnostic = r"File path traversal:"
@@ -98,7 +75,7 @@ def _fault_identity(expected: dict, spec: dict) -> str:
             or not isinstance(output, str)
             or not re.search(r"Java Exception:\s*" + re.escape(kind) + r": " + diagnostic, output)):
         raise ConfigError(spec["kind"] + " oracle requires the matching original Jazzer diagnostic")
-    actual = compute_signature(output, jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
+    actual = compute_signature(output)
     frames = expected.get("top_frames") or []
     if actual.crash_class != kind or not actual.frames or not frames or tuple(frames[0]) != actual.frames[0]:
         raise ConfigError("production oracle is not bound to the original located fault")
@@ -111,9 +88,6 @@ def configure(bundle: Path, artifact: Path, expected: dict, spec: dict) -> dict:
     spec = validate(spec)
     data = {"format": FORMAT, "oracle": spec, "input_sha256": _digest(artifact),
             "fault_signature": _fault_identity(expected, spec)}
-    if spec["kind"] == "property_output":
-        from fbv3.jvm.properties import validate_binding
-        data["semantic_property"] = validate_binding(expected["semantic_property"])
     atomic_text(bundle / NAME, json.dumps(data, indent=2, sort_keys=True) + "\n")
     return data
 
@@ -129,13 +103,6 @@ def read(bundle: Path, artifact: Path, expected: dict | None = None) -> dict | N
             or data.get("input_sha256") != _digest(artifact)):
         raise ConfigError("production oracle does not match the saved input")
     data["oracle"] = validate(data.get("oracle"))
-    if data["oracle"]["kind"] == "property_output":
-        from fbv3.jvm.properties import PROPERTY_CLASS, validate_binding
-        property = validate_binding(data.get("semantic_property"))
-        if (property["id"] != data["oracle"]["property_id"]
-                or not str(data.get("fault_signature", "")).startswith(PROPERTY_CLASS + property["id"] + "|")
-                or expected is not None and property != validate_binding(expected.get("semantic_property"))):
-            raise ConfigError("production oracle semantic property changed")
     if expected is not None and data.get("fault_signature") != _fault_identity(expected, data["oracle"]):
         raise ConfigError("production oracle does not match the saved fault")
     return data
@@ -235,14 +202,8 @@ def observe(work: Path, data: dict, *, phase: str, exit_code: int) -> dict:
         content = _read_regular(work, spec["path"], MAX_WITNESS)
         result.update(size=len(content), sha256=hashlib.sha256(content).hexdigest())
         result["matched"] = result["sha256"] == spec["sha256"]
-        if spec["kind"] == "property_output":
-            from fbv3.jvm.properties import matches
-            result["property_check"] = data["semantic_property"]["check"]
-            result["property_violated"] = matches(result["property_check"], content)
-            result["matched"] = result["matched"] and result["property_violated"]
         if not result["matched"]:
-            result["reason"] = ("ordinary API output does not match the bound property violation"
-                                if spec["kind"] == "property_output" else "created file differs from the expected content")
+            result["reason"] = "created file differs from the expected content"
     except (OSError, ValueError, UnicodeError) as exc:
         result["matched"] = False
         result["reason"] = str(exc)

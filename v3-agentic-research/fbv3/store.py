@@ -5,7 +5,7 @@
 
 SQLite is the source of truth; ``events.jsonl`` is the same history as a
 stream (``tail -f`` it during a run). The interface is small on purpose: a
-different backend (PostgreSQL, as FBv2 uses) is one class with the same
+different backend (PostgreSQL) is one class with the same
 methods.
 
 Thread-safe: the directed scheduler writes from many threads.
@@ -22,6 +22,8 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Iterable
+
+from fbv3.harness.model import Harness
 
 VH_STATUSES = (
     "pending_verify", "verifying", "rejected",
@@ -41,18 +43,17 @@ CREATE TABLE IF NOT EXISTS sessions (
   usage TEXT, session_dir TEXT, created_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS session_processes (session_id TEXT PRIMARY KEY, data TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS harness_rounds (
-  id TEXT PRIMARY KEY, target TEXT NOT NULL, round INTEGER NOT NULL,
-  overlay TEXT, binary TEXT, source_path TEXT,
-  build_ok INTEGER, gate TEXT, review TEXT, verdict TEXT,
-  generator_session TEXT, reviewer_session TEXT, created_at REAL NOT NULL
-);
 CREATE TABLE IF NOT EXISTS harnesses (
-  target TEXT PRIMARY KEY, status TEXT NOT NULL, overlay TEXT, binary TEXT,
-  source_path TEXT, builds TEXT, rounds INTEGER, notes TEXT, updated_at REAL NOT NULL
+  name TEXT PRIMARY KEY, status TEXT NOT NULL CHECK (status IN ('pending','accepted','failed','deferred')),
+  stage TEXT NOT NULL, reason TEXT NOT NULL, rounds_before_adversarial_probing INTEGER NOT NULL, adversarial_probing_rounds INTEGER NOT NULL,
+  last_good_build INTEGER, best_build INTEGER, data TEXT NOT NULL, updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS harness_versions (
+  harness TEXT NOT NULL, number INTEGER NOT NULL, qualified INTEGER NOT NULL, disqualified TEXT NOT NULL,
+  data TEXT NOT NULL, created_at REAL NOT NULL, PRIMARY KEY (harness, number)
 );
 CREATE TABLE IF NOT EXISTS vhs (
-  id TEXT PRIMARY KEY, lg TEXT NOT NULL, function_name TEXT NOT NULL, function_file TEXT,
+  id TEXT PRIMARY KEY, harness TEXT NOT NULL, function_name TEXT NOT NULL, function_file TEXT,
   description TEXT, finder_score REAL, important_controlflow TEXT, sink_code TEXT, sink_line INTEGER,
   status TEXT NOT NULL CHECK (status IN ('pending_verify','verifying','rejected','pending_poc',
                                          'generating_poc','poc_generated','poc_failed')),
@@ -66,22 +67,23 @@ CREATE TABLE IF NOT EXISTS vh_events (
   session TEXT, reason TEXT
 );
 CREATE TABLE IF NOT EXISTS crashes (
-  id TEXT PRIMARY KEY, lg TEXT NOT NULL, signature TEXT NOT NULL, signature_short TEXT NOT NULL,
+  id TEXT PRIMARY KEY, harness TEXT NOT NULL, version INTEGER NOT NULL,
+  signature TEXT NOT NULL, signature_short TEXT NOT NULL,
   crash_class TEXT, source TEXT, vh_id TEXT, artifact TEXT, top_frames TEXT, cycle TEXT, output_tail TEXT,
-  created_at REAL NOT NULL, UNIQUE (lg, signature_short)
+  created_at REAL NOT NULL, UNIQUE (harness, version, signature_short)
 );
 CREATE TABLE IF NOT EXISTS crash_context (crash_id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS seeds (
-  lg TEXT NOT NULL, session TEXT, role TEXT, sha1 TEXT NOT NULL, size INTEGER,
+  harness TEXT NOT NULL, session TEXT, role TEXT, sha1 TEXT NOT NULL, size INTEGER,
   corpus TEXT, created_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS coverage (
-  lg TEXT NOT NULL, t REAL NOT NULL, edges INTEGER, features INTEGER, exec_s INTEGER,
+  harness TEXT NOT NULL, t REAL NOT NULL, edges INTEGER, features INTEGER, exec_s INTEGER,
   corpus INTEGER, functions_covered INTEGER
 );
-CREATE INDEX IF NOT EXISTS coverage_by_target_time ON coverage(lg, t);
+CREATE INDEX IF NOT EXISTS coverage_by_target_time ON coverage(harness, t);
 CREATE TABLE IF NOT EXISTS triage (
-  id TEXT PRIMARY KEY, lg TEXT NOT NULL, status TEXT NOT NULL,
+  id TEXT PRIMARY KEY, harness TEXT NOT NULL, status TEXT NOT NULL,
   data TEXT NOT NULL, updated_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS upstream_feedback (
@@ -111,14 +113,6 @@ class Store:
         self.run_id = ""
         origins = self._rows("SELECT value FROM run_metadata WHERE key='original_directory'")
         self.original_directory = origins[0]["value"] if origins else ""
-        if not self.original_directory:
-            try:
-                self.original_directory = json.loads((self.run_dir / "result.json").read_text()).get("run_dir", "")
-            except (OSError, ValueError, AttributeError):
-                pass
-            if self.original_directory:
-                self._x("INSERT OR IGNORE INTO run_metadata (key,value) VALUES ('original_directory',?)",
-                        (self.original_directory,))
 
     def close(self) -> None:
         if self._progress_publisher is not None:
@@ -215,59 +209,67 @@ class Store:
 
     # -- harness generation ------------------------------------------------------------------
 
-    def add_harness_round(self, target: str, round_no: int, **f: Any) -> str:
-        rid = uuid.uuid4().hex[:12]
-        self._x(
-            "INSERT INTO harness_rounds (id, target, round, overlay, binary, source_path, build_ok, gate,"
-            " review, verdict, generator_session, reviewer_session, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (rid, target, round_no, f.get("overlay"), f.get("binary"), f.get("source_path"),
-             None if f.get("build_ok") is None else int(bool(f["build_ok"])),
-             json.dumps(f.get("gate")) if f.get("gate") is not None else None,
-             json.dumps(f.get("review")) if f.get("review") is not None else None,
-             f.get("verdict"), f.get("generator_session"), f.get("reviewer_session"), _now()),
-        )
-        self.emit("harness_round", target=target, round=round_no, verdict=f.get("verdict"),
-                  build_ok=f.get("build_ok"))
-        return rid
+    def save_harness(self, harness: Harness) -> None:
+        """Write one harness and all its versions. A final status can never change."""
+        data = harness.to_dict()
+        versions = data.pop("versions")
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._db.execute("SELECT status,stage FROM harnesses WHERE name=?", (harness.name,)).fetchone()
+                if row and row["status"] != "pending" and row["status"] != harness.status:
+                    raise ValueError(f"harness {harness.name} is already {row['status']}; it cannot become {harness.status}")
+                self._db.execute(
+                    "INSERT OR REPLACE INTO harnesses (name,status,stage,reason,rounds_before_adversarial_probing,adversarial_probing_rounds,"
+                    "last_good_build,best_build,data,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (harness.name, harness.status, harness.stage, harness.reason, harness.rounds_before_adversarial_probing,
+                     harness.adversarial_probing_rounds, harness.last_good_build, harness.best_build, json.dumps(data), _now()))
+                for item in versions:
+                    self._db.execute(
+                        "INSERT INTO harness_versions (harness,number,qualified,disqualified,data,created_at)"
+                        " VALUES (?,?,?,?,?,?) ON CONFLICT (harness,number) DO UPDATE SET"
+                        " qualified=excluded.qualified, disqualified=excluded.disqualified, data=excluded.data",
+                        (harness.name, item["number"], int(item["qualified"]), item["disqualified"],
+                         json.dumps(item), _now()))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+        if not row or (row["status"], row["stage"]) != (harness.status, harness.stage):
+            self.emit("harness", harness=harness.name, status=harness.status, stage=harness.stage,
+                      reason=harness.reason or None, versions=len(versions), adversarial_probing_rounds=harness.adversarial_probing_rounds)
 
-    def harness_rounds(self, target: str) -> list[dict]:
-        return self._rows("SELECT * FROM harness_rounds WHERE target=? ORDER BY round", (target,))
+    def harnesses(self) -> list[Harness]:
+        with self._lock:  # one snapshot of both tables
+            rows = self._rows("SELECT name,data FROM harnesses ORDER BY name")
+            saved = self._rows("SELECT harness,data FROM harness_versions ORDER BY harness,number")
+        versions: dict[str, list] = {}
+        for item in saved:
+            versions.setdefault(item["harness"], []).append(json.loads(item["data"]))
+        found = [Harness.from_dict({**json.loads(r["data"]), "versions": versions.get(r["name"], [])}) for r in rows]
+        here = lambda path: str(self.resolve_saved_path(path)) if path else ""  # noqa: E731 -- the run may have been moved
+        for version in (v for h in found for v in h.versions):
+            for name in ("source_path", "source_root", "recipe", "seed_corpus_zip"):
+                setattr(version, name, here(getattr(version, name)))
+            version.extra_sources = [here(p) for p in version.extra_sources]
+            version.corpus_dirs = [here(p) for p in version.corpus_dirs]
+            version.builds = {name: here(path) for name, path in version.builds.items()}
+        return found
 
-    def set_harness(self, target: str, status: str, **f: Any) -> None:
-        self._x(
-            "INSERT OR REPLACE INTO harnesses (target, status, overlay, binary, source_path, builds, rounds,"
-            " notes, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
-            (target, status, f.get("overlay"), f.get("binary"), f.get("source_path"),
-             json.dumps(f.get("builds") or {}), f.get("rounds"), f.get("notes"), _now()),
-        )
-        if "entries" in f or "description" in f:
-            self._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES (?,?)",
-                    ("harness_context:" + target, json.dumps({"entries": list(f.get("entries") or []),
-                                                              "description": f.get("description") or ""})))
-        self.emit("harness", target=target, status=status, binary=f.get("binary"))
-
-    def harnesses(self) -> list[dict]:
-        rows = self._rows("SELECT * FROM harnesses ORDER BY target")
-        context = {r["key"].removeprefix("harness_context:"): json.loads(r["value"])
-                   for r in self._rows("SELECT key,value FROM run_metadata WHERE key LIKE 'harness_context:%'")}
-        for r in rows:
-            r["builds"] = json.loads(r["builds"] or "{}")
-            saved = context.get(r["target"]) or {}
-            r.update(entries=saved.get("entries") or [], description=saved.get("description") or "")
-        return rows
+    def harness(self, name: str) -> Harness | None:
+        return next((h for h in self.harnesses() if h.name == name), None)
 
     # -- VHs ------------------------------------------------------------------------------
 
-    def _insert_vh(self, lg: str, f: dict) -> str:
+    def _insert_vh(self, harness: str, f: dict) -> str:
         """Insert the row and its first transition inside the caller's transaction."""
         vid = uuid.uuid4().hex[:12]
         now = _now()
         self._x(
-            "INSERT INTO vhs (id, lg, function_name, function_file, description, finder_score,"
+            "INSERT INTO vhs (id, harness, function_name, function_file, description, finder_score,"
             " important_controlflow, sink_code, sink_line, status, finder_session, poc_sessions,"
             " created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (vid, lg, f["function_name"], f.get("function_file", ""), f.get("description", ""),
+            (vid, harness, f["function_name"], f.get("function_file", ""), f.get("description", ""),
              float(f.get("finder_score", 0.5)), f.get("important_controlflow", ""), f.get("sink_code", ""),
              int(f.get("sink_line") or 0), "pending_verify", f.get("finder_session", ""), "[]", now, now),
         )
@@ -275,21 +277,20 @@ class Store:
                 (vid, now, "", "pending_verify", f.get("finder_session", ""), "created by finder"))
         return vid
 
-    def create_vh(self, lg: str, **f: Any) -> str:
+    def create_vh(self, harness: str, **f: Any) -> str:
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
-                vid = self._insert_vh(lg, f)
+                vid = self._insert_vh(harness, f)
                 self._db.execute("COMMIT")
             except BaseException:
                 self._db.execute("ROLLBACK")
                 raise
-        self.emit("vh_created", lg=lg, vh_id=vid, function=f["function_name"],
+        self.emit("vh_created", harness=harness, vh_id=vid, function=f["function_name"],
                   finder_score=f.get("finder_score"))
         return vid
 
-    def record_vh_submission(self, lg: str, session_id: str, local_id: str, *,
-                             reuse_matching: bool = False, **fields: Any) -> tuple[str, bool]:
+    def record_vh_submission(self, harness: str, session_id: str, local_id: str, **fields: Any) -> tuple[str, bool]:
         """Atomically bind an accepted finder submission to exactly one VH."""
         if not isinstance(session_id, str) or not session_id or not isinstance(local_id, str) or not local_id:
             raise ValueError("a VH submission needs its session and local identity")
@@ -297,7 +298,7 @@ class Store:
             **{name: fields.get(name) or "" for name in
                ("function_file", "description", "important_controlflow", "sink_code")},
             "finder_score": float(fields.get("finder_score", .5)), "sink_line": int(fields.get("sink_line") or 0)}
-        sha = hashlib.sha256(json.dumps([lg, body], sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+        sha = hashlib.sha256(json.dumps([harness, body], sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
         key = "vh_submission:" + hashlib.sha256(json.dumps([session_id, local_id]).encode()).hexdigest()
         created = False
         with self._lock:
@@ -308,23 +309,11 @@ class Store:
                     origin = json.loads(saved[0])
                     vid = origin["vh_id"]
                     if (origin.get("body_sha256") != sha
-                            or not self._db.execute("SELECT 1 FROM vhs WHERE id=? AND lg=?", (vid, lg)).fetchone()):
+                            or not self._db.execute("SELECT 1 FROM vhs WHERE id=? AND harness=?", (vid, harness)).fetchone()):
                         raise ValueError("retained finder submission changed")
                 else:
-                    vid = ""
-                    if reuse_matching:
-                        claimed = {json.loads(row[0])["vh_id"] for row in self._db.execute(
-                            "SELECT value FROM run_metadata WHERE key LIKE 'vh_submission:%'")}
-                        for row in self._db.execute("SELECT * FROM vhs WHERE lg=? AND function_name=? ORDER BY created_at,id",
-                                                    (lg, body["function_name"])):
-                            if (row["id"] not in claimed and row["finder_session"] in (None, "", session_id)
-                                    and all(row[name] == value for name, value in body.items())):
-                                vid = row["id"]
-                                self._db.execute("UPDATE vhs SET finder_session=? WHERE id=?", (session_id, vid))
-                                break
-                    if not vid:
-                        vid = self._insert_vh(lg, {**body, "finder_session": session_id})
-                        created = True
+                    vid = self._insert_vh(harness, {**body, "finder_session": session_id})
+                    created = True
                     origin = {"session_id": session_id, "local_id": local_id, "vh_id": vid, "body_sha256": sha}
                     self._db.execute("INSERT INTO run_metadata(key,value) VALUES (?,?)", (key, json.dumps(origin)))
                 self._db.execute("COMMIT")
@@ -332,7 +321,7 @@ class Store:
                 self._db.execute("ROLLBACK")
                 raise
         if created:
-            self.emit("vh_created", lg=lg, vh_id=vid, function=body["function_name"], finder_score=body["finder_score"])
+            self.emit("vh_created", harness=harness, vh_id=vid, function=body["function_name"], finder_score=body["finder_score"])
         return vid, created
 
     def get_vh(self, vh_id: str) -> dict:
@@ -343,9 +332,9 @@ class Store:
         r["poc_sessions"] = json.loads(r["poc_sessions"] or "[]")
         return r
 
-    def vhs(self, lg: str | None = None) -> list[dict]:
-        rows = self._rows("SELECT * FROM vhs" + (" WHERE lg=?" if lg else "") + " ORDER BY created_at",
-                          (lg,) if lg else ())
+    def vhs(self, harness: str | None = None) -> list[dict]:
+        rows = self._rows("SELECT * FROM vhs" + (" WHERE harness=?" if harness else "") + " ORDER BY created_at",
+                          (harness,) if harness else ())
         for r in rows:
             r["poc_sessions"] = json.loads(r["poc_sessions"] or "[]")
         return rows
@@ -382,43 +371,40 @@ class Store:
 
     # -- crashes ---------------------------------------------------------------------------
 
-    def add_crash(self, lg: str, signature: str, signature_short: str, **f: Any) -> tuple[str, bool]:
-        """(crash id, new?) -- one row per distinct signature per logic group."""
+    def add_crash(self, harness: str, version: int, signature: str, signature_short: str, **f: Any) -> tuple[str, bool]:
+        """(crash id, new?) -- one row per distinct signature per harness version."""
         cid = uuid.uuid4().hex[:12]
         with self._lock:
             cur = self._x(
-                "INSERT OR IGNORE INTO crashes (id, lg, signature, signature_short, crash_class, source, vh_id,"
-                " artifact, top_frames, cycle, output_tail, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (cid, lg, signature, signature_short, f.get("crash_class"), f.get("source"), f.get("vh_id"),
+                "INSERT OR IGNORE INTO crashes (id, harness, version, signature, signature_short, crash_class, source, vh_id,"
+                " artifact, top_frames, cycle, output_tail, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (cid, harness, version, signature, signature_short, f.get("crash_class"), f.get("source"), f.get("vh_id"),
                  f.get("artifact"), json.dumps(f.get("top_frames") or []),
                  json.dumps(f.get("cycle") or []), (f.get("output_tail") or "")[-8000:], _now()),
             )
             new = cur.rowcount == 1
             if not new:
-                cid = self._rows("SELECT id FROM crashes WHERE lg=? AND signature_short=?",
-                                 (lg, signature_short))[0]["id"]
-            elif any(key in f for key in ("recursion_locations", "source_frames", "semantic_property", "jvm_fault_format", "jvm_recursion_cycle")):
+                cid = self._rows("SELECT id FROM crashes WHERE harness=? AND version=? AND signature_short=?",
+                                 (harness, version, signature_short))[0]["id"]
+            elif any(key in f for key in ("recursion_locations", "source_frames", "jvm_recursion_cycle", "in_harness")):
                 self._x("INSERT INTO crash_context (crash_id,data) VALUES (?,?)",
-                        (cid, json.dumps({key: f[key] for key in ("recursion_locations", "source_frames", "semantic_property", "jvm_fault_format", "jvm_recursion_cycle") if key in f})))
+                        (cid, json.dumps({key: f[key] for key in ("recursion_locations", "source_frames", "jvm_recursion_cycle", "in_harness") if key in f})))
         if new:
-            self.emit("crash", lg=lg, crash_id=cid, signature=signature_short, crash_class=f.get("crash_class"),
+            self.emit("crash", harness=harness, version=version, crash_id=cid, signature=signature_short, crash_class=f.get("crash_class"),
                       source=f.get("source"), vh_id=f.get("vh_id"))
             self.crashes_changed.set()
         return cid, new
 
-    def crashes(self, lg: str | None = None) -> list[dict]:
+    def crashes(self, harness: str | None = None) -> list[dict]:
         rows = self._rows("SELECT crashes.*, crash_context.data AS context_data FROM crashes "
                           "LEFT JOIN crash_context ON crash_context.crash_id=crashes.id" +
-                          (" WHERE lg=?" if lg else "") + " ORDER BY created_at",
-                          (lg,) if lg else ())
+                          (" WHERE harness=?" if harness else "") + " ORDER BY created_at",
+                          (harness,) if harness else ())
         for r in rows:
-            # A run recorded before a column existed still has to be readable:
-            # the report is how a finished run is read, and it must not
-            # traceback on one that predates a schema change.
             r["top_frames"] = json.loads(r.get("top_frames") or "[]")
             r["cycle"] = json.loads(r.get("cycle") or "[]")
             context = json.loads(r.pop("context_data") or "{}")
-            for key in ("recursion_locations", "source_frames", "semantic_property", "jvm_fault_format", "jvm_recursion_cycle"):
+            for key in ("recursion_locations", "source_frames", "jvm_recursion_cycle", "in_harness"):
                 if key in context:
                     r[key] = context[key]
             if r.get("artifact"):
@@ -441,20 +427,20 @@ class Store:
                     return candidate
         return Path(value)
 
-    def set_triage(self, finding_id: str, lg: str, status: str, data: dict) -> None:
+    def set_triage(self, finding_id: str, harness: str, status: str, data: dict) -> None:
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
-                self._save_triage(finding_id, lg, status, data)
+                self._save_triage(finding_id, harness, status, data)
                 self._db.execute("COMMIT")
             except BaseException:
                 self._db.execute("ROLLBACK")
                 raise
-        self.emit("triage", finding_id=finding_id, lg=lg, status=status)
+        self.emit("triage", finding_id=finding_id, harness=harness, status=status)
 
-    def _save_triage(self, finding_id: str, lg: str, status: str, data: dict) -> None:
+    def _save_triage(self, finding_id: str, harness: str, status: str, data: dict) -> None:
         self._db.execute("INSERT OR REPLACE INTO triage VALUES (?,?,?,?,?)",
-                         (finding_id, lg, status, json.dumps(data), _now()))
+                         (finding_id, harness, status, json.dumps(data), _now()))
         self._db.execute("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
 
     def triages(self) -> list[dict]:
@@ -477,7 +463,7 @@ class Store:
                     if data["decision"] in ("needs_information", "not_security", "rejected", "duplicate", "known_issue"):
                         record["status"] = "needs_review"
                         record["reason"] = "Upstream feedback requires review: " + data["decision"]
-                    self._save_triage(record["id"], record["lg"], record["status"], record)
+                    self._save_triage(record["id"], record["harness"], record["status"], record)
                 else:
                     self._db.execute("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
                 self._db.execute("COMMIT")
@@ -494,21 +480,21 @@ class Store:
 
     # -- seeds and coverage ---------------------------------------------------------------------
 
-    def add_seeds(self, lg: str, session: str, role: str, seeds: list[dict]) -> None:
+    def add_seeds(self, harness: str, session: str, role: str, seeds: list[dict]) -> None:
         now = _now()
         for s in seeds:
             self._x("INSERT INTO seeds VALUES (?,?,?,?,?,?,?)",
-                    (lg, session, role, s["sha1"], s.get("size"), s.get("corpus"), now))
+                    (harness, session, role, s["sha1"], s.get("size"), s.get("corpus"), now))
         if seeds:
-            self.emit("seeds", lg=lg, session=session, role=role, count=len(seeds))
+            self.emit("seeds", harness=harness, session=session, role=role, count=len(seeds))
 
-    def seed_count(self, lg: str) -> int:
-        return self._rows("SELECT count(*) AS n FROM seeds WHERE lg=?", (lg,))[0]["n"]
+    def seed_count(self, harness: str) -> int:
+        return self._rows("SELECT count(*) AS n FROM seeds WHERE harness=?", (harness,))[0]["n"]
 
-    def add_coverage(self, lg: str, t: float, **f: Any) -> None:
+    def add_coverage(self, harness: str, t: float, **f: Any) -> None:
         self._x("INSERT INTO coverage VALUES (?,?,?,?,?,?,?)",
-                (lg, t, f.get("edges"), f.get("features"), f.get("exec_s"), f.get("corpus"),
+                (harness, t, f.get("edges"), f.get("features"), f.get("exec_s"), f.get("corpus"),
                  f.get("functions_covered")))
 
-    def coverage(self, lg: str) -> list[dict]:
-        return self._rows("SELECT * FROM coverage WHERE lg=? ORDER BY t", (lg,))
+    def coverage(self, harness: str) -> list[dict]:
+        return self._rows("SELECT * FROM coverage WHERE harness=? ORDER BY t", (harness,))

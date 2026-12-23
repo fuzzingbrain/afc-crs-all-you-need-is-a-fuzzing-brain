@@ -1,4 +1,4 @@
-"""Directed seed generation for one logic group (one harness): FBv2, light and agentic.
+"""Directed seed generation for one harness.
 
     seed agent -> global fuzzer
     mapper -> finder (per function) -> verifier -+-> PoC agent -> global corpus
@@ -15,9 +15,9 @@
   coverage build shows executed, refreshed every ``coverage_interval_s`` as the
   breaker and the fuzzer open up new ground.
 * Bug-lane priority: verify and PoC before new finders, fp seeds last. One
-  breaker lane keeps growing A. Concurrency is the per-role slots of each LG;
+  breaker lane keeps growing A. Concurrency is the per-role slots of each harness;
   nothing caps the sessions of the run as a whole.
-* VH lifecycle is FBv2's: pending_verify -> verifying -> rejected | pending_poc
+* VH lifecycle: pending_verify -> verifying -> rejected | pending_poc
   -> generating_poc -> poc_generated | poc_failed. An explicitly linked verifier
   crash can go directly to poc_generated after independent replay.
 * A PoC agent's "crashed" counts only once the orchestrator has reproduced the
@@ -38,15 +38,15 @@ import threading
 import time
 import zipfile
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from fbv3 import exploration, prompts
+from fbv3 import crash_inputs, exploration, prompts
 from fbv3.config import Task
 from fbv3.budget import ProviderRefusal
 from fbv3.fuzz import coverage, symbols
 from fbv3.fuzz.fuzzer import CrashMonitor, Fuzzer, FuzzerSpec, is_afl_target
+from fbv3.harness.model import Harness
 from fbv3.harness.smoke import parse_stats
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox.workspace import Workspace, copy_runtime_bundle
@@ -107,33 +107,6 @@ BAR_SAFETY = 1.5       # start one when the time left covers its measured cost
 BAR_SAMPLES = 2        # one session is an anecdote
 
 
-@dataclass
-class LogicGroup:
-    """One harness to work on: what the harness stage produced, or a prebuilt."""
-
-    name: str  # slug; the store's `lg`
-    binary: str
-    asan_out: Path
-    coverage_out: Path | None = None
-    harness_sources: list[Path] = field(default_factory=list)
-    corpus_dirs: list[Path] = field(default_factory=list)
-    description: str = ""
-    entries: tuple[str, ...] = ()
-    sanitizer: str = "address"
-    seed_corpus_zip: Path | None = None
-    dict_file: str = ""  # container path under /out
-    build_recipe: Path | None = None
-    harness_root: Path | None = None
-
-    def harness_layout(self) -> dict[str, Path]:
-        from fbv3.harness.sources import source_layout
-        return source_layout(self.harness_sources, self.harness_root)
-
-    def names(self) -> list[str]:
-        """Names that belong to the harness itself, not the library (for signatures)."""
-        return list(dict.fromkeys([self.binary, *[p.stem for p in self.harness_sources]]))
-
-
 def _jsonl(path: Path) -> list[dict]:
     if not path.is_file():
         return []
@@ -151,7 +124,7 @@ def link_tree(src: Path, dst: Path) -> None:
     """``dst`` as a hard-linked copy of ``src`` (same filesystem), else a real copy.
 
     The project source is read-only for the agents and can be several GB, so
-    each logic group's workspace links it instead of copying it.
+    each harness's workspace links it instead of copying it.
     """
     if dst.is_dir() and any(dst.iterdir()):
         return
@@ -169,17 +142,16 @@ def link_tree(src: Path, dst: Path) -> None:
 
 
 class DirectedRun:
-    """The directed stage for one logic group. ``run()`` returns its summary."""
+    """The directed stage for one harness. ``run()`` returns its summary."""
 
-    def __init__(self, task: Task, lg: LogicGroup, store, pool: AgentPool, *, run_id: str,
-                 lg_root: Path, ws_image: str, runner_image: str, src_dir: Path,
-                 llvm_dir: Path | None = None, deadline: float | None = None,
+    def __init__(self, task: Task, harness: Harness, store, pool: AgentPool, *, run_id: str,
+                 run_root: Path, src_dir: Path, deadline: float | None = None,
                  stop: threading.Event | None = None,
                  reserve_successor: Callable[[], bool] | None = None):
-        self.task, self.lg, self.store, self.pool = task, lg, store, pool
+        self.task, self.harness, self.store, self.pool = task, harness, store, pool
         self.cfg = task.directed
-        self.run_id, self.runner_image = run_id, runner_image
-        self.src_dir, self.llvm_dir = src_dir, llvm_dir
+        self.run_id, self.src_dir = run_id, src_dir
+        self.runner_image = harness.used.image
         from fbv3.policy import generation_context
         self.policy_context = generation_context(task, src_dir)
         source = _json(Path(store.run_dir) / "results/source.json")
@@ -191,8 +163,7 @@ class DirectedRun:
             if type(source.get("source_dirty")) is bool:
                 identity["source_dirty"] = source["source_dirty"]
             self.policy_context += "\n\n## Frozen source identity\n" + json.dumps(identity, sort_keys=True) + "\n"
-        self.ws = Workspace(root=lg_root.resolve(), run_id=run_id)
-        self.ws_image = ws_image
+        self.ws = Workspace(root=run_root.resolve(), run_id=run_id)
         self.stop_flag = stop or threading.Event()
         self._crash_limit = threading.Event()
         self.function_index = self.ws.path("functions/index.json")
@@ -221,7 +192,7 @@ class DirectedRun:
         self._coverage_measurement: dict = {}
         self._coverage_lock = threading.Lock()
         from fbv3.directed.coverage_compare import Breakthroughs
-        self.breakthroughs = Breakthroughs(self.ws, self.lg.name, self.store)
+        self.breakthroughs = Breakthroughs(self.ws, self.harness.name, self.store)
         self._breaker_no_progress = 0
         self._last_push_at = float("-inf")
         self._breaker_runs = 0
@@ -239,7 +210,7 @@ class DirectedRun:
         self._seen_reachable: set[tuple[str, str]] = set()
         self._analysed_fns: set[str] = set()
         continued = _json(Path(store.run_dir) / "results/continuation.json")
-        self._previously_analysed_fns = set((continued.get("completed_functions") or {}).get(lg.name, []))
+        self._previously_analysed_fns = set((continued.get("completed_functions") or {}).get(harness.name, []))
         self._bugq = _WorkQueue()
         self._seq = 0
         self._lock = threading.Lock()
@@ -265,7 +236,7 @@ class DirectedRun:
         return self._deadline - time.monotonic()
 
     def extend_deadline(self, end: float) -> bool:
-        """Give this LG the time no other LG is waiting for.
+        """Give this harness the time no other harness is waiting for.
 
         Moves the ceiling and the working deadline by the same amount, so the
         reserve for the final coverage export stays in place. A baseline
@@ -282,8 +253,8 @@ class DirectedRun:
             self._stage_budget += delta
             if self._monitor is not None:
                 self._monitor.deadline = self._deadline
-        self.store.emit("lg_deadline_extended", lg=self.lg.name, seconds=round(delta, 1))
-        logger.info("%s: no LG is waiting for a slot; extending its time by %.0fs", self.lg.name, delta)
+        self.store.emit("harness_deadline_extended", harness=self.harness.name, seconds=round(delta, 1))
+        logger.info("%s: no harness is waiting for a slot; extending its time by %.0fs", self.harness.name, delta)
         return True
 
     def _agent_window(self):
@@ -397,13 +368,13 @@ class DirectedRun:
             "container": self.ws.container, "ws_root": str(self.ws.root), "run_id": self.run_id,
             "source_identity": self._source_identity,
             "build_evidence": self._build_evidence,
-            "target_bin": "/ws/out/address/" + self.lg.binary,
-            "coverage_bin": "/ws/out/coverage/" + self.lg.binary,
+            "target_bin": "/ws/out/address/" + self.harness.binary,
+            "coverage_bin": "/ws/out/coverage/" + self.harness.binary,
             "union_corpus": "/ws/fuzz/global/corpus",
             "function_index": str(self.function_index),
             "function_index_source": self.index_source, "coverage_interval_s": self.cfg.coverage_interval_s,
             "harness_files": sorted(set(self._harness_src) | self._harness_coverage_files),
-            "harness_names": self.lg.names(), "project": self.task.project,
+            "harness_names": self.harness.own_names(), "project": self.task.project,
             "seed_corpus": str(self.ws.path("fuzz/global/corpus")),
             "probe_memory_mb": self.task.limits.ws_memory_mb, "probe_cpus": self.task.limits.ws_cpus,
             "probe_pids": self.task.limits.ws_pids,
@@ -423,17 +394,17 @@ class DirectedRun:
         res = self.pool.run(role, scope="directed", system=system, task=task + self.policy_context,
                             tools=tools, ctx=self._ctx(**ctx_extra),
                             session_root=self.ws.path("sessions"),
-                            subject=f"{self.lg.name}/{subject}" if subject else self.lg.name,
+                            subject=f"{self.harness.name}/{subject}" if subject else self.harness.name,
                             deadline=self._deadline, min_runtime=minimum,
                             budget_s=budget, cancel_event=self._crash_limit)
         self._observe(role, res)
         return res
 
     def _prompt(self, role: str, **kw) -> tuple[str, str]:
-        return prompts.directed(role, harness_src=self._harness_src, target=self.lg.binary, **kw)
+        return prompts.directed(role, harness_src=self._harness_src, target=self.harness.binary, **kw)
 
     def _targets_str(self) -> str:
-        return ", ".join(self.lg.entries) or self.lg.binary
+        return ", ".join(self.harness.entries) or self.harness.binary
 
     def _harvest_crashes(self, result, vh_id: str | None = None) -> list[dict]:
         """Reproduce whatever a session crashed on while it worked.
@@ -459,7 +430,7 @@ class DirectedRun:
 
     def _record_seeds(self, result, role: str) -> int:
         seeds = _jsonl(result.out_dir / "seeds.jsonl") if result.session_id else []
-        self.store.add_seeds(self.lg.name, result.session_id, role, seeds)
+        self.store.add_seeds(self.harness.name, result.session_id, role, seeds)
         if seeds:
             self.breakthroughs.seeds(result.session_id, role, seeds)
             self._refresh_fuzzer_inputs()
@@ -469,23 +440,24 @@ class DirectedRun:
 
     def _prepare(self) -> None:
         self.ws.layout()
-        if self.lg.build_recipe is not None and self.lg.build_recipe.is_file():
-            shutil.copy2(self.lg.build_recipe, self.ws.path("build.sh"))
+        version = self.harness.used
+        if version.recipe and Path(version.recipe).is_file():
+            shutil.copy2(version.recipe, self.ws.path("build.sh"))
         from fbv3.harness.sources import copy_sources
-        layout = copy_sources(self.lg.harness_sources, self.ws.path("harness"), self.lg.harness_root)
+        layout = copy_sources(version.sources, self.ws.path("harness"), version.source_root or None)
         self._harness_src = {name: src.read_text(errors="replace") for name, src in layout.items() if src.is_file()}
-        copy_runtime_bundle(self.lg.asan_out, self.ws.path("out/address"), self.lg.binary)
-        if self.lg.coverage_out is not None:
+        copy_runtime_bundle(self.harness.runtime_out, self.ws.path("out/address"), self.harness.binary)
+        if self.harness.coverage_out is not None:
             try:
-                copy_runtime_bundle(self.lg.coverage_out, self.ws.path("out/coverage"), self.lg.binary)
+                copy_runtime_bundle(self.harness.coverage_out, self.ws.path("out/coverage"), self.harness.binary)
             except FileNotFoundError:
-                logger.warning("%s: the coverage build has no %s", self.lg.name, self.lg.binary)
+                logger.warning("%s: the coverage build has no %s", self.harness.name, self.harness.binary)
         from fbv3.fuzz.runtime_identity import record as record_runtime
-        self._runtime_identity = record_runtime(self.ws.root, self.lg.binary, deadline=self._deadline)
+        self._runtime_identity = record_runtime(self.ws.root, self.harness.binary, deadline=self._deadline)
         from fbv3.build import evidence as build_evidence
         for kind, runtime in self._runtime_identity["builds"].items():
-            saved = build_evidence.publish(self.ws.path("out/" + kind),self.lg.binary,
-                Path(self.store.run_dir) / "results/builds" / self.lg.name / kind,
+            saved = build_evidence.publish(self.ws.path("out/" + kind),self.harness.binary,
+                Path(self.store.run_dir) / "results/builds" / self.harness.name / kind,
                 binary_sha=runtime["binary_sha256"],deadline=self._deadline)
             if saved is None:
                 continue
@@ -503,16 +475,10 @@ class DirectedRun:
             "note":"Only the listed build records are bound to the executable. An absent record leaves compiler flags unknown."}
         atomic_text(self.ws.path("state/build-evidence.json"),json.dumps(build_info,indent=2)+"\n")
         self.policy_context += "\n\n## Saved build configuration\n" + json.dumps(build_info,sort_keys=True) + "\n"
-        if self.llvm_dir is not None and self.llvm_dir.is_dir():
-            dest = self.ws.path("out/llvm")
-            dest.mkdir(parents=True, exist_ok=True)
-            for tool in self.llvm_dir.iterdir():
-                if tool.is_file() and not (dest / tool.name).exists():
-                    shutil.copy2(tool, dest / tool.name)
         link_tree(self.src_dir, self.ws.path("src"))
-        with self.store.working("corpus", f"Import {self.lg.name} seed corpus", target=self.lg.name):
+        with self.store.working("corpus", f"Import {self.harness.name} seed corpus", target=self.harness.name):
             self._seed_corpus()
-        self.ws.start(self.ws_image, memory_mb=self.task.limits.ws_memory_mb,
+        self.ws.start(version.built_in, memory_mb=self.task.limits.ws_memory_mb,
                       cpus=self.task.limits.ws_cpus, pids=self.task.limits.ws_pids)
         if self.cfg.context_guidance and self.cfg.mode == "directed":
             if not self._has_coverage():
@@ -531,25 +497,25 @@ class DirectedRun:
         corpus.mkdir(parents=True, exist_ok=True)
         from fbv3.fuzz.corpus import import_directories
         from fbv3.fuzz.corpus_history import ImportHistory
-        history = ImportHistory(self.ws.root, self.lg.binary)
-        for directory in [*map(Path, self.task.directed.corpus_dirs), *self.lg.corpus_dirs]:
+        history = ImportHistory(self.ws.root, self.harness.binary)
+        for directory in [*map(Path, self.task.directed.corpus_dirs), *map(Path, self.harness.used.corpus_dirs)]:
             added = import_directories([directory], corpus, observed=history.observe,
                                        deadline=self._deadline, stopped=self.stop_flag)
-            self.store.emit("seed_corpus", lg=self.lg.name, inputs=added, source=str(directory))
-            logger.info("%s: %d input(s) from %s", self.lg.name, added, directory)
+            self.store.emit("seed_corpus", harness=self.harness.name, inputs=added, source=str(directory))
+            logger.info("%s: %d input(s) from %s", self.harness.name, added, directory)
         restored = history.publish()
         if restored:
-            self.store.emit("corpus_schedule_continued", lg=self.lg.name, inputs=restored)
-            logger.info("%s: retained replay order for %d imported input(s)", self.lg.name, restored)
-        name = f"{self.lg.binary}_seed_corpus.zip"
-        candidates = [p for p in (self.lg.seed_corpus_zip, self.ws.path("out/address") / name,
-                                  self.lg.asan_out / name) if p is not None]
+            self.store.emit("corpus_schedule_continued", harness=self.harness.name, inputs=restored)
+            logger.info("%s: retained replay order for %d imported input(s)", self.harness.name, restored)
+        name = f"{self.harness.binary}_seed_corpus.zip"
+        candidates = [p for p in (self.harness.used.seed_corpus_zip and Path(self.harness.used.seed_corpus_zip),
+                                  self.ws.path("out/address") / name, self.harness.runtime_out / name) if p]
         zip_path = next((p for p in candidates if p.is_file()), None)
         if zip_path is None:
             unresolved = [p for p in candidates if p.is_symlink()]
             if unresolved:
                 logger.warning("%s: the seed corpus %s could not be read (a symlink to %s, which only "
-                               "resolves in the container)", self.lg.name, unresolved[0],
+                               "resolves in the container)", self.harness.name, unresolved[0],
                                unresolved[0].readlink())
             return
         try:
@@ -560,13 +526,13 @@ class DirectedRun:
                         continue
                     (corpus / f"projseed-{i:05d}").write_bytes(zf.read(info))
                     added += 1
-            logger.info("%s: %d input(s) from the project's seed corpus", self.lg.name, added)
-            self.store.emit("seed_corpus", lg=self.lg.name, inputs=added, source=str(zip_path))
+            logger.info("%s: %d input(s) from the project's seed corpus", self.harness.name, added)
+            self.store.emit("seed_corpus", harness=self.harness.name, inputs=added, source=str(zip_path))
         except (zipfile.BadZipFile, OSError) as exc:
-            logger.warning("%s: seed corpus %s unreadable: %s", self.lg.name, zip_path, exc)
+            logger.warning("%s: seed corpus %s unreadable: %s", self.harness.name, zip_path, exc)
 
     def _has_coverage(self) -> bool:
-        return (self.ws.path("out/coverage") / self.lg.binary).is_file()
+        return (self.ws.path("out/coverage") / self.harness.binary).is_file()
 
     def _collect_coverage(self, timeout_s: int = 600) -> tuple[list[coverage.FunctionRow], str]:
         if not self._has_coverage():
@@ -581,9 +547,9 @@ class DirectedRun:
             remaining = min(self._left(), until - time.monotonic())
             if remaining <= 0:
                 return [], "stage deadline exhausted while waiting for coverage"
-            with self.store.working("coverage", f"Measure {self.lg.name} function coverage", target=self.lg.name):
+            with self.store.working("coverage", f"Measure {self.harness.name} function coverage", target=self.harness.name):
                 rows, error = coverage.collect_functions(
-                    self.ws, coverage_binary="/ws/out/coverage/" + self.lg.binary,
+                    self.ws, coverage_binary="/ws/out/coverage/" + self.harness.binary,
                     corpus_dir="/ws/fuzz/global/corpus", timeout_s=max(1, int(remaining)))
             if not error:
                 self._coverage_measurement = _json(self.ws.path("coverage/measurement.json"))
@@ -623,8 +589,7 @@ class DirectedRun:
             if locations.setdefault(row.name, file) != file:
                 ambiguous.add(row.name)
         self._ambiguous_functions = ambiguous
-        # Older runs recorded only a function name. That does not establish
-        # which of two file-local definitions was reviewed.
+        # A bare name does not establish which of two file-local definitions was reviewed.
         self._previously_analysed_fns.difference_update(self._ambiguous_functions)
         self._function_rows_identity = self._fn_rows
 
@@ -636,26 +601,26 @@ class DirectedRun:
 
     def _build_function_index(self) -> dict:
         allowance = max(1, min(120, int(max(0, self._left()) * 0.25)))
-        logger.info("%s: collecting initial function coverage (up to %ds)", self.lg.name, allowance)
+        logger.info("%s: collecting initial function coverage (up to %ds)", self.harness.name, allowance)
         rows, err = self._collect_coverage(timeout_s=min(self.task.agents.roles["mapper"].timeout_s, allowance))
         if err:
             # No coverage build (a prebuilt target, or the coverage build failed):
             # fall back to the ASan binary's symbols. Linked, not executed, so
             # there is no A set and the mapper's list drives the queue.
             logger.warning("%s: coverage index unavailable (%s); using the binary's symbols",
-                           self.lg.name, err)
-            rows, sym_err = (symbols.linked_functions(self.ws, binary="/ws/out/address/" + self.lg.binary,
+                           self.harness.name, err)
+            rows, sym_err = (symbols.linked_functions(self.ws, binary="/ws/out/address/" + self.harness.binary,
                 timeout_s=max(1, min(60, int(self._left() * 0.25)))) if self._left() > 0 else
                 ([], "stage deadline exhausted"))
             if sym_err:
-                logger.warning("%s: symbol index also unavailable: %s", self.lg.name, sym_err)
-            self.store.emit("function_index", lg=self.lg.name, source="symbols", functions=len(rows),
+                logger.warning("%s: symbol index also unavailable: %s", self.harness.name, sym_err)
+            self.store.emit("function_index", harness=self.harness.name, source="symbols", functions=len(rows),
                             coverage_error=err, symbol_error=sym_err or None)
             self.index_source = "symbols" if rows else "none"
             self.index_error = sym_err or err
         rows = self._project_functions(rows)
         self._accept_coverage(rows)
-        logger.info("%s: indexed %d functions from %s", self.lg.name, len(rows), self.index_source)
+        logger.info("%s: indexed %d functions from %s", self.harness.name, len(rows), self.index_source)
         coverage.write_index(rows, self.function_index)
         return coverage.snapshot(rows, self.ws.path("coverage/snapshot_initial.json"))
 
@@ -663,18 +628,18 @@ class DirectedRun:
 
     def _spec(self, name: str, fork: int) -> FuzzerSpec:
         return FuzzerSpec(
-            name=f"{self.lg.name}-{name}", image=self.runner_image, build_out=self.ws.path("out/address"),
-            binary=self.lg.binary, corpus=self.ws.path(f"fuzz/{name}/corpus"),
+            name=f"{self.harness.name}-{name}", image=self.runner_image, build_out=self.ws.path("out/address"),
+            binary=self.harness.binary, corpus=self.ws.path(f"fuzz/{name}/corpus"),
             crashes=self.ws.path(f"fuzz/{name}/crashes"), fork=fork, rss_limit_mb=self.cfg.rss_limit_mb,
             per_input_timeout_s=self.cfg.per_input_timeout_s,
             max_len=self.cfg.libfuzzer_max_len,
-            engine="afl" if self._afl else "libfuzzer", sanitizer=self.lg.sanitizer,
-            memory_mb=self.cfg.fuzzer_memory_mb, cpus=self.cfg.fuzzer_cpus, dict_file=self.lg.dict_file,
+            engine="afl" if self._afl else "libfuzzer", sanitizer=self.harness.sanitizer,
+            memory_mb=self.cfg.fuzzer_memory_mb, cpus=self.cfg.fuzzer_cpus, dict_file=self.harness.used.dict_file,
             context_dir=self._context_guidance.store.root if self._context_guidance and
                 (self._context_guidance.afl_available if self._afl else self._context_guidance.native_available) else None)
 
     def _detect_engine(self) -> bool:
-        self._afl = is_afl_target(self.ws.path("out/address"), self.lg.binary)
+        self._afl = is_afl_target(self.ws.path("out/address"), self.harness.binary)
         return self._afl
 
     def _run_control(self) -> None:
@@ -682,20 +647,20 @@ class DirectedRun:
         from fbv3.directed.coverage_compare import run_control
         spec = self._spec("baseline", self.cfg.global_fork)
         spec.context_dir = None
-        with self.store.working("baseline", f"Measure plain fuzzing for {self.lg.name}", target=self.lg.name):
+        with self.store.working("baseline", f"Measure plain fuzzing for {self.harness.name}", target=self.harness.name):
             self._control = run_control(spec, self.ws.path("fuzz/global/corpus"), self.run_id,
                                         self._left, self.stop_flag)
-        self.store.emit("coverage_control", lg=self.lg.name, **self._control)
+        self.store.emit("coverage_control", harness=self.harness.name, **self._control)
 
     def _start_global_fuzzer(self) -> None:
         if self._afl:
-            logger.info("%s: %s is an AFL build; driving it with /out/afl-fuzz", self.lg.name, self.lg.binary)
+            logger.info("%s: %s is an AFL build; driving it with /out/afl-fuzz", self.harness.name, self.harness.binary)
         self._monitor = CrashMonitor(
-            lg=self.lg.name, store=self.store, image=self.runner_image,
-            build_out=self.ws.path("out/address"), binary=self.lg.binary, harness_names=self.lg.names(),
+            harness=self.harness.name, version=self.harness.used.number, store=self.store, image=self.runner_image,
+            build_out=self.ws.path("out/address"), binary=self.harness.binary, harness_names=self.harness.own_names(),
             save_dir=self.ws.path("crashes"), run_id=self.run_id, afl=self._afl, on_new=self._on_crash,
             deadline=self._deadline, stopped=self.stop_flag,
-            raw_dir=self.ws.root.parent.parent / "results/raw-crashes" / self.lg.name)
+            raw_dir=crash_inputs.version_dir(self.store.run_dir, self.harness))
         glob = Fuzzer(self._spec("global", self.cfg.global_fork), run_id=self.run_id,
                       on_exit=self._on_fuzzer_exit)
         glob.start()
@@ -716,9 +681,9 @@ class DirectedRun:
         with self._lock:
             self._fuzzer_errors.append(failure)
             self._fuzzer_failed.set()
-        logger.error("%s: %s (exit %s); log: %s", self.lg.name, failure["reason"],
+        logger.error("%s: %s (exit %s); log: %s", self.harness.name, failure["reason"],
                      failure["exit_code"], failure["log"])
-        self.store.emit("fuzzer_failed", lg=self.lg.name, **failure)
+        self.store.emit("fuzzer_failed", harness=self.harness.name, **failure)
 
     def _on_crash(self, rec: dict) -> None:
         if self.cfg.stop_on_crashes and self._monitor and \
@@ -727,14 +692,14 @@ class DirectedRun:
                 if self._crash_limit.is_set():
                     return
                 self._crash_limit.set()
-            logger.info("%s: %d distinct crashes found; stopping the stage", self.lg.name,
+            logger.info("%s: %d distinct crashes found; stopping the stage", self.harness.name,
                         self._monitor.new_crashes)
             self._monitor.request_stop(drain=False)
             if fuzzer := self._global_fuzzer:
                 try:
                     fuzzer.stop()
                 except Exception as exc:  # noqa: BLE001 -- final cleanup will retry
-                    logger.warning("%s: stopping fuzzer after crash limit: %s", self.lg.name, exc)
+                    logger.warning("%s: stopping fuzzer after crash limit: %s", self.harness.name, exc)
 
     def _refresh_fuzzer_inputs(self) -> None:
         if self._left() < 10:
@@ -748,8 +713,8 @@ class DirectedRun:
                 return
             if changed:
                 logger.info("%s: restarted %s with a %d-byte input limit for a new %d-byte seed",
-                            self.lg.name, fuzzer.spec.name, changed["input_limit"], changed["largest_input"])
-                self.store.emit("fuzzer_input_limit", lg=self.lg.name, name=fuzzer.spec.name, **changed)
+                            self.harness.name, fuzzer.spec.name, changed["input_limit"], changed["largest_input"])
+                self.store.emit("fuzzer_input_limit", harness=self.harness.name, name=fuzzer.spec.name, **changed)
 
     def _sampler(self) -> None:
         """Sample cheap engine counters without waiting for LLVM corpus replay."""
@@ -759,11 +724,11 @@ class DirectedRun:
                 self._refresh_fuzzer_inputs()
                 self._sample_once()
             except Exception as exc:  # noqa: BLE001
-                logger.debug("%s: coverage sample failed: %s", self.lg.name, exc)
+                logger.debug("%s: coverage sample failed: %s", self.harness.name, exc)
             try:
                 self._progress()
             except Exception as exc:  # noqa: BLE001
-                logger.debug("%s: progress line failed: %s", self.lg.name, exc)
+                logger.debug("%s: progress line failed: %s", self.harness.name, exc)
 
     def _progress(self) -> None:
         """Where the stage is, once a minute.
@@ -776,13 +741,13 @@ class DirectedRun:
         if time.monotonic() - self._last_progress < PROGRESS_S:
             return
         self._last_progress = time.monotonic()
-        vhs = self.store.vhs(self.lg.name)
+        vhs = self.store.vhs(self.harness.name)
         open_vhs = sum(1 for v in vhs if v["status"] in ("pending_verify", "verifying",
                                                          "pending_poc", "generating_poc"))
         left = self._left()
         from fbv3.display import time_progress
         logger.info("%s: time %s | %d/%d functions, %d VH (%d open), %d PoC, %d crash, %dm%02ds left%s",
-                    self.lg.name, time_progress(left, self._stage_budget), len(self._analysed_fns), len(self._queued_fns), len(vhs), open_vhs,
+                    self.harness.name, time_progress(left, self._stage_budget), len(self._analysed_fns), len(self._queued_fns), len(vhs), open_vhs,
                     sum(1 for v in vhs if v["poc_status"] == "crashed"),
                     self._monitor.new_crashes if self._monitor else 0,
                     int(max(0.0, left)) // 60, int(max(0.0, left)) % 60,
@@ -794,10 +759,9 @@ class DirectedRun:
                     "functions_covered": sum(row.execution_count > 0 for row in rows),
                     "branches_total": sum(row.branches_total for row in rows),
                     "branches_covered": sum(row.branches_covered for row in rows),
-                    "expanded_functions_measured": sum(row.expansions_measured for row in rows),
                     "expanded_branches_total": sum(row.expanded_branches_total for row in rows),
                     "expanded_branches_covered": sum(row.expanded_branches_covered for row in rows)}
-        value = {"lg": self.lg.name, "functions_analysed": len(self._analysed_fns),
+        value = {"harness": self.harness.name, "functions_analysed": len(self._analysed_fns),
                  "runtime_identity": self._runtime_identity,
                  "build_evidence": self._build_evidence,
                  "functions_reused": len(self._previously_analysed_fns), "functions_queued": len(self._queued_fns),
@@ -807,7 +771,7 @@ class DirectedRun:
         if self._context_guidance:
             value["context_guidance"] = {**self._context_guidance.store.summary(), **value.get("context_guidance", {})}
         self.store._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES (?,?)",
-                      ("progress:lg:" + self.lg.name, json.dumps(value)))
+                      ("progress:harness:" + self.harness.name, json.dumps(value)))
 
     def _exploration_progress(self) -> dict:
         repair = self._context_repair_pending()
@@ -837,14 +801,13 @@ class DirectedRun:
                     stream.seek(0, 2)
                     stream.seek(max(0, stream.tell() - 65536))
                     tail = "\n".join(stream.read().decode("utf-8", "replace").splitlines()[-200:])
-                rec.update({k: v for k, v in parse_stats(tail, int(SAMPLE_S)).items()
-                            if k in ("edges", "features", "exec_s")})
+                rec.update(parse_stats(tail))
             rec["corpus"] = _corpus_count(corpus)
         except OSError:
             pass
         if self.index_source == "coverage" and self._fn_rows:
             rec["functions_covered"] = sum(row.execution_count > 0 for row in self._fn_rows)
-        self.store.add_coverage(self.lg.name, round(time.monotonic() - self._t0, 1), **rec)
+        self.store.add_coverage(self.harness.name, round(time.monotonic() - self._t0, 1), **rec)
 
     # -- phase A: seeds, then the map --------------------------------------------------------
 
@@ -860,20 +823,20 @@ class DirectedRun:
         if mode == "auto" and not ((short_window or continuation)
                                     and have_inputs and any(row.execution_count > 0 for row in self._fn_rows)):
             return None
-        entries = set(self.lg.entries)
-        rows = sorted(self._fn_rows, key=lambda row: (not bool(coverage.function_aliases(row.name) & entries),
+        entries = set(self.harness.entries)
+        rows = sorted(self._fn_rows, key=lambda row: (not bool(row.aliases & entries),
                                                        *coverage.exploration_order(row)))
         planned = [{"name": row.name, "file": row.file, "start_line": row.start_line, "end_line": row.end_line,
                     "reason": "selected entry or independently executed function",
                     "coverage": coverage.exploration_evidence(row)}
-                   for row in rows if row.execution_count > 0 or coverage.function_aliases(row.name) & entries]
+                   for row in rows if row.execution_count > 0 or row.aliases & entries]
         if not planned:
             return None
-        self.store.emit("directed_planning", lg=self.lg.name, source="coverage", functions=len(planned),
+        self.store.emit("directed_planning", harness=self.harness.name, source="coverage", functions=len(planned),
                         reason="explicit configuration" if mode == "coverage" else
                                "verified continuation" if continuation else "short single-agent window")
         logger.info("%s: using the existing corpus and coverage plan; %d function(s), no seed/mapper setup",
-                    self.lg.name, len(planned))
+                    self.harness.name, len(planned))
         return planned[:self.cfg.phase1_max_functions]
 
     def _seed_in_background(self) -> None:
@@ -881,18 +844,18 @@ class DirectedRun:
         try:
             self._seed_agent()
         except Exception as exc:  # noqa: BLE001
-            logger.warning("%s: the seed agent failed: %s", self.lg.name, exc)
+            logger.warning("%s: the seed agent failed: %s", self.harness.name, exc)
 
     def _seed_agent(self) -> None:
-        system, task = self._prompt("seed", lg=self.lg.name, targets=self._targets_str(),
-                                    description=self.lg.description or "(no description given)")
+        system, task = self._prompt("seed", harness=self.harness.name, targets=self._targets_str(),
+                                    description=self.harness.description or "(no description given)")
         res = self._session("seed", system=system, task=task, subject="seed")
         self._record_seeds(res, "seed")
         self._harvest_crashes(res)
 
     def _mapper(self) -> list[dict]:
-        system, task = self._prompt("mapper", lg=self.lg.name, targets=self._targets_str(),
-                                    description=self.lg.description or "(no description given)",
+        system, task = self._prompt("mapper", harness=self.harness.name, targets=self._targets_str(),
+                                    description=self.harness.description or "(no description given)",
                                     max_functions=self.cfg.phase1_max_functions)
         if self._previously_analysed_fns:
             task += "\nPreviously completed finder analyses on this compatible saved runtime; prioritize other functions:\n" + ", ".join(sorted(self._previously_analysed_fns))
@@ -930,7 +893,7 @@ class DirectedRun:
                 old = removed[3][0]
                 replaced = self._function_key(old["name"], old.get("file", ""))
                 self._queued_fns.discard(replaced)
-                self.store.emit("finder_replaced", lg=self.lg.name, deferred=replaced, newly_reached=key)
+                self.store.emit("finder_replaced", harness=self.harness.name, deferred=replaced, newly_reached=key)
             self._queued_fns.add(key)
             return True
 
@@ -978,10 +941,10 @@ class DirectedRun:
                 measurement_started = time.monotonic()
                 rows, err = self._collect_coverage()
             except Exception as exc:  # noqa: BLE001
-                logger.warning("%s: coverage refresh failed: %s", self.lg.name, exc)
+                logger.warning("%s: coverage refresh failed: %s", self.harness.name, exc)
                 continue
             if err:
-                logger.info("%s: coverage refresh skipped: %s", self.lg.name, err)
+                logger.info("%s: coverage refresh skipped: %s", self.harness.name, err)
                 continue
             gained = self._accept_coverage(rows)
             coverage.write_index(rows, self.function_index)
@@ -996,8 +959,8 @@ class DirectedRun:
                     self._flat_sample = measurement_started
             self._save_progress()
             if added:
-                logger.info("%s: %d newly covered functions queued", self.lg.name, added)
-                self.store.emit("coverage_refresh", lg=self.lg.name, new_functions=added,
+                logger.info("%s: %d newly covered functions queued", self.harness.name, added)
+                self.store.emit("coverage_refresh", harness=self.harness.name, new_functions=added,
                                 covered=sum(1 for r in rows if r.execution_count > 0))
 
     # -- the bug lane ---------------------------------------------------------------------
@@ -1028,21 +991,21 @@ class DirectedRun:
                 self._analysed_fns.add(function_key or fn["name"])
             self._save_progress()
         else:
-            self.store.emit("finder_incomplete", lg=self.lg.name, function=fn["name"],
+            self.store.emit("finder_incomplete", harness=self.harness.name, function=fn["name"],
                             session=res.session_id, status=assessment_status, hypotheses=len(raws),
                             remaining=assessment.get("remaining", ""))
         # 23 functions came back "no bug, and here is why" on libyaml and the
         # log said nothing at all for thirteen minutes. The verdict per
         # function is the stage's actual output, so it is the stage's log.
         scores = ", ".join(f"{float(r.get('finder_score', 0.5)):.2f}" for r in raws)
-        logger.info("%s: finder %s -> %s  (%.0fs, %d turns, %d/%d functions)", self.lg.name, fn["name"],
+        logger.info("%s: finder %s -> %s  (%.0fs, %d turns, %d/%d functions)", self.harness.name, fn["name"],
                     (f"{len(raws)} hypothesis(es) at {scores}" if raws else "no bug")
                     if complete else f"incomplete ({assessment_status}); {len(raws)} partial hypothesis(es)",
                     res.duration_s, res.turns, len(self._analysed_fns), len(self._queued_fns))
         for raw in raws:
             score = float(raw.get("finder_score", 0.5))
             vh_id = self.store.create_vh(
-                self.lg.name, function_name=raw.get("function_name") or fn["name"],
+                self.harness.name, function_name=raw.get("function_name") or fn["name"],
                 function_file=raw.get("function_file") or fn.get("file", ""),
                 description=raw.get("description", ""), finder_score=score,
                 important_controlflow=raw.get("important_controlflow", ""),
@@ -1091,9 +1054,9 @@ class DirectedRun:
             self.store.move_vh(vh_id, "poc_generated", session=res.session_id,
                                reason=f"independently reproduced the verifier's claimed PoC {crash['signature']}: {crash['describe']}")
             logger.info("%s: verifier %s -> score %.2f, retained reproduced PoC %s  (%.0fs, %d turns)",
-                        self.lg.name, vh["function_name"], score, crash["signature"], res.duration_s, res.turns)
+                        self.harness.name, vh["function_name"], score, crash["signature"], res.duration_s, res.turns)
             return
-        logger.info("%s: verifier %s -> score %.2f, %s  (%.0fs, %d turns)", self.lg.name,
+        logger.info("%s: verifier %s -> score %.2f, %s  (%.0fs, %d turns)", self.harness.name,
                     vh["function_name"], score,
                     "PoC next" if score >= self.cfg.poc_threshold else "rejected",
                     res.duration_s, res.turns)
@@ -1133,7 +1096,7 @@ class DirectedRun:
             # Probe and seed tools can find unrelated crashes outside pocs_dir.
             # Preserve these without counting them as proof of this hypothesis.
             self._harvest_crashes(res)
-        logger.info("%s: poc %s attempt %d -> %s  (%.0fs, %d turns)", self.lg.name, vh["function_name"],
+        logger.info("%s: poc %s attempt %d -> %s  (%.0fs, %d turns)", self.harness.name, vh["function_name"],
                     attempt + 1,
                     f"reproduced {crash['describe']}" if crash else "no crash reproduced",
                     res.duration_s, res.turns)
@@ -1206,8 +1169,8 @@ class DirectedRun:
             item = queue.claim(min(budget, self._left()) + 30)
             if item:
                 try:
-                    system, _ = self._prompt("breaker", lg=self.lg.name, targets=self._targets_str(),
-                                             description=self.lg.description or "(no description given)")
+                    system, _ = self._prompt("breaker", harness=self.harness.name, targets=self._targets_str(),
+                                             description=self.harness.description or "(no description given)")
                     result = self._session("breaker", system=system,
                         task=task_prompt(queue, item, self._context_guidance.store.context(item["root_context_id"])),
                         subject="condition/" + item["id"][:12], session_budget=budget,
@@ -1217,7 +1180,7 @@ class DirectedRun:
                     self.breakthroughs.submitted(result.session_id, started, count, kind="condition")
                     self._harvest_crashes(result)
                     queue.release(item["id"], item["lease_token"], "condition session ended without the required submission: " + result.status)
-                    self.store.emit("condition_work", lg=self.lg.name, task=item["id"],
+                    self.store.emit("condition_work", harness=self.harness.name, task=item["id"],
                                     session=result.session_id, state=queue.get(item["id"])["state"])
                 except BaseException as exc:
                     queue.release(item["id"], item["lease_token"], str(exc))
@@ -1226,8 +1189,8 @@ class DirectedRun:
                 with self._lock:
                     self._pending_coverage_push = (result.session_id, before, time.monotonic())
                 return
-        system, task = self._prompt("breaker", lg=self.lg.name, targets=self._targets_str(),
-                                    description=self.lg.description or "(no description given)")
+        system, task = self._prompt("breaker", harness=self.harness.name, targets=self._targets_str(),
+                                    description=self.harness.description or "(no description given)")
         context_before = self._context_guidance.store.summary() if self._context_guidance else None
         repair = None
         if context_before is not None:
@@ -1259,9 +1222,9 @@ class DirectedRun:
             after = self._context_guidance.store.summary()
             changes = {key + "_added": max(0, after.get(key, 0) - context_before.get(key, 0))
                        for key in ("contexts", "mutators", "exploration_attempts")}
-            self.store.emit("context_generation", lg=self.lg.name, session=res.session_id,
+            self.store.emit("context_generation", harness=self.harness.name, session=res.session_id,
                             status=res.status, **({"repair_mutator_id":repair["mutator_id"]} if repair else {}), **changes)
-            logger.info("%s: context pass added %d context(s), %d mutator(s), %d exploration report(s)", self.lg.name,
+            logger.info("%s: context pass added %d context(s), %d mutator(s), %d exploration report(s)", self.harness.name,
                         changes["contexts_added"], changes["mutators_added"], changes["exploration_attempts_added"])
         if res.status != "completed" or not res.session_id:
             # A provider failure is not a measured inability to improve coverage.
@@ -1270,7 +1233,7 @@ class DirectedRun:
         if session_budget is not None or self._left() < BAR_FLOOR:
             with self._lock:
                 self._pending_coverage_push = (res.session_id, before, time.monotonic())
-            self.store.emit("coverage_push_pending", lg=self.lg.name, session=res.session_id)
+            self.store.emit("coverage_push_pending", harness=self.harness.name, session=res.session_id)
             return
         rows, error = self._collect_coverage(timeout_s=90)
         if error:
@@ -1306,16 +1269,16 @@ class DirectedRun:
             stagnant = self._breaker_no_progress
             self._last_push_at = time.monotonic()
         self.breakthroughs.measured(session_id, before, after, gained)
-        self.store.emit("coverage_push", lg=self.lg.name, session=session_id,
+        self.store.emit("coverage_push", harness=self.harness.name, session=session_id,
                         gained=gained, new_functions=added, stagnant_rounds=stagnant)
         if self.cfg.breaker_stagnant_rounds and stagnant == self.cfg.breaker_stagnant_rounds:
             logger.info("%s: %d coverage pushes opened no new code; the breaker keeps retrying with a growing pause",
-                        self.lg.name, stagnant)
+                        self.harness.name, stagnant)
 
     # -- the scheduler -------------------------------------------------------------------
 
     def _try_handoff(self) -> bool:
-        """Only retire a fully explored LG when its slot can be used immediately."""
+        """Only retire a fully explored harness when its slot can be used immediately."""
         if (not self._reserve_successor or not self.cfg.breaker
                 or self.cfg.mode != "directed" or self.index_source != "coverage"
                 or self._seed_thread and self._seed_thread.is_alive()
@@ -1339,9 +1302,9 @@ class DirectedRun:
                 analysed_all=analysed_all,
                 work_pending=self._pending_coverage_push is not None or any(
                     vh["status"] in ("pending_verify", "verifying", "pending_poc", "generating_poc")
-                    for vh in self.store.vhs(self.lg.name)))
+                    for vh in self.store.vhs(self.harness.name)))
             if not exploration.plateaued(state, rounds=self.cfg.breaker_stagnant_rounds,
-                                         stagnation_s=self.cfg.lg_stagnation_s,
+                                         stagnation_s=self.cfg.stagnation_s,
                                          interval_s=self.cfg.coverage_interval_s):
                 return False
             if not self._reserve_successor():
@@ -1349,9 +1312,9 @@ class DirectedRun:
             self._handoff = {"reason": "coverage_plateau", "stagnant_rounds": self._breaker_no_progress,
                              "flat_seconds": round(state.flat_seconds, 1),
                              "completed_functions": len(complete)}
-        self.store.emit("lg_plateau", lg=self.lg.name, **self._handoff)
+        self.store.emit("harness_plateau", harness=self.harness.name, **self._handoff)
         logger.info("%s: all reached functions analysed, coverage flat for %.0fs, handing off slot",
-                    self.lg.name, self._handoff["flat_seconds"])
+                    self.harness.name, self._handoff["flat_seconds"])
         return True
 
     def _frontier_ready(self) -> bool:
@@ -1407,7 +1370,7 @@ class DirectedRun:
 
     @staticmethod
     def _session_capacity(slots: dict, breaker_slots: int) -> int:
-        """The role slots are an LG's whole concurrency; nothing caps the run."""
+        """The role slots are a harness's whole concurrency; nothing caps the run."""
         return max(1, sum(slots.values()) + breaker_slots)
 
     def _schedule(self) -> None:
@@ -1424,13 +1387,13 @@ class DirectedRun:
         breaker_slots = 1 if (self.cfg.breaker and self._has_coverage()) else 0
         if self.cfg.breaker and not breaker_slots:
             logger.info("%s: no coverage build, so the frontier lane is off "
-                        "(coverage_frontier is the breaker's only way to see the frontier)", self.lg.name)
+                        "(coverage_frontier is the breaker's only way to see the frontier)", self.harness.name)
         breaker_sem = threading.Semaphore(max(breaker_slots, 1))
         capacity = self._session_capacity(slots, breaker_slots)
         pool = ThreadPoolExecutor(max_workers=capacity,
-                                  thread_name_prefix=f"fbv3-{self.lg.name}")
+                                  thread_name_prefix=f"fbv3-{self.harness.name}")
         refresh = threading.Thread(target=self._coverage_refresh, daemon=True,
-                                   name=f"cov-{self.lg.name}")
+                                   name=f"cov-{self.harness.name}")
         refresh.start()
         rounds: int = 0
         inflight: set[Future] = set()
@@ -1439,7 +1402,7 @@ class DirectedRun:
 
         def done(fut: Future) -> None:
             if not fut.cancelled() and fut.exception() is not None:
-                logger.warning("%s: task failed: %s", self.lg.name, fut.exception())
+                logger.warning("%s: task failed: %s", self.harness.name, fut.exception())
 
         try:
             while self._left() > self._dispatch_bar() or (
@@ -1465,7 +1428,7 @@ class DirectedRun:
                                 self._last_breaker_analysed = len(self._analysed_fns)
                                 self._context_bootstrapped = True
                             if periodic:
-                                self.store.emit("coverage_interleave", lg=self.lg.name, budget_s=args[0],
+                                self.store.emit("coverage_interleave", harness=self.harness.name, budget_s=args[0],
                                                 analysed=self._last_breaker_analysed)
                             fut = pool.submit(self._run_slot, self._breaker, args, breaker_sem.release)
                             fut.add_done_callback(done)
@@ -1517,15 +1480,15 @@ class DirectedRun:
     # -- run ------------------------------------------------------------------------------
 
     def run(self) -> dict:
-        summary = {"lg": self.lg.name, "binary": self.lg.binary, "mode": self.cfg.mode,
-                   "entries": list(self.lg.entries), "description": self.lg.description,
-                   "sanitizer": self.lg.sanitizer,
+        summary = {"harness": self.harness.name, "binary": self.harness.binary, "mode": self.cfg.mode,
+                   "entries": list(self.harness.entries), "description": self.harness.description,
+                   "sanitizer": self.harness.sanitizer,
                    "root": str(self.ws.root), "function_index": {}}
         sampler = None
         seeder = None
         completion_deadline = self._deadline
         try:
-            with self.store.working("workspace", f"Prepare {self.lg.name} fuzzing workspace", target=self.lg.name):
+            with self.store.working("workspace", f"Prepare {self.harness.name} fuzzing workspace", target=self.harness.name):
                 self._prepare()
             coverage_started = time.monotonic()
             summary["coverage_initial"] = self._build_function_index()
@@ -1549,16 +1512,16 @@ class DirectedRun:
                 summary["stage_incomplete_reason"] = ("required coverage index is unavailable: "
                     + (self.index_error or "no measured function coverage")
                     + "; rebuild the coverage target or explicitly use baseline mode")
-                logger.error("%s: %s", self.lg.name, summary["stage_incomplete_reason"])
+                logger.error("%s: %s", self.harness.name, summary["stage_incomplete_reason"])
                 return summary
             if self._left() <= 0:
                 summary["stage_incomplete_reason"] = "target time budget expired before fuzzing started"
-                logger.warning("%s: %s", self.lg.name, summary["stage_incomplete_reason"])
+                logger.warning("%s: %s", self.harness.name, summary["stage_incomplete_reason"])
                 return summary
             if not self._fn_rows:
                 logger.error("%s: there is no function index at all (%s) -- the finder queue will be "
                              "the mapper's list only and nothing can verify its names",
-                             self.lg.name, self.index_error or "unknown")
+                             self.harness.name, self.index_error or "unknown")
             self._detect_engine()
             if self.cfg.compare_baseline and self.cfg.mode == "directed":
                 self._run_control()
@@ -1566,7 +1529,7 @@ class DirectedRun:
                     summary["stage_incomplete_reason"] = "no directed time left after baseline"
                     return summary
             coverage_plan = self._coverage_plan()
-            seeding = self.cfg.mode in ("directed", "legacy") and coverage_plan is None
+            seeding = self.cfg.mode == "directed" and coverage_plan is None
             # Both engines accept later inputs: libFuzzer reloads the corpus,
             # and AFL++ imports the numbered peer queue. Keep the engine busy
             # while model sessions prepare additional inputs or rank functions.
@@ -1577,19 +1540,19 @@ class DirectedRun:
             self._start_global_fuzzer()
             if not self._wait_for_fuzzing():
                 summary["stage_incomplete_reason"] = "target time budget expired before fuzzer initialization"
-                logger.warning("%s: %s", self.lg.name, summary["stage_incomplete_reason"])
+                logger.warning("%s: %s", self.harness.name, summary["stage_incomplete_reason"])
                 return summary
             self._exploration_started = True
             if self._context_guidance:
                 self._context_guidance.start()
             self._save_progress()
-            sampler = threading.Thread(target=self._sampler, daemon=True, name=f"sample-{self.lg.name}")
+            sampler = threading.Thread(target=self._sampler, daemon=True, name=f"sample-{self.harness.name}")
             sampler.start()
             if self.cfg.mode != "directed" and self._has_coverage():
                 threading.Thread(target=self._coverage_refresh, daemon=True,
-                                 name=f"cov-{self.lg.name}").start()
+                                 name=f"cov-{self.harness.name}").start()
             seeder = None
-            if seeding and self.cfg.mode == "directed":
+            if seeding:
                 # The seed agent and the mapper want the same minutes and need
                 # nothing from each other: one writes inputs into a corpus the
                 # fuzzer is already reloading, the other reads code to rank
@@ -1597,13 +1560,11 @@ class DirectedRun:
                 # their durations -- on a 33 min ImageMagick stage that was
                 # 900s + 390s, and exactly one function was ever analysed.
                 seeder = threading.Thread(target=self._seed_in_background, daemon=True,
-                                          name=f"seed-{self.lg.name}")
+                                          name=f"seed-{self.harness.name}")
                 self._seed_thread = seeder
                 seeder.start()
-            elif seeding:
-                self._seed_agent()
             if self.cfg.mode == "directed":
-                for vh in self.store.vhs(self.lg.name):
+                for vh in self.store.vhs(self.harness.name):
                     if vh["status"] == "pending_verify":
                         self._enqueue(PRIO_VERIFY, self._verify, vh["id"])
                 self._fill_queue(self._mapper() if coverage_plan is None else coverage_plan)
@@ -1617,11 +1578,11 @@ class DirectedRun:
                     self._baseline_reason = "remaining_time"
                     self._save_progress()
                     logger.info("%s: no further directed analysis fits; using the remaining %.0fs for baseline fuzzing",
-                                self.lg.name, self._left())
+                                self.harness.name, self._left())
                     while self._left() > 0:
                         self.stop_flag.wait(min(1.0, max(0.0, self._left())))
             else:
-                while self._left() > 0:  # baseline / legacy: just let the fuzzer work
+                while self._left() > 0:  # baseline: just let the fuzzer work
                     self._fuzzer_failed.wait(min(1.0, max(0.0, self._left())))
         except ProviderRefusal:
             self.stop_flag.set()
@@ -1632,7 +1593,7 @@ class DirectedRun:
                 seeder.join(timeout=max(5.0, self._left() + 60.0))
                 if seeder.is_alive():
                     logger.warning("%s: the seed agent is still running at the end of the stage; "
-                                   "its remaining inputs are lost", self.lg.name)
+                                   "its remaining inputs are lost", self.harness.name)
             self._deadline = max(self._deadline, completion_deadline)
             summary.update(self._finish())
             self._exploration_complete = True
@@ -1654,7 +1615,7 @@ class DirectedRun:
         instead of resting in a state nothing will ever leave.
         """
         closed = 0
-        for vh in self.store.vhs(self.lg.name):
+        for vh in self.store.vhs(self.harness.name):
             if vh["status"] == "verifying":
                 closed += self.store.move_vh(vh["id"], "pending_verify", frm=("verifying",),
                                              reason="the stage ended before the verifier reported")
@@ -1679,7 +1640,7 @@ class DirectedRun:
                 try:
                     fut.result(timeout=max(1.0, self._left() + 300))
                 except Exception as exc:  # noqa: BLE001
-                    logger.warning("%s: task failed while draining: %s", self.lg.name, exc)
+                    logger.warning("%s: task failed while draining: %s", self.harness.name, exc)
             inflight = {f for f in inflight if not f.done()}
             started, deferred, waiting = False, [], []
             while True:
@@ -1710,7 +1671,7 @@ class DirectedRun:
                     if self._monitor is not None:
                         self._monitor.deadline = self._deadline
                     logger.info("%s: extending the stage by %.0fs (directed.grace_seconds) to finish "
-                                "the %s it already has", self.lg.name, extra, role)
+                                "the %s it already has", self.harness.name, extra, role)
                 if not sem[role].acquire(blocking=False):
                     waiting.append(item)
                     continue
@@ -1721,7 +1682,7 @@ class DirectedRun:
                 self._bugq.put(item)
             if deferred:
                 logger.info("%s: %d queued task(s) left unfinished, out of time",
-                            self.lg.name, len(deferred))
+                            self.harness.name, len(deferred))
             if not started and not inflight:
                 return
 
@@ -1736,11 +1697,11 @@ class DirectedRun:
             try:
                 fuzzer.stop()
             except Exception as exc:  # noqa: BLE001
-                logger.warning("%s: stopping fuzzer %s: %s", self.lg.name, fuzzer.spec.name, exc)
+                logger.warning("%s: stopping fuzzer %s: %s", self.harness.name, fuzzer.spec.name, exc)
         context_report = self._context_guidance.finish() if self._context_guidance else None
         for failure in self._fuzzer_errors:
             source_log = Path(failure["log"])
-            saved_log = Path(self.store.run_dir) / "results/runtime" / self.lg.name / (source_log.parent.name + ".log")
+            saved_log = Path(self.store.run_dir) / "results/runtime" / self.harness.name / (source_log.parent.name + ".log")
             saved_log.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source_log, saved_log)
             failure["report_log"] = saved_log.relative_to(self.store.run_dir).as_posix()
@@ -1762,13 +1723,13 @@ class DirectedRun:
                     control = self.ws.path("fuzz/baseline/corpus")
                 else:
                     self._control["error"] = "fuzzing durations differed"
-            comparison = self.breakthroughs.compare("/ws/out/coverage/" + self.lg.binary,
+            comparison = self.breakthroughs.compare("/ws/out/coverage/" + self.harness.binary,
                                                      self._project_functions, self._left, control)
             if self._control:
                 comparison["control"] = self._control
         self.ws.stop()
-        vhs = self.store.vhs(self.lg.name)
-        crashes = self.store.crashes(self.lg.name)
+        vhs = self.store.vhs(self.harness.name)
+        crashes = self.store.crashes(self.harness.name)
         report = {
             "runtime_identity": self._runtime_identity,
             "build_evidence": self._build_evidence,
@@ -1785,7 +1746,7 @@ class DirectedRun:
             # Artifacts that were not bugs: slow inputs and greedy ones. Worth
             # reporting (a harness this slow explores badly) but not bug counts.
             "artifacts_skipped": dict(self._monitor.skipped) if self._monitor else {},
-            "seeds": self.store.seed_count(self.lg.name),
+            "seeds": self.store.seed_count(self.harness.name),
             "corpus_inputs": _corpus_count(self.ws.path("fuzz/global/corpus")),
             "coverage_final": final,
             "coverage_comparison": comparison,
@@ -1801,11 +1762,11 @@ class DirectedRun:
         used = report["elapsed_s"]
         asked = self._stage_budget
         logger.info("%s: stage done in %.0fs of the %.0fs available (%.0f%%); %d/%d functions, %d VH, "
-                    "%d PoC, %d crash", self.lg.name, used, asked, 100.0 * used / max(1.0, asked),
+                    "%d PoC, %d crash", self.harness.name, used, asked, 100.0 * used / max(1.0, asked),
                     report["functions_analysed"], report["functions_queued"], report["vhs"],
                     report["pocs"], report["crashes"])
         from fbv3.files import atomic_text
         atomic_text(self.ws.root / "report.json", json.dumps(report, indent=2) + "\n")
-        self.store.emit("lg_finished", lg=self.lg.name, **{k: report[k] for k in
+        self.store.emit("harness_finished", harness=self.harness.name, **{k: report[k] for k in
                                                             ("vhs", "pocs", "crashes", "functions_analysed")})
         return report

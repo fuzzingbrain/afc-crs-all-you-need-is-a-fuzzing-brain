@@ -15,10 +15,10 @@ def finding(root):
     dest.mkdir(parents=True)
     artifact = dest / "crash_input.bin"
     artifact.write_bytes(b"original")
-    cid, _ = store.add_crash("f", "heap-buffer-overflow|parse@p.c:1", "one",
+    cid, _ = store.add_crash("f", 1, "heap-buffer-overflow|parse@p.c:1", "one",
         crash_class="heap-buffer-overflow", artifact=str(artifact), output_tail="")
-    rec = {"id": "f-one", "project": "lib", "lg": "f", "status": "needs_review",
-           "crash_ids": [cid], "report": "results/findings/f-one/report.md"}
+    rec = {"id": "f-one", "project": "lib", "harness": "f", "status": "needs_review",
+           "crash_ids": [cid], "evidence_packaging": {"complete": True}, "report": "results/findings/f-one/report.md"}
     triage.write_finding(dest, rec, store.crashes()[0], {})
     store.set_triage("f-one", "f", "needs_review", rec)
     store.end_run("completed")

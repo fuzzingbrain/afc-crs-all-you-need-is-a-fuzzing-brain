@@ -1,6 +1,6 @@
 import base64
 
-from fbv3.jvm.evidence import FAULT_V2, FAULT_V3, fault
+from fbv3.jvm.evidence import fault
 from fbv3.jvm.throwable import parse
 
 
@@ -14,19 +14,18 @@ def _block(kind="p.RealFailure", *, end="1\tcomplete"):
         + "\t42\nFBV3_THROWABLE_END\t" + end + "\n")
 
 
-def test_runtime_type_overrides_pretty_message_but_preserves_legacy_identity():
+def test_runtime_type_overrides_the_printed_message():
     human = "== Java Exception: while parsing\n\tat p.Library.read(Library.java:42)\n"
     output = human + _block()
-    assert fault(output, format=FAULT_V2) == fault(human, format=FAULT_V2)
-    actual = fault(output, format=FAULT_V3)
+    actual = fault(output)
     assert actual["class"] == "p.RealFailure" and actual["exception_class_status"] == "runtime"
     assert actual["exception_chain"] == ["p.RealFailure"] and actual["exception_chain_complete"]
     assert actual["frames"] == [["p.Library.read", "Library.java", 42]]
     without_frames = "\n".join(line for line in _block().splitlines() if not line.startswith("F\t")) + "\n"
-    fallback = fault(human + without_frames, format=FAULT_V3)
+    fallback = fault(human + without_frames)
     assert fallback["class"] == "p.RealFailure" and fallback["frames"] == actual["frames"]
     assert fallback["exception_frames_status"] == "reported"
-    assert fault(output + human, format=FAULT_V3)["class"] == "jvm.unknown-throwable"
+    assert fault(output + human)["class"] == "jvm.unknown-throwable"
 
 
 def test_nested_types_use_actual_cause_frames_and_reject_incomplete_records():

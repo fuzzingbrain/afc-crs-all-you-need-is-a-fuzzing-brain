@@ -69,8 +69,8 @@ def inspect_history(path: Path, *, finding_id: str = "", revision: str = "", dif
         previous = _read(directory / "triage.json")
         if previous.get("id") != fid:
             continue
-        metadata = _read(directory / "revision.json") if (directory / "revision.json").is_file() else {}
-        stamp = metadata.get("archived_at_ns") or (directory / "triage.json").stat().st_mtime_ns
+        metadata = _read(directory / "revision.json")
+        stamp = metadata["archived_at_ns"]
         saved.append((stamp, directory.name, directory, previous, metadata))
     saved.sort(key=lambda item: (item[0], item[1]))
     saved.append((0, "current", current, record, {"cause": "current"}))
@@ -78,7 +78,7 @@ def inspect_history(path: Path, *, finding_id: str = "", revision: str = "", dif
     for stamp, name, directory, item, metadata in saved:
         remaining_timeout(1, deadline)
         revisions.append({"revision": name, "directory": directory.relative_to(root).as_posix(),
-            "archived_at": metadata.get("archived_at", ""), "cause": metadata.get("cause", "legacy revision"),
+            "archived_at": metadata.get("archived_at", ""), "cause": metadata["cause"],
             "feedback_id": metadata.get("feedback_id", ""), "status": item.get("status", ""),
             "upstream_status": item.get("upstream_status", ""), "reportable": report.is_reportable(item),
             "reason": item.get("reason", ""), "feedback_count": len(item.get("upstream_feedback") or [])})

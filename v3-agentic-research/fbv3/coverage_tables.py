@@ -20,7 +20,7 @@ def tables(targets):
                 if not entry:
                     continue
                 pct, pp = entry.get("relative_pct"), entry.get("percentage_points")
-                rows.append((target.get("name") or target.get("lg"), metric, entry["before"], entry["after"],
+                rows.append((target.get("name") or target.get("harness"), metric, entry["before"], entry["after"],
                              f'{entry["delta"]:+d}', f"{pct:+.2f}%" if pct is not None else "n/a",
                              f"{pp:+.2f}" if pp is not None else "n/a"))
         if rows:
@@ -31,7 +31,7 @@ def tables(targets):
         for rec in target.get("breakthroughs") or ():
             counts = rec.get("functions") or {}
             branches = rec.get("branches") or {}
-            rows.append((target.get("name") or target.get("lg"), rec["number"], rec["seed_count"],
+            rows.append((target.get("name") or target.get("harness"), rec["number"], rec["seed_count"],
                          counts.get("before", "-"), counts.get("after", "-"), counts.get("delta", "-"),
                          branches.get("delta", "-"), (f'{len(rec["reproduced"])}/{len(rec.get("reproduced_branches", []))}'
                          if "reproduced" in rec else "-")))
@@ -43,7 +43,7 @@ def tables(targets):
 
 def notes(targets):
     for target in targets:
-        name = target.get("name") or target.get("lg")
+        name = target.get("name") or target.get("harness")
         comp = target.get("coverage_comparison") or {}
         control = comp.get("control") or {}
         if control.get("error"):

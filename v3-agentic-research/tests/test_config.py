@@ -50,7 +50,7 @@ def test_unknown_keys_are_errors_at_every_level():
     ({"stages": "directed"}, "stages"),
     ({"lgs": {}}, "lgs"),
     ({"lgs": [{"entry_functions": []}]}, "entry_functions"),
-    ({"lgs": [{"entry_functions": ["f"], "overlay": "x"}]}, "unknown key"),
+    ({"lgs": [{"entry_functions": ["f"], "typo": "x"}]}, "unknown key"),
     ({"threat_model_discovery": {"method": "manual"}}, "method"),
     ({"name": "../other"}, "name"),
     ({"project": ".."}, "project"),
@@ -67,9 +67,9 @@ def test_missing_required_task_fields_give_a_configuration_error():
 
 
 def test_stage_requirements():
-    with pytest.raises(ConfigError, match="needs builder_image"):
+    with pytest.raises(ConfigError, match="needs source_dir, repository_url or builder_image"):
         Task.from_dict(base(builder_image=""))
-    with pytest.raises(ConfigError, match="need lgs, or the threat_model_discovery stage"):
+    with pytest.raises(ConfigError, match="needs lgs, or the threat_model_discovery stage"):
         Task.from_dict(base(lgs=[]))
     assert Task.from_dict(base(lgs=[], stages=["threat_model_discovery", "harness", "directed"])).lgs == []
     with pytest.raises(ConfigError, match="needs a fuzz target"):
@@ -95,7 +95,7 @@ def test_validation_rejects_bad_values():
 
 
 def test_role_defaults_keep_the_refusing_roles_on_claude():
-    """The ChatGPT plan refuses the roles that trigger a bug (AGF measured this)."""
+    """The ChatGPT plan refuses the roles that trigger a bug."""
     roles = Task.from_dict(base()).agents.roles
     assert roles["verifier"].backend == "claude"
     assert roles["poc"].backend == "claude"
@@ -115,14 +115,6 @@ def test_backends_used_covers_the_fallback():
     one = Task.from_dict(base(agents={"fallback": False, "roles": {
         r: {"backend": "claude"} for r in ROLES}}))
     assert one.backends_used() == {"claude"}
-
-
-def test_target_slug_is_a_safe_directory_name():
-    from fbv3.config import Target
-
-    assert Target("png_read_png").slug() == "png_read_png"
-    assert Target("ns::Class::method").slug() == "ns_Class_method"
-    assert Target("a/b c").slug() == "a_b_c"
 
 
 def test_round_trips_through_json(tmp_path):
@@ -178,9 +170,8 @@ def test_native_coverage_control_does_not_silently_run_on_jvm(language):
         Task.from_dict(base(language=language, directed={"compare_baseline": True}))
 
 
-def test_removed_settings_are_unknown_keys():
-    for settings, match in (({"agents": {"max_sessions": 4}}, "max_sessions"), ({"targets": []}, "targets"),
-                            ({"analysis": {}}, "analysis"), ({"discovery": {}}, "discovery"),
-                            ({"directed": {"poc_fork": 7}}, "poc_fork")):
+def test_unknown_settings_are_errors_at_every_level():
+    for settings, match in (({"unknown_section": {}}, "unknown_section"), ({"agents": {"typo": 4}}, "typo"),
+                            ({"directed": {"typo": 7}}, "typo"), ({"harness": {"typo": 3}}, "typo")):
         with pytest.raises(ConfigError, match=match):
             Task.from_dict(base(**settings))

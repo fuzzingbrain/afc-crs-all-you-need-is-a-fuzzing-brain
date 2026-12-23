@@ -124,7 +124,7 @@ def test_feedback_responses_bind_each_recorded_statement_and_detect_edits():
     assert not verification_checks(record)["maintainer_feedback"]
 
 
-def test_legacy_partial_document_history_is_preserved_and_repaired(tmp_path):
+def test_partial_document_history_is_preserved_and_repaired(tmp_path):
     proxy = tmp_path / "security_proxy.yaml"
     document = {"url": "https://github.com/owner/lib/issues/7", "body": "完整文本", "fetched_at": "first"}
     policy._save_document(proxy, document)
@@ -457,42 +457,6 @@ def test_jvm_sanitizer_lookup_keeps_source_symbols_and_searches_known_behavior(c
         "output_tail": "Java Exception: java.lang.RuntimeException: OS Command Injection"})
 
 
-def test_jvm_property_lookup_uses_the_real_contract_and_bound_predicate(contract, monkeypatch):
-    import base64
-    import hashlib
-    from fbv3.jvm.evidence import fault
-    from fbv3.jvm.properties import API_DIR, API_EXCEPTION, api_source, binding
-    _, path, _ = contract
-    item = {"id": "html_script_embedding", "description": "Output cannot close a script element",
-        "citations": ["project/src/main/java/p/Parser.java:10-14"], "check": {"kind": "forbidden_bytes",
-        "value_base64": base64.b64encode(b"</script").decode(), "ascii_case_insensitive": True}}
-    recipe = {"semantic_properties": [item]}
-    trace = "Java Exception: " + API_EXCEPTION + ": FBV3_PROPERTY:html_script_embedding\n" + \
-        "\tat fbv3.api.PropertyChecks.check(PropertyChecks.java:39)\n"
-    found = fault(trace)
-    property = binding(recipe, found, {API_DIR + "/PropertyChecks.java": hashlib.sha256(api_source(recipe).encode()).hexdigest(),
-        API_DIR + "/fbv3/api/PropertyChecks.class": "a" * 64})
-    known, queries = "https://github.com/owner/lib/issues/9", []
-    def fetch(endpoint):
-        if endpoint.startswith("search/issues?"):
-            query = policy.urllib.parse.parse_qs(policy.urllib.parse.urlsplit(endpoint).query)["q"][0]
-            queries.append(query)
-            return {"items": [{"html_url": known, "title": "Escape script element endings"}] if 'is:issue "</script"' in query else []}
-        return {"html_url": known, "body": "The public parser output can terminate an HTML script element.", "user": {"login": "reporter"}}
-    monkeypatch.setattr(policy, "_github_json", fetch)
-    crash = {"crash_class": found["class"], "top_frames": found["frames"],
-             "output_tail": trace, "semantic_property": property}
-    result = policy.find_existing_issues(path, "owner/lib", crash)
-    assert not result["error"] and [item["url"] for item in result["candidates"]] == [known]
-    assert any('"Parser.java"' in query for query in queries)
-    assert any('"html script embedding"' in query for query in queries)
-    assert not any("PropertyChecks" in query for query in queries)
-    assert policy.eligible({"match": {"files": ["Parser.java"]}}, crash)
-    assert not policy.eligible({"match": {"functions": ["p.Parser.parse"]}}, crash)
-    with pytest.raises(ConfigError, match="differs from its fault"):
-        policy.eligible({"match": {"files": ["Parser.java"]}}, {**crash, "crash_class": "other"})
-
-
 def test_upstream_search_cache_does_not_hide_failures_or_keep_expired_data(contract, monkeypatch):
     source, path, rule = contract
     clock = [1000]
@@ -726,9 +690,9 @@ def test_feedback_is_retained_and_reopens_a_finding(tmp_path, monkeypatch):
     store = Store(root)
     store.start_run("test", {"name": "test", "project": "lib", "stages": ["directed"],
         "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/unused"}]})
-    cid, _ = store.add_crash("f", "heap-buffer-overflow|parse@p.c:1", "one", crash_class="heap-buffer-overflow", output_tail="")
-    store.set_triage("f-one", "f", "confirmed", {"id": "f-one", "project": "lib", "lg": "f",
-        "status": "confirmed", "crash_ids": [cid], "report": "results/findings/f-one/report.md"})
+    cid, _ = store.add_crash("f", 1, "heap-buffer-overflow|parse@p.c:1", "one", crash_class="heap-buffer-overflow", output_tail="")
+    store.set_triage("f-one", "f", "confirmed", {"id": "f-one", "project": "lib", "harness": "f",
+        "status": "confirmed", "crash_ids": [cid], "evidence_packaging": {"complete": True}, "report": "results/findings/f-one/report.md"})
     store.end_run("completed")
     refresh_report(store, root)
     original_report = (dest / "report.md").read_text()
@@ -760,9 +724,9 @@ def test_feedback_sync_imports_each_text_revision_once(tmp_path, monkeypatch):
     store = Store(root)
     store.start_run("test", {"name": "test", "project": "lib", "stages": ["directed"],
         "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/unused"}]})
-    cid, _ = store.add_crash("f", "heap-buffer-overflow|parse@p.c:1", "one", crash_class="heap-buffer-overflow")
-    store.set_triage("f-one", "f", "confirmed", {"id": "f-one", "project": "lib", "lg": "f",
-        "status": "confirmed", "crash_ids": [cid], "report": "results/findings/f-one/report.md"})
+    cid, _ = store.add_crash("f", 1, "heap-buffer-overflow|parse@p.c:1", "one", crash_class="heap-buffer-overflow")
+    store.set_triage("f-one", "f", "confirmed", {"id": "f-one", "project": "lib", "harness": "f",
+        "status": "confirmed", "crash_ids": [cid], "evidence_packaging": {"complete": True}, "report": "results/findings/f-one/report.md"})
     store.end_run("completed")
     refresh_report(store, root)
     store.close()
@@ -839,9 +803,9 @@ def test_batch_feedback_fetches_shared_issues_once_and_keeps_revisions(tmp_path,
         dest = root / "results/findings" / name
         dest.mkdir(parents=True)
         (dest / "report.md").write_text("original")
-        cid, _ = store.add_crash(name, "overflow|parse@p.c:1", name, crash_class="overflow")
-        store.set_triage(name, name, "confirmed", {"id": name, "project": "lib", "lg": name,
-            "status": "confirmed", "crash_ids": [cid], "report": f"results/findings/{name}/report.md"})
+        cid, _ = store.add_crash(name, 1, "overflow|parse@p.c:1", name, crash_class="overflow")
+        store.set_triage(name, name, "confirmed", {"id": name, "project": "lib", "harness": name,
+            "status": "confirmed", "crash_ids": [cid], "evidence_packaging": {"complete": True}, "report": f"results/findings/{name}/report.md"})
     store.end_run("completed")
     refresh_report(store, root)
     store.close()
@@ -888,7 +852,7 @@ def test_batch_feedback_fetches_shared_issues_once_and_keeps_revisions(tmp_path,
         try:
             rec = next(rec for rec in current.triages() if rec["id"] == finding)
             rec["feedback_pending"] = False
-            current.set_triage(finding, rec["lg"], rec["status"], rec)
+            current.set_triage(finding, rec["harness"], rec["status"], rec)
             refresh_report(current, root)
         finally:
             current.close()
@@ -907,7 +871,7 @@ def test_batch_feedback_fetches_shared_issues_once_and_keeps_revisions(tmp_path,
     current = Store(root)
     rec = next(rec for rec in current.triages() if rec["id"] == "one")
     rec["feedback_pending"] = True
-    current.set_triage("one", rec["lg"], rec["status"], rec)
+    current.set_triage("one", rec["harness"], rec["status"], rec)
     refresh_report(current, root)
     current.close()
     retriages.clear()
@@ -921,7 +885,7 @@ def test_batch_feedback_fetches_shared_issues_once_and_keeps_revisions(tmp_path,
     current = Store(root)
     rec = next(rec for rec in current.triages() if rec["id"] == "one")
     rec["feedback_pending"] = True
-    current.set_triage("one", rec["lg"], rec["status"], rec)
+    current.set_triage("one", rec["harness"], rec["status"], rec)
     refresh_report(current, root)
     current.close()
     retriages.clear()

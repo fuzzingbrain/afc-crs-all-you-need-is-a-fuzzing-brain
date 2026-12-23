@@ -60,7 +60,7 @@ def hunt_summary(summary: dict) -> str:
         return text(current if current is not None else "—") + " / " + text(total if total is not None else "—")
     if result["targets"]:
         rows = []
-        expanded = any(target.get("expanded_functions_measured") and target.get("expanded_branches_total")
+        expanded = any(target.get("expanded_branches_total")
                        for target in result["targets"])
         for target in result["targets"]:
             analysed = target["analysed"] + target["reused"]
@@ -69,8 +69,7 @@ def hunt_summary(summary: dict) -> str:
                      ("Functions reached", ratio(target["functions_covered"], target["functions_total"])),
                      ("Function-body branches", ratio(target["branches_covered"], target["branches_total"])))
             if expanded:
-                cells += (("Expanded branches", ratio(target["expanded_branches_covered"], target["expanded_branches_total"])
-                           if target.get("expanded_functions_measured") else "—"),)
+                cells += (("Expanded branches", ratio(target["expanded_branches_covered"], target["expanded_branches_total"])),)
             cells += (("Saved inputs", text(target["corpus_inputs"] if target["corpus_inputs"] is not None else "—")),)
             rows.append('<tr>' + ''.join('<td data-label="' + label + '">' + value + '</td>' for label, value in cells) + '</tr>')
         parts.append('<section aria-labelledby="hunt-targets"><h2 id="hunt-targets">Hunt targets</h2>'

@@ -30,9 +30,9 @@ def test_offline_images_keep_the_real_recorded_execution_environment(tmp_path):
     result = json.loads((report / "result.json").read_text())
     assert result["status"] == "completed" and not result.get("triage", {}).get("findings")
     assert not (report / "results/environment/manifest.json").exists()
-    environment = json.loads((report / "results/runtime-environment.json").read_text())
-    assert environment["complete"] is True
-    originals = [inspect_image(environment[kind]["id"]) for kind in ("toolchain", "runner")]
+    images = json.loads((report / "results/runtime-environment.json").read_text())["images"]
+    originals = [inspect_image(image["id"]) for image in images.values()]
+    assert originals
     preexported = os.environ.get("FBV3_TEST_IMAGE_BUNDLE")
     root = Path(os.environ.get("FBV3_TEST_IMAGE_OUTPUT", "runs/image-tests")).resolve()
     bundle = Path(preexported).resolve(strict=True) if preexported else root / ("image recipient-" + uuid.uuid4().hex[:12])

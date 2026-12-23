@@ -5,7 +5,7 @@ import re
 import shutil
 from pathlib import Path
 
-from fbv3.jvm.evidence import digest, fault, fault_format, save
+from fbv3.jvm.evidence import digest, fault, save
 from fbv3.jvm.resource_verdict import resource_verdict
 
 
@@ -17,7 +17,7 @@ def exclude_fatal_input(campaign: Path, label: str, output: str, recipe: dict,
         r"ERROR: (?:AddressSanitizer|UndefinedBehaviorSanitizer)|runtime error:", output)
     if not resource and not native:
         return None
-    observed = fault(output, recipe.get("target_class", ""), format=fault_format(recipe))
+    observed = fault(output, recipe.get("target_class", ""))
     prefix = {"timeout": "timeout", "out-of-memory": "oom"}.get(resource, "crash")
     matches = re.findall(r"Test unit written to /campaign/crashes/(" + prefix + r"-[0-9a-f]+)(?:\s|$)", output)
     if (not observed and not resource) or not matches:

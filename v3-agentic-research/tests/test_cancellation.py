@@ -68,7 +68,7 @@ def test_cancel_wait_is_bounded_and_parser_maps_run_directory(tmp_path):
 def test_finished_scan_can_watch_and_cancel_a_verified_retriage_owner(tmp_path):
     from fbv3 import report
     store = Store(tmp_path)
-    rid = store.start_run("test", {})
+    store.start_run("test", {})
     store.end_run("completed")
     store.close()
     script = """import signal,sys,time

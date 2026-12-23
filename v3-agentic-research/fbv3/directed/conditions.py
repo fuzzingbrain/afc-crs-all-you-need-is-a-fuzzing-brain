@@ -262,8 +262,6 @@ class ConditionQueue:
 
 def verify(db, identity, contexts, seeds, mutators):
     """Check task ancestry and immutable accepted work in an exported ledger."""
-    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='condition_tasks'").fetchone() is None:
-        return []
     queue = ConditionQueue(Path(), identity)
     tasks = {}
     for key, text, kind, state, attempts in db.execute("SELECT id,body,kind,state,attempts FROM condition_tasks"):

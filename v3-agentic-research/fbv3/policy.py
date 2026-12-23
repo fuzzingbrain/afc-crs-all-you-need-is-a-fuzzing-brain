@@ -300,14 +300,6 @@ def eligible(rule: dict, crash: dict) -> bool:
         for prefix in ("/src/", "/source/"):
             if path.startswith(prefix):
                 files.add(path[len(prefix):])
-    if crash.get("semantic_property"):
-        from fbv3.jvm.properties import PROPERTY_CLASS, validate_binding
-        property = validate_binding(crash["semantic_property"])
-        if crash.get("crash_class") != PROPERTY_CLASS + property["id"]:
-            raise ConfigError("policy semantic property differs from its fault")
-        for citation in property["citations"]:
-            path = citation.rsplit(":", 1)[0].replace("\\", "/").removeprefix("/src/")
-            files.update((path, path.rsplit("/", 1)[-1]))
     values = {"crash_classes": [crash.get("crash_class", "")],
               "functions": [f[0] for f in frames], "files": files}
     return all(any(fnmatch.fnmatchcase(value, pattern) for value in values[key] for pattern in patterns)
@@ -545,15 +537,6 @@ def _issue_search_term(crash: dict) -> str:
 def _issue_search_terms(crash: dict) -> list[str]:
     terms = list(dict.fromkeys(term for frame in crash.get("top_frames") or []
                                if (term := _issue_search_term({"top_frames": [frame]}))))[:3]
-    if crash.get("semantic_property"):
-        from fbv3.jvm.properties import validate_binding
-        property = validate_binding(crash["semantic_property"])
-        terms = []
-        for citation in property["citations"]:
-            name = citation.rsplit(":", 1)[0].replace("\\", "/").rsplit("/", 1)[-1]
-            if re.fullmatch(r"[A-Za-z0-9_$.-]+\.(?:java|kt|kts|scala)", name):
-                terms.extend((name, name.rsplit(".", 1)[0]))
-        return list(dict.fromkeys(terms))[:6] or [property["id"].replace("_", " ")]
     if any(len(frame) > 1 and str(frame[1]).endswith((".java", ".kt", ".kts", ".scala"))
            for frame in crash.get("top_frames") or []):
         terms = list(dict.fromkeys([*terms, *(term for frame in crash.get("source_frames") or []
@@ -563,17 +546,6 @@ def _issue_search_terms(crash: dict) -> list[str]:
 
 def _issue_behavior_terms(crash: dict) -> list[str]:
     kind = crash.get("crash_class", "")
-    if isinstance(kind, str) and kind.startswith("jvm-property:") and crash.get("semantic_property"):
-        import base64
-        from fbv3.jvm.properties import validate_binding
-        property = validate_binding(crash["semantic_property"])
-        if kind != "jvm-property:" + property["id"]:
-            raise ConfigError("upstream lookup semantic property differs from its fault")
-        terms = [property["id"].replace("_", " ")]
-        needle = base64.b64decode(property["check"]["value_base64"]).decode("utf-8", errors="replace")
-        if re.fullmatch(r"[A-Za-z0-9_.:/<> -]{2,100}", needle):
-            terms.append(needle)
-        return list(dict.fromkeys(terms))
     if isinstance(kind, str) and kind in MEMORY_SAFETY | {"stack-overflow"}:
         return [kind.replace("-", " ")]
     if kind in ("java.lang.OutOfMemoryError", "java.lang.StackOverflowError"):
@@ -964,7 +936,7 @@ def save_feedback(proxy: Path, feedback: dict) -> None:
     atomic_create_text(dest, json.dumps(feedback, indent=2, ensure_ascii=False) + "\n")
 
 
-def feedback_for(proxy: Path, finding_id: str = "") -> list[dict]:
+def feedback_for(proxy: Path) -> list[dict]:
     found = []
     for path in sorted((proxy.parent / "feedback").glob("*.json")):
         try:
@@ -973,6 +945,5 @@ def feedback_for(proxy: Path, finding_id: str = "") -> list[dict]:
                 raise ValueError("feedback is not an object")
         except (OSError, ValueError) as exc:
             raise ConfigError(f"cannot read maintainer feedback {path}: {exc}") from exc
-        if not finding_id or item.get("finding_id") == finding_id:
-            found.append(item)
+        found.append(item)
     return sorted(found, key=lambda item: (item.get("created_at", ""), item.get("recorded_at_ns", 0), item.get("id", "")))

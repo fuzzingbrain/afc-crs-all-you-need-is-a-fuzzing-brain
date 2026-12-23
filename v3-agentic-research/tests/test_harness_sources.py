@@ -1,12 +1,15 @@
 import shutil
 import subprocess
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from fbv3.directed.loop import LogicGroup
-from fbv3.harness.sources import copy_sources, saved_sources, source_layout
+from harness_helpers import finished
+from fbv3.harness.sources import copy_sources, source_layout
+
+
+def saved_sources(root):
+    return sorted(p for p in root.rglob("*") if p.is_file())
 
 
 def test_multifile_harness_remains_buildable_after_two_copies(tmp_path):
@@ -55,11 +58,11 @@ def test_crash_package_keeps_distinct_same_named_harness_sources(tmp_path):
     (runtime/'fuzz').write_bytes(b"retained runtime")
     artifact = tmp_path / "input"
     artifact.write_bytes(b"input")
-    group = LogicGroup("sample", "fuzz", runtime, harness_sources=saved_sources(source), harness_root=source)
+    group = finished("sample", "fuzz", runtime, sources=saved_sources(source), root=source)
     dest = tmp_path / "finding"
     record = {}
     _save_crash_evidence(SimpleNamespace(engine="libfuzzer",language="c"),
-        SimpleNamespace(harnesses=lambda:[]), tmp_path, group,
+        group,
         [{"artifact":str(artifact), "signature_short":"signature"}], record, dest,
         {"toolchain":{}, "runner":{}}, "retained-image")
     assert (dest/'harness/a/helper.c').read_text() == "first"

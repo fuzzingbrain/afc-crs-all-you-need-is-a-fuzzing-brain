@@ -23,7 +23,7 @@ def lg_plan(result: dict) -> dict:
     lgs = []
     for lg in islice((lg for lg in result["lgs"] if isinstance(lg, dict)), 40):
         files = lg.get("related_file_paths") if isinstance(lg.get("related_file_paths"), dict) else {}
-        lgs.append({"name": str(lg.get("name") or "")[:240], "lg": str(lg.get("lg") or "")[:120],
+        lgs.append({"name": str(lg.get("name") or "")[:240], "harness": str(lg.get("harness") or "")[:120],
                     "entry_functions": names(lg.get("entry_functions")), "core_functions": names(lg.get("core_functions")),
                     "description": str(lg.get("description") or "")[:1600],
                     "related_file_paths": {str(path)[:240]: str(role)[:400] for path, role in islice(files.items(), 16)}})
@@ -86,15 +86,14 @@ def run_overview(summary: dict) -> str:
                  '<h2>This scan did not finish</h2><p>' + escape(str(reason or status))
                  + '</p><p class="notice-foot">Review the completed stages and saved evidence below.</p></div></section>')
     stages = summary.get("stages") or []
-    order = [stage for stage in ("policy", "threat_model_discovery", "integrate", "harness", "directed", "triage")
-             if stage in stages or stage in ("integrate", "harness", "directed", "triage")]
+    order = [stage for stage in ("policy", "threat_model_discovery", "harness", "directed", "triage")
+             if stage in stages or stage in ("harness", "directed", "triage")]
     order.append("report")
     last = stages[-1] if stages else ""
     failed_stage = last if refusal or status in ("cancelled", "error") else ""
     if not failed_stage and status == "incomplete":
         failures = [item for item in summary.get("harnesses", []) if item.get("status") in ("failed", "deferred")]
-        failed_stage = ("integrate" if failures and all(item.get("target") == "integrate" for item in failures)
-                        else "harness" if failures else last)
+        failed_stage = "harness" if failures else last
     chips = []
     for i, stage in enumerate(order, 1):
         state = "done" if stage in stages else "pending"
@@ -104,7 +103,7 @@ def run_overview(summary: dict) -> str:
             state = "halted"
         if stage == "report" and status != "running":
             state = "done"
-        label = {"directed": "Fuzzing", "integrate": "Build", "harness": "Harness", "report": "Report"}.get(stage, stage.title())
+        label = {"directed": "Fuzzing", "harness": "Harness", "report": "Report"}.get(stage, stage.title())
         chips.append(f'<li class="step {state}"><span class="step-number">{i:02}</span><span>{label}</span></li>')
     return alert + '<nav aria-label="Scan stages"><ol class="steps">' + ''.join(chips) + '</ol></nav>'
 

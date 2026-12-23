@@ -149,7 +149,7 @@ def inspect_archive(path, *, current_format=True):
     # A retained source snapshot may legitimately contain Git metadata used by
     # its build. The report envelope must not include the live FBv3 workspace.
     assert not any(PurePosixPath(name).parts[0] in
-                   {".git", ".claude", ".codex", "fbv3.sqlite", "shared", "lg", "sessions"}
+                   {".git", ".claude", ".codex", "fbv3.sqlite", "shared", "harness", "sessions"}
                    for name in names)
     if current_format and "results.sarif" in documents:
         from sarif_contract import validate_if_selected

@@ -39,7 +39,7 @@ def test_compiler_evidence_survives_runtime_copy_without_changing_runtime_identi
     assert sorted(p.name for p in destination.iterdir()) == ["fuzz","libparser.so"]
 
 
-def test_legacy_or_changed_executables_do_not_inherit_stale_compiler_flags(tmp_path):
+def test_changed_executables_do_not_inherit_stale_compiler_flags(tmp_path):
     source,record = recorded(tmp_path,recipe=None)
     assert "build.sh" not in evidence.read(source,"fuzz")["files"]
     old_hash = evidence.sha256(source/"fuzz")

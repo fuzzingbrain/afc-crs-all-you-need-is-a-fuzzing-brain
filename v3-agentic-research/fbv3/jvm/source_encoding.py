@@ -22,7 +22,3 @@ def validate(value: str) -> str:
 
 def source(recipe: dict) -> str:
     return validate(recipe.get("source_encoding", "UTF-8"))
-
-
-def harness(recipe: dict) -> str:
-    return validate(recipe.get("harness_encoding", "UTF-8"))

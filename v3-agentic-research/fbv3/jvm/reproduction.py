@@ -7,7 +7,6 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from fbv3.jvm.evidence import contains_class, digest, relative, save
-from fbv3.jvm.launch import resolve_class_path, resolve_build_dependencies
 
 
 def _class_names(path: Path) -> set[str]:
@@ -27,7 +26,7 @@ def dependency_inventory(runtime: Path, manifest: dict) -> dict[str, str]:
     project = [PurePosixPath(name) for name in recipe.get("project_classes", [])]
     project_names = set().union(*(_class_names(runtime / str(name)) for name in project)) if project else set()
     result = {}
-    for name in dict.fromkeys([*resolve_class_path(recipe, runtime), *resolve_build_dependencies(recipe, runtime)]):
+    for name in recipe["class_path"]:
         path = runtime / name
         item = PurePosixPath(name)
         if (not known.get(name) or item.suffix.lower() != ".jar"

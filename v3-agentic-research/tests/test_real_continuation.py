@@ -26,7 +26,7 @@ def test_unchanged_real_hunt_continues_without_repeating_model_setup():
     previous_result = hashlib.sha256((parent / "result.json").read_bytes()).hexdigest()
 
     def binary_hash(root):
-        with (root / "lg" / group / "out/address" / binary).open("rb") as stream:
+        with (root / "harnesses" / group / "out/address" / binary).open("rb") as stream:
             return hashlib.file_digest(stream, "sha256").hexdigest()
 
     assert binary_hash(parent) == case["binary_sha256"]
@@ -79,7 +79,7 @@ def test_unchanged_real_hunt_continues_without_repeating_model_setup():
     roles = summary["sessions"]["by_role"]
     assert not roles.get("seed") and not roles.get("mapper"), "the preserved hunt repeated initial model setup"
     assert roles.get("finder", 0) > 0 and set(summary["sessions"]["by_backend"]) == {backend}
-    target = next(item for item in summary["logic_groups"] if item["lg"] == group)
+    target = next(item for item in summary["harness_runs"] if item["harness"] == group)
     assert target["functions_reused"] >= len(completed) and target["functions_analysed"] > 0
     assert target["coverage_final"]["functions_covered"] > 0 and not target.get("fuzzer_errors")
     assert hashlib.sha256((parent / "result.json").read_bytes()).hexdigest() == previous_result

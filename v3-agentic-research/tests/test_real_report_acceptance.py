@@ -60,12 +60,7 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
                    log_path=log, expected=None)
     assert held.returncode != 0 and not json.loads(held.stdout)["ok"]
     inspected = json.loads(run_cli("findings", archive, case["finding"], "--json", log_path=log).stdout)[0]
-    expected_blockers = ["current_policy"] if record.get("verification_version", 0) < 5 else []
-    if record.get("verification_version", 0) < 4:
-        expected_blockers.append("security_impact")
-    expected_blockers.append("new_upstream_issue")
-    assert not inspected["reportable"] and inspected["blocked_by"] == expected_blockers, \
-        "the reviewed historical evidence lost an existing gate or skipped the required security-impact migration"
+    assert not inspected["reportable"] and inspected["blocked_by"] == ["new_upstream_issue"]
 
     for mode in ("harness", "production"):
         destination = root / mode
@@ -101,10 +96,10 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix():
         timeout=240, log_path=log)
     result = json.loads((stopped / "result.json").read_text())
     assert result["status"] == "completed" and not result["sessions"]["total"]
-    assert result["logic_groups"][0]["crashes"] >= 1
-    assert not result["logic_groups"][0].get("fuzzer_errors")
+    assert result["harness_runs"][0]["crashes"] >= 1
+    assert not result["harness_runs"][0].get("fuzzer_errors")
     assert any(path.is_file() and path.read_bytes() == original
-               for path in stopped.glob("lg/*/fuzz/global/corpus/*")), "the supplied real seed was lost"
+               for path in stopped.glob("harnesses/*/fuzz/global/corpus/*")), "the supplied real seed was lost"
     # The fuzzer may mutate a seed or discover another reproducer first. Bind
     # the new report to its actual fault and input, rather than requiring the
     # random first crash to preserve the supplied seed byte for byte.

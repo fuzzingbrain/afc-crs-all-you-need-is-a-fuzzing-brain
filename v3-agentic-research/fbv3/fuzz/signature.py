@@ -31,8 +31,7 @@ from typing import List, Optional, Sequence
 # ASan/UBSan/LSan report the class in different places and spellings.
 # MemorySanitizer prints "WARNING: MemorySanitizer: use-of-uninitialized-value"
 # (WARNING, not ERROR) -- under MSAN_OPTIONS=halt_on_error=1 (what the verifier
-# uses) that still aborts the process, so it IS a crash. The old ERROR-only
-# regex discarded every MSan finding as NOT A CRASH; accept WARNING too.
+# uses) that still aborts the process, so it IS a crash.
 # The SUMMARY line carries the same class as the ERROR line, and it is the one
 # that survives: a deep stack trace pushes the ERROR line out of any bounded
 # capture, and a crash with no class is not counted as a crash at all.
@@ -42,9 +41,7 @@ _LSAN_LEAK = re.compile(r"(?:ERROR: LeakSanitizer|SUMMARY: .*LeakSanitizer)")
 # libFuzzer prints "==N== ERROR: libFuzzer: deadly signal" (and a matching
 # SUMMARY line) for a fault it caught via its own signal handler -- SIGABRT
 # (abort()/assert), SIGSEGV, SIGFPE, etc. -- when no sanitizer report was
-# emitted. The message is lowercase with a space, so the old DEADLYSIGNAL token
-# never matched it and every such crash was discarded as NOT A CRASH (binutils'
-# disassemblers abort() heavily). "fuzz target exited" is deliberately NOT here:
+# emitted. The message is lowercase with a space, unlike ASan's DEADLYSIGNAL. "fuzz target exited" is deliberately NOT here:
 # a target calling exit() on its own is not a fault.
 # libFuzzer says so itself before it ends the process, and it may end it by
 # aborting; these are resource verdicts about the environment, not faults.
@@ -157,7 +154,7 @@ class CrashSignature:
         if not self.frames:
             return self.crash_class or "unknown"
         top = self.frames[0]
-        return f"{self.crash_class or 'unknown'} in {top[0]}"
+        return f"{self.crash_class or 'unknown'} in {top[0]}" + (f" ({top[1]}:{top[2]})" if top[2] > 0 else "")
 
     def __bool__(self) -> bool:
         return bool(self.crash_class or self.frames)
@@ -190,6 +187,28 @@ def _is_runtime_frame(func: str, path: str, harness_names: Sequence[str]) -> boo
     return bool(re.search(r"(?:_fuzzer|_fuzz|fuzz_target)\.(?:c|cc|cpp)$", base))
 
 
+def in_harness(output: str, harness_names: Sequence[str]) -> bool:
+    """Is the innermost frame that is not sanitizer, library or engine code the harness's own?"""
+    if "Java Exception:" in output or "Exception in thread" in output:
+        from fbv3.jvm.evidence import fault
+        frames = (fault(output) or {}).get("frames") or []
+        return bool(frames) and any(frames[0][0].startswith(name + ".") or frames[0][1] in (name, name + ".java")
+                                    for name in harness_names)
+    for func, path, _ in _frames(output):
+        if not _is_runtime_frame(func, path, ()):
+            return _is_runtime_frame(func, path, harness_names)
+    return any("LLVMFuzzerTestOneInput" in func for func, _, _ in _frames(output))
+
+
+def java_cycle(output: str) -> dict:
+    """The exact repeating frames of a Java stack overflow, as a crash record keeps them."""
+    if "Java Exception:" not in output and "Exception in thread" not in output:
+        return {}
+    from fbv3.jvm.evidence import fault
+    cycle = (fault(output) or {}).get("recursion_cycle")
+    return {"jvm_recursion_cycle": cycle} if cycle else {}
+
+
 def recursion_cycle(output: str, harness_names: Optional[Sequence[str]] = None) -> List[str]:
     """The functions that repeat in the stack: the cycle an unbounded recursion runs in.
 
@@ -207,8 +226,7 @@ def recursion_cycle(output: str, harness_names: Optional[Sequence[str]] = None) 
     return sorted({key[0] for key, count in seen.items() if count > 1})
 
 
-def source_frames(output: str, harness_names: Sequence[str] = (), *,
-                  jvm_fault_format: str = "fbv3-jvm-fault-v1") -> list[list]:
+def source_frames(output: str, harness_names: Sequence[str] = ()) -> list[list]:
     """Distinct source-located project frames for policy review, not deduplication."""
     frames, seen = [], set()
     for function, path, line in _frames(output):
@@ -220,7 +238,7 @@ def source_frames(output: str, harness_names: Sequence[str] = (), *,
             frames.append(list(frame))
     if not frames and ("Java Exception:" in output or "Exception in thread" in output):
         from fbv3.jvm.evidence import fault
-        java = fault(output, format=jvm_fault_format)
+        java = fault(output)
         if java:
             return [f for f in java["source_frames"] if not any(f[0].startswith(name + ".") or
                     f[1] == name or f[1] == name + ".java" for name in harness_names)]
@@ -236,7 +254,7 @@ def _cycle_path(path: str) -> str:
 
 
 def recursion_locations(record: dict) -> set[tuple[str, str]]:
-    """Source identities for grouping cycles, including older saved records."""
+    """Source identities for grouping cycles."""
     names = set(record.get("cycle") or record.get("recursion_cycle") or [])
     locations = {(str(row[0]), _cycle_path(str(row[1]))) for row in record.get("recursion_locations") or []
                  if isinstance(row, (list, tuple)) and len(row) == 2 and row[0] in names and row[1]}
@@ -251,13 +269,6 @@ def recursion_locations(record: dict) -> set[tuple[str, str]]:
     located = {fn for fn, _ in locations}
     locations.update((fn, _cycle_path(path)) for fn, path, line in record.get("top_frames") or []
                      if fn in names - located and path and int(line) > 0)
-    located = {fn for fn, _ in locations}
-    for signature in record.get("signatures") or []:
-        for frame in signature.split("|")[1:]:
-            fn, separator, source = frame.rpartition("@")
-            path, colon, line = source.rpartition(":")
-            if separator and colon and line.isdigit() and int(line) > 0 and fn in names - located:
-                locations.add((fn, _cycle_path(path)))
     return locations
 
 
@@ -291,10 +302,9 @@ def located_recursion_cycle(output: str, harness_names: Sequence[str] = ()) -> t
 
 
 def replay_identity(output: str, harness_names: Sequence[str] = (),
-                    exit_code: Optional[int] = None, *, jvm_fault_format: str = "fbv3-jvm-fault-v1") -> tuple:
+                    exit_code: Optional[int] = None) -> tuple:
     """Keep exact frames except for a stack overflow's located recursion cycle."""
-    signature = compute_signature(output, harness_names=harness_names, exit_code=exit_code,
-                                  jvm_fault_format=jvm_fault_format)
+    signature = compute_signature(output, harness_names=harness_names, exit_code=exit_code)
     if signature.crash_class == "stack-overflow":
         cycle = located_recursion_cycle(output, harness_names)
         if cycle:
@@ -343,13 +353,13 @@ def compute_signature(
     harness_names: Optional[Sequence[str]] = None,
     frame_depth: int = 3,
     exit_code: Optional[int] = None,
-    *, jvm_fault_format: str = "fbv3-jvm-fault-v1",
 ) -> CrashSignature:
     """The signature of the crash described by `output`.
 
     Args:
         output: the sanitizer's report, as printed.
-        harness_names: harnesses whose frames are not part of the identity.
+        harness_names: harnesses whose frames are not part of the identity,
+            unless the stack holds nothing else.
         frame_depth: how many project frames make up the identity.
         exit_code: how the process ended, when that is known. It decides the
             class for a crash that printed nothing (see ``FATAL_SIGNALS``).
@@ -361,18 +371,18 @@ def compute_signature(
     harness_names = list(harness_names or [])
     if "Java Exception:" in output or "Exception in thread" in output:
         from fbv3.jvm.evidence import fault
-        java = fault(output, format=jvm_fault_format)
+        java = fault(output)
         if java:
             frames = [tuple(f) for f in java["frames"] if not any(
                 f[0].startswith(name + ".") or f[1] == name or f[1] == name + ".java" for name in harness_names)]
+            frames = frames or [tuple(f) for f in java["frames"]]  # the harness itself failed
             if java.get("recursion_cycle"):
                 return CrashSignature(java["class"], tuple(frames), exact_locations=True)
             return CrashSignature(java["class"], tuple(frames[:max(1, frame_depth)]))
-    frames: List[tuple] = []
-    for func, path, line in _frames(output):
-        if _is_runtime_frame(func, path, harness_names):
-            continue
-        frames.append((func, path.rsplit("/", 1)[-1], int(line) if line else -1))
-        if len(frames) >= max(1, frame_depth):
-            break
+    stack = list(_frames(output))
+    located = [f for f in stack if not _is_runtime_frame(*f[:2], harness_names)]
+    if not located:  # the harness itself failed: its own frames tell two of its faults apart
+        located = [f for f in stack if f[2] and (f[0] == "LLVMFuzzerTestOneInput" or not _is_runtime_frame(*f[:2], ()))]
+    frames = [(func, path.rsplit("/", 1)[-1], int(line) if line else -1)
+              for func, path, line in located[:max(1, frame_depth)]]
     return CrashSignature(crash_class=extract_class(output, exit_code), frames=tuple(frames))

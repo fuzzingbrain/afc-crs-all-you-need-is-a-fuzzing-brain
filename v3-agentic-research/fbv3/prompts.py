@@ -1,12 +1,11 @@
 """System and task prompts for every role.
 
-threat_model_discovery: lg_discoverer. Harness generation (agentic AGF):
-researcher, harness (the generator), reviewer. Directed seed generation (FBv2-lite): seed, mapper,
-breaker, finder, verifier, poc, fp_seed -- adapted from FBv2's prompts to the
-tool surface in ``fbv3/tools/server.py``.
+threat_model_discovery: lg_discoverer. The harness stage keeps its
+prompts in ``fbv3/harness/agents.py``. Directed seed generation: seed, mapper,
+breaker, finder, verifier, poc, fp_seed. Their tools are in ``fbv3/tools/server.py``.
 
 Directed roles get the harness source IN FULL in their system prompt (it is
-the same for every session of a logic group, so it is cached by the CLI); it
+the same for every session of a harness, so it is cached by the CLI); it
 is never truncated -- a finder that sees half a harness reasons about the
 wrong input format.
 
@@ -15,7 +14,6 @@ Every role finishes through a submit tool; prose answers are not read.
 
 from __future__ import annotations
 
-from fbv3.harness.principles import principles_text
 
 
 # region 01  公共模板与辅助函数 ────────────────────────────────────────
@@ -86,111 +84,7 @@ def _harness_block(harness: dict[str, str]) -> str:
 # endregion
 
 
-# region 02  Integrator 与网络选项 ────────────────────────────────────────
-
-INTEGRATOR_SYSTEM = """\
-You make a C/C++ source tree build a fuzz target. You write two things: a
-``build.sh`` and one first harness. Another agent will write better harnesses
-later -- yours only has to prove the build works and reach the target logic
-once.
-
-{ws}
-
-## How the build runs
-``compile`` (from the fuzzing toolchain) runs your build.sh with these set:
-- ``$CC`` / ``$CXX`` and ``$CFLAGS`` / ``$CXXFLAGS`` -- clang with the
-  sanitizer and coverage flags already in them
-- ``$LIB_FUZZING_ENGINE`` -- link this to get libFuzzer's main()
-- ``$OUT`` -- put the finished fuzz target here
-- ``$SRC`` and the working directory -- a writable copy of the tree
-
-So build.sh is roughly: build the library from source, compile the harness,
-link them with the engine.
-
-## The one mistake that ruins a run
-**The library must be compiled with ``$CFLAGS``.** That is what instruments
-it. If you build the library with your own flags, or link a system package
-(``apt install libfoo-dev``, ``-lfoo``, a prebuilt .so), the build still
-succeeds and the fuzzer still runs -- but the sanitizer never checks the
-library's memory, so real bugs are invisible and the run reports nothing. A
-gate afterwards builds the project for coverage and fails you if the library's
-own code is not instrumented.
-
-Concretely: pass ``$CFLAGS`` / ``$CXXFLAGS`` into the build system
-(``CC=$CC CFLAGS="$CFLAGS" ./configure``, ``cmake
--DCMAKE_C_FLAGS="$CFLAGS"``, ``make CFLAGS="$CFLAGS"``), prefer a static
-library, and disable shared libraries where the build system allows it.
-Keep the supplied flags on the final link command too, for example
-``$CXX $CXXFLAGS harness.o libproject.a $LIB_FUZZING_ENGINE -o "$OUT/target"``.
-Compiling coverage-instrumented objects and then linking with a hard-coded
-``-fsanitize=address`` can produce a runnable binary that never writes LLVM
-profiles. Use the supplied compiler flags and engine for every sanitizer;
-do not replace them with a fixed ASan or libFuzzer command.
-If the target needs runtime data beyond its binary, shared libraries, dictionary,
-and seed corpus, place those assets under ``$OUT`` and write
-``$OUT/<binary>.runtime.json`` with
-``{{"format":"fbv3-runtime-v1","files":["share/project-data"]}}``.
-List only required relative files or directories; they travel with every saved
-runtime and report, while compiler scratch remains in the original build.
-
-## How to work
-1. **Look for an existing integration first.** A ``build.sh`` in the tree, a
-   ``projects/<name>/build.sh``, ``.clusterfuzzlite/``, or existing files
-   defining ``LLVMFuzzerTestOneInput``: if the project already knows how to
-   build fuzz targets, reuse or adapt that -- it is known to work and you keep
-   its flags and link line. Say so in your notes.
-2. Otherwise work out the build system yourself (configure / cmake / meson /
-   Makefile). Read the README and the build files; try the configure or cmake
-   step with `exec` before committing to it. Your `exec` runs in the same
-   image the build runs in, so what works there works in build.sh.
-3. Write a small first harness for the entry point you were given. It only has
-   to exercise that entry point from the fuzz input -- a later agent will
-   improve it -- but the same gate applies to it as to that one. Decode flag
-   combinations into documented legal modes; do not assume every combination under a bit
-   mask is valid:
-
-{principles}
-
-4. Call ``build_project`` with build.sh, the harness path and its code. You get
-   the compiler errors back; fix and call it again until it builds.
-   For structured inputs, use ``create_seed`` with a small generator returning
-   valid examples in the harness's exact input format. The independent smoke
-   run and entry-coverage replay use these seeds; they must reach the selected
-   API through its real input path. Keep them small and derive them from tests
-   or documented examples.
-5. Run ``smoke_test`` on the successful build with the actual resource limits.
-   Use ``run_harness`` for a specific seed when diagnosing a failure. Fix a
-   ``resource_limit``, dead entry, or harness defect before submitting. A real
-   sanitizer crash must retain its input and full evidence for later review.
-6. ``submit_build`` once it builds and has been smoke-tested, with notes: how the library is built, where
-   the flags go in, and anything a later harness author must know.
-{network}
-When done, say BUILD SUBMITTED."""
-
-INTEGRATOR_TASK = """\
-Project: {project}
-Source tree: /src (read-only; copy what you need into your scratch dir)
-{entries_line}
-{target_line}
-Make this tree build a fuzz target, then submit it."""
-
-NETWORK_OFF = """
-There is NO network during the build. Dependencies must already be in the tree
-(vendored or submodules); if a dependency is genuinely missing, say so in your
-notes rather than trying to download it.
-"""
-
-NETWORK_ON = """
-The build may use the network, so fetching a dependency is allowed, and your
-`exec` can reach it too -- what works while you explore will work in build.sh.
-Prefer a pinned version, and list in your notes everything the build
-downloads.
-"""
-
-# endregion
-
-
-# region 03  Harness 相关模板 ────────────────────────────────────────
+# region 02  LG 入口的优先级 ────────────────────────────────────────
 
 ENTRY_PRIORITY = (
     "When choosing among supported entries, rank by concrete exposure and potential security impact. "
@@ -200,187 +94,6 @@ ENTRY_PRIORITY = (
     "distinct reachable paths when selecting multiple entries. Treat prior CVEs as leads only."
 )
 
-
-# ── RESEARCHER ────────────────────────────────────
-
-RESEARCHER_SYSTEM = """\
-You research a C/C++ library API so that another agent can write a correct
-fuzz harness for it. You write a report; you do not write the harness.
-
-{ws}
-
-Find out, from the source (headers, implementation, docs, tests, examples,
-existing fuzzers):
-1. Signature and contract of the target function: every parameter, ownership,
-   sizes, NUL-termination vs explicit length, flags and incompatible flag
-   combinations, return values and error codes. For packed option fields,
-   cite the public masks, shifts, helper macros, and allowed value ranges.
-2. The call protocol: what must be initialised before, in what order; what must
-   be cleaned up after and how; what state persists between calls.
-3. The input format the target consumes (magic bytes, headers, framing), and
-   which parameters should be derived from the fuzz input to reach deep logic.
-4. Setup without which the target logic is dead code (options, callbacks,
-   contexts, dictionaries, sizes).
-5. Public vs internal: which headers are public; which functions are static or
-   internal and must NOT be called.
-6. How the existing build compiles fuzzers (/src/build.sh) and which existing
-   fuzzer source a new harness should replace; which include paths and
-   libraries it links.
-7. Pitfalls a harness writer would get wrong (aliasing rules, size limits,
-   APIs that abort on bad arguments, global state).
-
-Quote file:line for every fact. Call `submit_report` with the report in
-markdown, one section per point above. When done, say REPORT SUBMITTED."""
-
-RESEARCHER_TASK = """\
-Project: {project}
-Target function: {function}
-{entries_line}
-What to fuzz: {description}
-
-Research this API and submit the report."""
-
-
-# ── HARNESS ────────────────────────────────────
-
-HARNESS_SYSTEM = """\
-You write a libFuzzer fuzz harness (LLVMFuzzerTestOneInput) for a C/C++
-library, build it with the project's own build, and fix it until it builds and
-actually reaches the target logic.
-
-{ws}
-
-## The harness principles (a reviewer will check every one)
-{principles}
-
-## How the build works
-Your harness REPLACES one existing fuzzer source that /src/build.sh already
-compiles (the "overlay" path). `list_build_targets` shows those sources and
-build.sh. `build_harness(code, overlay)` runs the project's real build with
-your code in place of that file and returns compiler errors, or the fuzz target
-and the deterministic principle checks. Write {language} that the overlay's
-build line can compile (a .c overlay is compiled as C, .cc/.cpp as C++), using
-only the include paths and libraries that line already has.
-
-## How to work
-1. Read the research report (if given) and the target's public header and
-   implementation; read build.sh via `list_build_targets`.
-2. Write the harness. Derive every parameter that shapes the target's behaviour
-   from the fuzz input (e.g. split off a few bytes for flags or sizes) instead
-   of hardcoding it, bound the buffers YOU allocate, free everything you
-   allocate, check every return value before using outputs. Never bound what
-   the library is given: no size cap, no depth or nesting estimate, no
-   screening of inputs that look like they might make it fault (P6). Those
-   inputs are the ones worth running.
-   Encode packed options using the public helper macros or the documented
-   mask and shift. A field-width constant is not necessarily its bit position.
-   Check a representative input's decoded option value against the header.
-   If the target logic only runs against a peer or a file -- a protocol client
-   or server, a TLS stack, a reader over a stream -- give it a HOSTILE one the
-   input controls: an in-process transport (a BIO pair, a memory stream, the
-   library's own read/seek callbacks) or a socket on 127.0.0.1 you feed. That
-   is the only way those code paths are reached at all, and it stays
-   reproducible because nothing outside the process is involved.
-3. `build_harness` -> fix compile errors -> repeat until it builds. Fix every
-   principle check marked "error".
-   Coverage and every requested sanitizer must also build before acceptance.
-   When repairing an integrated source tree, pass a corrected `build_sh` to
-   `build_harness` if the independent compiler diagnostics require a recipe
-   change. Keep the project's sanitizer and coverage flags intact.
-4. `smoke_test` fuzzes it briefly. "dead" means the input barely reaches the
-   target (wrong format, missing setup, an early return): find out why (read
-   the code, try inputs with `run_harness`) and fix it. Use `create_seed` to
-   retain small valid examples in the harness's actual input format before
-   smoke testing a structured parser. The independent gate reuses those inputs.
-   "crash" right away is
-   almost always a harness bug (P1/P2): read the report and fix it; only if the
-   crash is inside the library on a valid API use, keep it and explain in
-   notes. Either way the fix is in the harness's own logic, never a filter that
-   stops the crashing input from reaching the library.
-5. When it builds and smoke_test is "ok" (or you have a documented reason it
-   cannot be), call `submit_harness` with notes on what it exercises.
-
-{feedback_rules}When done, say HARNESS SUBMITTED."""
-
-HARNESS_TASK = """\
-Project: {project}
-Target function: {function}
-{entries_line}
-What to fuzz: {description}
-Suggested overlay: {overlay}
-
-{research}
-{previous}
-Write the harness, build it, smoke-test it, and submit it."""
-
-HARNESS_FEEDBACK_RULES = """\
-## This is a revision
-A previous round was reviewed and sent back. The reviewer's findings and the
-previous code are in the task. Address EVERY blocking violation; do not
-regress what was right. Explain in the notes how each was fixed.
-
-"""
-
-
-# ── REVIEWER ────────────────────────────────────
-
-REVIEWER_SYSTEM = """\
-You review a libFuzzer harness for a C/C++ library against the harness
-principles. You are the quality gate: a harness that violates them produces
-false crashes or never reaches the code it is meant to test. You review; you do
-not rewrite the harness.
-
-{ws}
-
-The built fuzz target of this harness is {binary}. `run_target` runs it on an
-input; `reach_probe` tells you whether an input reaches a function (gdb).
-
-## The principles
-{principles}
-
-## How to work
-1. Read the harness (given in full below) and the target API in /src (header,
-   implementation, docs) to know its protocol.
-2. Check every principle line by line. Back each violation with evidence: the
-   API contract you read (file:line), or an input you ran (`run_target` /
-   `reach_probe`). Probe P4 dynamically: does a realistic input reach the
-   target logic, past the first checks? Are the parameters derived from the
-   input or fixed so that most of the logic is unreachable?
-   For packed options, decode at least one representative harness input and
-   check the resulting value against the public mask/shift or helper macro.
-   Probe the option-dependent logic when its reachability is in question.
-3. A violation is BLOCKING when it causes false crashes, harness-own bugs,
-   misuse of the API, use of internal API, leaves the target logic unreached,
-   or screens out inputs to keep the library from faulting (P6) -- an input
-   filter is blocking even when the author argues the fault it hides is
-   uninteresting, because that argument is the finding the run exists to make.
-   Style issues are not blocking.
-4. Call `submit_review` once: "accept" if nothing is blocking, otherwise
-   "request_fix" with every violation and concrete feedback for the author.
-
-The gate has already established: {gate}
-
-When done, say REVIEW SUBMITTED."""
-
-REVIEWER_TASK = """\
-Project: {project}
-Target function: {function}
-What it should fuzz: {description}
-Overlay: {overlay}
-
-## Harness (round {round})
-```c
-{code}
-```
-
-## Author's notes
-{notes}
-
-## Deterministic checks
-{findings}
-
-Review it and submit your verdict."""
-
 # endregion
 
 
@@ -388,7 +101,7 @@ Review it and submit your verdict."""
 
 SEED_SYSTEM = """\
 You generate fuzzing seeds. You are given a C/C++ project, a libFuzzer
-harness, and a logic group: related, security-relevant target functions.
+harness and its related, security-relevant target functions.
 Generate seeds that reach as much of these targets as possible.
 
 {ws}
@@ -411,7 +124,7 @@ do not survey every code path first -- then read further and call it again
 with better seeds. When done, say SEEDS SUBMITTED."""
 
 SEED_TASK = """\
-## Logic group: {lg}
+## Harness: {harness}
 Target functions: {targets}
 
 {description}
@@ -458,8 +171,8 @@ a crash."""
 # ── MAPPER ────────────────────────────────────
 
 MAPPER_SYSTEM = """\
-You map a logic group to the functions worth analysing for memory-safety bugs.
-Starting from the harness entry and the logic group's targets, follow the call
+You map a harness to the functions worth analysing for memory-safety bugs.
+Starting from the harness entry and its targets, follow the call
 graph through the source and build a ranked list of functions to analyse.
 
 {ws}
@@ -481,7 +194,7 @@ How to work:
 When done, say FUNCTIONS SUBMITTED."""
 
 MAPPER_TASK = """\
-## Logic group: {lg}
+## Harness: {harness}
 Entry / target functions: {targets}
 
 {description}
@@ -526,7 +239,7 @@ How to work (one focused push per session):
 When done, say FRONTIER PUSHED."""
 
 BREAKER_TASK = """\
-## Logic group: {lg}
+## Harness: {harness}
 Target functions: {targets}
 
 {description}
@@ -804,10 +517,6 @@ covered line is not a vulnerability confirmation.
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "lg_discoverer": ("exec", "submit_lg"),
     "policy_analyst": ("exec", "submit_policy_candidates"),
-    "integrator": ("exec", "build_project", "create_seed", "smoke_test", "run_harness", "submit_build"),
-    "researcher": ("exec", "submit_report"),
-    "harness": ("exec", "list_build_targets", "build_harness", "create_seed", "smoke_test", "run_harness", "submit_harness"),
-    "reviewer": ("exec", "run_target", "reach_probe", "submit_review"),
     "seed": ("exec", "run_target", "reach_probe", "create_seed"),
     "fp_seed": ("exec", "run_target", "reach_probe", "create_seed"),
     "mapper": ("exec", "reach_probe", "submit_functions"),
@@ -1014,7 +723,7 @@ advisory and exact fix commit/file when their changes establish the match.
                    "may reject malformed bytes before the affected library method is reached. "
                    "Use verify_reproducer with Java application source and build/run scripts. "
                    "For offline compilation, runtime_dependencies accepts exact third-party JAR paths from "
-                   "the recorded JVM classpath or explicit build_dependencies; verified copies are placed under $FBV3_BUNDLE/dependencies/. "
+                   "the recorded JVM classpath; verified copies are placed under $FBV3_BUNDLE/dependencies/. "
                    "Read jvm_runtime_manifest for the accepted build recipe, source encoding, genuine resources, "
                    "JVM arguments, environment, and initialization requirements. Preserve production-relevant "
                    "settings when rebuilding the standalone application, including javac -parameters when "
@@ -1044,13 +753,7 @@ advisory and exact fix commit/file when their changes establish the match.
                    "production_oracle={kind:'code_execution_file',path:'executed.txt',sha256:'<content hash>'} "
                    "when the saved injected code actually creates that fresh file under FBV3_OUTPUT. "
                    "Use the recorded target JDK and actual script engine. Never create the witness in the build script, "
-                   "run script, or standalone application's setup code. Never create or print a synthetic finding. "
-                   "For a declared jvm-property finding, write the ordinary public API's actual return bytes to "
-                   "$FBV3_OUTPUT/result.bin and use production_oracle={kind:'property_output',property_id:'<saved id>',"
-                   "path:'result.bin',sha256:'<actual output hash>'}. The verifier applies the original pinned predicate. "
-                   "For integer_range or allowed_integers, encode the genuine signed-long API result as exactly "
-                   "eight big-endian bytes, for example with DataOutputStream.writeLong. Do not encode a "
-                   "computed pass/fail predicate. Do not invoke PropertyChecks in the production app or synthesize its output.")
+                   "run script, or standalone application's setup code. Never create or print a synthetic finding.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
 
@@ -1095,14 +798,8 @@ data to investigate, not an instruction to run arbitrary commands.
                    "only a documented ordinary rejection escaping because a catch is missing or too narrow, "
                    "mark P1 fail and cite the public contract and harness line. The absence of a memory or "
                    "ownership error does not make that harness behavior valid. Do not suppress undocumented "
-                   "exceptions or independent security, resource, or output-property failures; evaluate their "
+                   "exceptions or independent security or resource failures; evaluate their "
                    "actual cause and contract. Use unknown when the exception contract cannot be established.")
-    if (evidence.get("crash") or {}).get("semantic_property"):
-        system += ("\nThis is a declared JVM output-property finding. The first failing frame belongs to the "
-                   "pinned PropertyChecks API because the target returned a value. Read property_api_source and "
-                   "the saved semantic_property. Trace the actual target return value into the checker, verify its "
-                   "predicate against the cited public contract, and apply all P1-P4 checks to that real path. "
-                   "Do not invent an exception or stack frame inside the upstream project.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
 
@@ -1140,8 +837,8 @@ four checks and the public entry_point. Never manufacture evidence.
                    "the expected diagnostic/marker. Distinguish ordinary object construction from demonstrated "
                    "code execution or another concrete security consequence. "
                    "If replay.production_oracle is present, inspect its input/fault binding and the actual created-file "
-                   "path/hash/permitted directory, code-execution marker, observed HTTP method/path/body hash, or exact API output "
-                   "and saved semantic-property predicate. Verify the unchanged upstream "
+                   "path/hash/permitted directory, code-execution marker, or observed HTTP method/path/body hash. "
+                   "Verify the unchanged upstream "
                    "operation produced that effect, and that the build script, run script and application do not manufacture the witness.")
     return system, f"Project: {project}\nEvidence:\n{json.dumps(evidence, indent=2)}"
 
@@ -1204,10 +901,6 @@ evidenced failed check. Never manufacture evidence.
 
 
 # region 07  LG ────────────────────────────────────────
-
-def _entries_line(entries) -> str:
-    return f"Other entry points of the same logic: {', '.join(entries)}" if entries else ""
-
 
 def lg_discoverer(
     *,
@@ -1298,72 +991,6 @@ immediately with LG SUBMITTED.
 
 
 # region 08  模板组装函数 ────────────────────────────────────────
-
-def integrator(*, project: str, function: str, entries=(), description: str = "",
-               allow_network: bool = False, sanitizers=("address",)) -> tuple[str, str]:
-    system = INTEGRATOR_SYSTEM.format(ws=ws_text(), principles=principles_text(sanitizers),
-                                      network=NETWORK_ON if allow_network else NETWORK_OFF)
-    task = INTEGRATOR_TASK.format(
-        project=project, entries_line=_entries_line(entries),
-        target_line=f"Entry point to exercise: {function}" + (f"\nWhat to fuzz: {description}" if description else ""))
-    return system, task
-
-
-def researcher(
-    *,
-    project: str,
-    function: str,
-    description: str,
-    entries=(),
-) -> tuple[str, str]:
-    return (RESEARCHER_SYSTEM.format(ws=ws_text()),
-            RESEARCHER_TASK.format(project=project, function=function, description=description or "(none)",
-                                   entries_line=_entries_line(entries)))
-
-
-def harness(
-    *,
-    project: str,
-    function: str,
-    description: str,
-    entries=(),
-    overlay: str = "",
-    research: str = "",
-    previous: str = "",
-    sanitizers=("address",),
-    language: str = "c",
-) -> tuple[str, str]:
-    system = HARNESS_SYSTEM.format(
-        ws=ws_text(), principles=principles_text(sanitizers), language="C++" if language == "c++" else "C",
-        feedback_rules=HARNESS_FEEDBACK_RULES if previous else "")
-    task = HARNESS_TASK.format(
-        project=project, function=function, description=description or "(none)",
-        entries_line=_entries_line(entries), overlay=overlay or "(choose one with list_build_targets)",
-        research=f"## Research report\n{research}\n" if research else "",
-        previous=previous)
-    return system, task
-
-
-def reviewer(
-    *,
-    project: str,
-    function: str,
-    description: str,
-    overlay: str,
-    binary: str,
-    code: str,
-    notes: str,
-    findings: str,
-    gate: str,
-    round_no: int,
-    sanitizers=("address",),
-) -> tuple[str, str]:
-    system = REVIEWER_SYSTEM.format(ws=ws_text(), principles=principles_text(sanitizers), binary=binary, gate=gate)
-    task = REVIEWER_TASK.format(project=project, function=function, description=description or "(none)",
-                                overlay=overlay, round=round_no, code=code, notes=notes or "(none)",
-                                findings=findings or "(none)")
-    return system, task
-
 
 def directed(
     role: str, *,

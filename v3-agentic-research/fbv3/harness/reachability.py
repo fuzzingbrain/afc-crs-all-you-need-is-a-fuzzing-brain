@@ -1,7 +1,6 @@
 """Independent coverage evidence that a selected public entry really ran."""
 
-from fbv3.fuzz.coverage import (_coverage_path, function_aliases, function_source_name,
-                               harness_file_resolution, project_functions)
+from fbv3.fuzz.coverage import _coverage_path, function_source_name, harness_file_resolution, project_functions
 
 
 def check_entry(rows, function: str, *, error: str = "", harness_files=()) -> dict:
@@ -9,7 +8,7 @@ def check_entry(rows, function: str, *, error: str = "", harness_files=()) -> di
     _, ambiguous_files = harness_file_resolution(rows, harness_files)
     rows = project_functions(rows, harness_files)
     exact = [row for row in rows if row.name == function]
-    candidates = exact or [row for row in rows if function in function_aliases(row.name)]
+    candidates = exact or [row for row in rows if function in row.aliases]
     if not error and any(_coverage_path(row.file) in ambiguous_files for row in candidates):
         error = "ambiguous harness source path; provide the full source-relative driver path"
     names = {row.name for row in candidates}

@@ -95,7 +95,7 @@ def copy(source: Path, destination: Path, identity: str, *, input_path: Path, ma
     return value
 
 
-def run(server, original_path: str) -> dict:
+def run(server, original_path: str, *, detect_leaks: bool = False) -> dict:
     root = server._ws_root()
     deadline = server.CTX.get("session_deadline")
     saved, input_sha, input_size = stage_input(root, server._to_host(original_path),
@@ -107,7 +107,7 @@ def run(server, original_path: str) -> dict:
     files = {}
     runtime_sha = bundle_fingerprint(runtime, deadline=deadline, file_digests=files)
     binary_sha = files.get(executable.name) or sha256(executable, deadline=deadline)
-    result = server._run_input(path, binary=binary, keep_crash=False, retain_output=True)
+    result = server._run_input(path, binary=binary, keep_crash=False, retain_output=True, detect_leaks=detect_leaks)
     output = result.pop("output")
     identity_error = ""
     try:

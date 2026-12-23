@@ -3,7 +3,7 @@
 The pool
 
 * does not cap how many sessions run at once: each caller bounds its own
-  concurrency (the per-role slots of a LG);
+  concurrency (the per-role slots of a harness);
 * picks the backend for a role (its configured one, or alternating);
 * on a rate limit, retries once on the other backend
   (``agents.fallback``); when every backend is rate limited it waits with
@@ -25,7 +25,7 @@ from typing import Callable
 
 from dataclasses import asdict
 from fbv3.config import SUBSCRIPTION_BACKENDS, AgentsConfig
-from fbv3.runtime.session import Session, SessionResult, default_tool_python
+from fbv3.runtime.session import Conversation, Session, SessionResult, default_tool_python
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,7 @@ class AgentPool:
         self.refusal: dict | None = None
         self.on_refusal: Callable[[], None] | None = None
         self.deadline: float | None = None
+        self._context: int | None = None  # the local model's context, asked for once
         self._sleep = sleep or self.stopped.wait
 
     def backend_for(self, role: str) -> str:
@@ -89,8 +90,12 @@ class AgentPool:
     def run(self, role: str, *, scope: str, system: str, task: str, tools: tuple[str, ...], ctx: dict,
             session_root: Path, subject: str = "", deadline: float | None = None,
             min_runtime: float = 0.0, budget_s: float = 0.0,
-            cancel_event: threading.Event | None = None) -> SessionResult:
+            cancel_event: threading.Event | None = None,
+            conversation: Conversation | None = None) -> SessionResult:
         """Run one session of ``role``; never waits for a slot.
+
+        ``conversation`` keeps the chat for later sessions. Once started it stays on its
+        backend: another backend cannot read the saved chat, so there is no fallback.
 
         ``min_runtime`` is the shortest session worth starting.
 
@@ -101,9 +106,10 @@ class AgentPool:
         if self.deadline is not None:
             deadline = min(deadline, self.deadline) if deadline is not None else self.deadline
         limit = int(budget_s) if budget_s else rc.timeout_s
-        first = self.backend_for(role)
+        started = conversation is not None and conversation.started
+        first = conversation.backend if started else self.backend_for(role)
         order = [first] + ([b for b in SUBSCRIPTION_BACKENDS if b != first]
-                           if self.cfg.fallback and first != "local" else [])
+                           if self.cfg.fallback and first != "local" and not started else [])
         backoff = float(self.cfg.rate_limit_backoff_s)
         last: SessionResult | None = None
         failed_startups: set[str] = set()
@@ -154,16 +160,17 @@ class AgentPool:
                 if not held:
                     break
             try:
-                local_options = {key: value for key, value in asdict(self.cfg.local).items() if key != "concurrency"}
+                local_options = self._local_options() if backend == "local" else {}
                 session = self._make(
                     role=role, backend=backend, session_root=session_root, system_prompt=system,
                     task_prompt=task, tools=tools, ctx={**ctx, "session_deadline": deadline},
                     tool_python=self.tool_python,
-                    model=rc.model if backend == rc.backend else "",
+                    model=conversation.model if started else rc.model if backend == rc.backend else "",
                     daybreak=self.cfg.codex_daybreak if backend == "codex" else False,
                     timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
                     stop_event=stopped,
                     **({"local_config": local_options} if backend == "local" else {}),
+                    **({"conversation": conversation} if conversation is not None else {}),
                 )
                 self.store.start_session(session.session_id, role, backend, scope, subject, str(session.dir))
                 session.on_spawn = lambda pid, sid=session.session_id: self.store.record_session_process(sid, pid)
@@ -204,6 +211,14 @@ class AgentPool:
             last = SessionResult("", role, first, "skipped" if cancel_event is not None and cancel_event.is_set() else "error",
                                  error="no session ran (stopped or out of time)")
         return last
+
+    def _local_options(self) -> dict:
+        from fbv3.runtime.local_api import context_limit, server_info
+        cfg = self.cfg.local
+        with self._lock:
+            if self._context is None:
+                self._context = context_limit(cfg, {} if cfg.context_tokens else server_info(cfg.base_url))
+            return {**{k: v for k, v in asdict(cfg).items() if k != "concurrency"}, "context_tokens": self._context}
 
     def _timeout(self, timeout_s: int, deadline: float | None) -> int:
         if deadline is None:

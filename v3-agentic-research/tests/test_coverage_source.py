@@ -6,8 +6,7 @@ def test_exact_short_circuit_expressions_and_macro_files_keep_measured_facts(tmp
     (tmp_path / "parse.c").write_text("if (token->start != -1 && token->end == -1) {}\n")
     (tmp_path / "guard.h").write_text("#define CHECK(x) ((x) > 0)\n")
     row = FunctionRow("parse", "/src/parse.c", 1, 1, 10, branches_total=4, branches_covered=3,
-        uncovered_branches=((1, 5, 1, 23, 1),), expansions_measured=True,
-        expanded_branches_total=2, expanded_branches_covered=1,
+        uncovered_branches=((1, 5, 1, 23, 1),), expanded_branches_total=2, expanded_branches_covered=1,
         uncovered_expanded_branches=(("/src/guard.h",1,19,1,26,0,"parse",1,0),))
     original = exploration_evidence(row)
     result = SourceExpressions(tmp_path).annotate(original, row.file)

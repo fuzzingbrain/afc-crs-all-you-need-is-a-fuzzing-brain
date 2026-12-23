@@ -12,11 +12,9 @@ from fbv3.runtime import process
 from fbv3.store import Store
 
 
-def interrupted(root, *, legacy=False):
+def interrupted(root):
     store = Store(root)
     run_id = store.start_run("test", {})
-    if not legacy:
-        store._x("INSERT INTO run_metadata (key,value) VALUES ('scan_lock_version','1')")
     return store, run_id
 
 
@@ -42,10 +40,10 @@ def test_recovery_refuses_an_active_owner_even_with_force(tmp_path, engine):
 
 def test_recovery_preserves_findings_and_writes_all_report_formats(tmp_path, engine, capsys):
     store, run_id = interrupted(tmp_path)
-    artifact = tmp_path / "lg/f/artifacts/crash.bin"
+    artifact = tmp_path / "harnesses/f/artifacts/crash.bin"
     artifact.parent.mkdir(parents=True)
     artifact.write_bytes(b"preserved")
-    store.add_crash("f", "heap-buffer-overflow|parse@p.c:1", "sig", artifact=str(artifact), crash_class="heap-buffer-overflow")
+    store.add_crash("f", 1, "heap-buffer-overflow|parse@p.c:1", "sig", artifact=str(artifact), crash_class="heap-buffer-overflow")
     store.close()
     reserve = tmp_path / ".fbv3-reserve-12345678"
     reserve.write_bytes(b"reserved")
@@ -65,14 +63,6 @@ def test_recovery_preserves_findings_and_writes_all_report_formats(tmp_path, eng
     assert not recovery.recover(tmp_path)["recovered"]
 
 
-def test_legacy_recovery_requires_explicit_force(tmp_path, engine):
-    store, _ = interrupted(tmp_path, legacy=True)
-    store.close()
-    with pytest.raises(ConfigError, match="older run"):
-        recovery.recover(tmp_path)
-    assert recovery.recover(tmp_path, force=True)["recovered"]
-
-
 def test_explicit_report_refresh_preserves_finished_status_without_docker(tmp_path, engine, capsys):
     store, _ = interrupted(tmp_path)
     store.end_run("completed")
@@ -88,7 +78,7 @@ def test_finished_run_with_interrupted_report_generation_is_repaired_offline(tmp
     store, run_id = interrupted(tmp_path)
     store._x("INSERT INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
     store._x("INSERT INTO run_metadata (key,value) VALUES ('finalization_context',?)",
-             (json.dumps({"stages": ["directed"], "logic_groups": [{"lg": "parse", "seeds": 7}]}),))
+             (json.dumps({"stages": ["directed"], "harness_runs": [{"harness": "parse", "seeds": 7}]}),))
     store.end_run("completed")
     store.close()
     (tmp_path / "result.json").write_text('{"partial":')
@@ -97,7 +87,7 @@ def test_finished_run_with_interrupted_report_generation_is_repaired_offline(tmp
     assert result["recovered"] and result["report_repaired"] and result["status"] == "completed"
     assert not engine
     summary = report.load(tmp_path)
-    assert summary["stages"] == ["directed"] and summary["logic_groups"][0]["seeds"] == 7
+    assert summary["stages"] == ["directed"] and summary["harness_runs"][0]["seeds"] == 7
     assert all((tmp_path / name).is_file() for name in ("report.md", "report.html", "results.sarif", "result.json"))
     assert not recovery.recover(tmp_path)["recovered"]
 
@@ -124,39 +114,6 @@ def test_report_write_failure_is_incomplete_until_offline_repair(tmp_path, engin
     assert (root / "report.md").is_file()
     assert (root / "report.html").is_file() == (failed_step == "crash_package")
     monkeypatch.setattr(target, attribute, real_write)
-    repaired = recovery.recover(root)
-    assert repaired["report_repaired"] and repaired["status"] == scan_status
-    loaded = report.load(root)
-    assert loaded["status"] == scan_status and loaded["end_reason"] == scan_reason
-    assert all((root / name).is_file() for name in ("report.md", "report.html", "summary.html", "results.sarif", "result.json"))
-    assert not report.pending_refresh(root)
-
-
-@pytest.mark.parametrize("scan_status,scan_reason", [("completed", ""), ("incomplete", "JVM exploration budget exhausted")])
-@pytest.mark.parametrize("failed_step", ["html", "crash_package"])
-def test_jvm_report_write_failure_can_be_repaired_offline(tmp_path, engine, monkeypatch, scan_status, scan_reason, failed_step):
-    import time
-    from fbv3 import html_report
-    from fbv3.config import Task
-    from fbv3.jvm.runner import Campaign
-    root = tmp_path / "jvm"
-    campaign = Campaign(Task.from_dict({"name": "delivery", "project": "parser", "language": "jvm", "stages": []}),
-                        root, "unused-image", None)
-    campaign.source.mkdir()
-    target, attribute = (html_report, "write") if failed_step == "html" else (report, "package")
-    original = getattr(target, attribute)
-    def fail(*args, **kwargs):
-        raise OSError("report destination temporarily unavailable")
-    monkeypatch.setattr(target, attribute, fail)
-    try:
-        result = campaign.finish(scan_status, scan_reason, [], time.monotonic())
-    finally:
-        campaign.store.close()
-    assert result["status"] == "incomplete" and "report generation failed" in result["end_reason"]
-    assert report.pending_refresh(root)
-    assert report.load(root)["status"] == "incomplete"
-    assert (root / "result.json").is_file() and (root / "report.md").is_file()
-    monkeypatch.setattr(target, attribute, original)
     repaired = recovery.recover(root)
     assert repaired["report_repaired"] and repaired["status"] == scan_status
     loaded = report.load(root)

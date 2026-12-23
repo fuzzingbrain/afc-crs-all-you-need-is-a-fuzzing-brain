@@ -66,7 +66,7 @@ def test_fresh_seed_replay_separates_provenance_and_preserves_live_corpus(tmp_pa
     assert tracker.records[0]["reproduced"] == [{"name": "b", "file": "a.c"}]
     assert len(list(corpus.iterdir())) == 3
     assert not list(run.ws.path("coverage").glob("compare-*"))
-    summary = {"logic_groups": [{"lg": "parse<x>", "coverage_comparison": output,
+    summary = {"harness_runs": [{"harness": "parse<x>", "coverage_comparison": output,
                                   "breakthroughs": tracker.records}]}
     rendered = terminal_summary.render(summary)
     assert "PLAIN FUZZING VS DIRECTED" in rendered and "+200.00%" in rendered

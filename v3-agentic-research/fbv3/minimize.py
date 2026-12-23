@@ -42,7 +42,6 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
     finding = replay._select(selected, finding_id)
     record = replay._read(finding / "triage.json")
     recipe = replay._read(finding / "build_recipe.json")
-    environment = record.get("verification_environment") or replay._read(finding.parent.parent / "environment/manifest.json")
     artifact, runtime = finding / "crash_input.bin", finding / "runtime"
     if not artifact.is_file() or not record.get("input_sha256") or triage.sha256(artifact, deadline=deadline) != record["input_sha256"]:
         raise ConfigError("the saved crash input is missing or its SHA-256 does not match")
@@ -54,7 +53,9 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
     if is_afl_target(runtime, binary):
         raise ConfigError("minimize currently requires a libFuzzer target")
     expected = replay.saved_fault(finding)
-    saved = environment["runner"]
+    saved = (record.get("verification_environment") or {}).get("runner")
+    if not saved:
+        raise ConfigError("the finding does not name the image it was found in")
     image = triage.resolve_image(saved, saved.get("requested", ""), deadline=deadline)
     root.mkdir(parents=True, exist_ok=True)
     work = root / "work"
@@ -102,10 +103,8 @@ def minimize_report(report_path: Path, *, finding_id: str = "", timeout_s: int =
             text, code = reproduce(image=image["reference"], build_out=runtime, binary=binary,
                                    artifact=candidate, run_id=run_id, timeout_s=remaining_timeout(min(120, timeout_s), deadline))
             (root / f"candidate-replay-{number}.log").write_text(text)
-            signature = compute_signature(text, exit_code=code,
-                jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
-            identity = replay_identity(text, exit_code=code,
-                jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
+            signature = compute_signature(text, exit_code=code)
+            identity = replay_identity(text, exit_code=code)
             if baseline is None:
                 baseline = identity
             attempts.append({"exit_code": code, "matched": triage.same_fault(expected, text, code) and identity == baseline,

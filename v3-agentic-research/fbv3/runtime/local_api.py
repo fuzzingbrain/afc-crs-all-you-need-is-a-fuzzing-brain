@@ -248,6 +248,12 @@ def server_info(base_url: str, *, timeout: float = 15) -> dict:
     return result
 
 
+def context_limit(cfg, info: dict) -> int:
+    """The context a session may fill: the configured limit, else the server's own."""
+    return cfg.context_tokens or info.get("context_tokens") or DEFAULT_CONTEXT
+
+
+DEFAULT_CONTEXT = 16384  # for a server that does not say
 SAMPLING_KEYS = ("temperature", "top_p", "top_k", "min_p", "presence_penalty", "frequency_penalty",
                  "repeat_penalty", "repetition_penalty", "seed")
 
@@ -276,7 +282,7 @@ def validate_sampling(value: dict) -> None:
             raise ConfigError(f"invalid agents.local.sampling.{key}")
 
 
-def check_local(cfg=None, *, timeout: float = 60, tool_probe: bool = True) -> str:
+def check_local(cfg=None, *, timeout: float = 60) -> str:
     if cfg is None:
         from fbv3.config import LocalModelConfig
         cfg = LocalModelConfig()
@@ -292,9 +298,12 @@ def check_local(cfg=None, *, timeout: float = 60, tool_probe: bool = True) -> st
     model = resolve_model(cfg.base_url, cfg.model, timeout=remaining())
     identity, options = model_options(model, asdict(cfg))
     info = server_info(cfg.base_url, timeout=min(15, remaining()))
-    if info.get("context_tokens", cfg.context_tokens) < cfg.context_tokens:
+    context = context_limit(cfg, info)
+    if context <= cfg.max_output_tokens:
+        raise RuntimeError(f"local server provides {context} context tokens, but one answer may take {cfg.max_output_tokens}; increase the server --ctx-size or lower agents.local.max_output_tokens")
+    if info.get("context_tokens", context) < context:
         raise RuntimeError(f"local server provides {info['context_tokens']} context tokens, but agents.local.context_tokens is {cfg.context_tokens}; increase the server --ctx-size or lower the task's context and output limits")
-    for attempt in range(2 if tool_probe else 0):
+    for attempt in range(2):
         messages = [{"role": "user", "content": "Call fbv3_ready with value ready. "
                      "After receiving its result, reply with exactly the returned token and no other text."}]
         payload = {**cfg.sampling, **options, "model": model, "messages": messages,
@@ -331,5 +340,5 @@ def check_local(cfg=None, *, timeout: float = 60, tool_probe: bool = True) -> st
         log.warning("%s; retrying the readiness exchange once", reason)
     return (f"{model} at {validate_url(cfg.base_url)}; local inference; {identity['family']} / {identity['reasoning_format']}" +
             (f"; server context {info['context_tokens']} tokens" if info.get("context_tokens") else "") +
-            f"; task context {cfg.context_tokens} tokens; output limit {cfg.max_output_tokens} tokens" +
-            ("; tool calling verified (streaming round trip)" if tool_probe else ""))
+            f"; task context {context} tokens; output limit {cfg.max_output_tokens} tokens" +
+            "; tool calling verified (streaming round trip)")

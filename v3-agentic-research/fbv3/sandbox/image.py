@@ -1,15 +1,12 @@
-"""The workspace image: where the agents' commands execute.
+"""The workspace image: where agents read a project and write code before it is built.
 
-The agent CLIs run on the host with their own login; everything they *run*
-(``exec``, input generators, the fuzz target, gdb, llvm-cov) runs in a
-container from this image, which sees only the workspace directory.
+The agent CLIs run on the host with their own login; everything they *run* runs
+in a container, which sees only the workspace directory. This image is the same
+for every project. From the build on, a project has its own image
+(``harness.environment``) with the compiler or JDK, the libraries and the tools
+that match it. No credentials and no agent CLI are in either.
 
-Ubuntu 24.04: fuzz targets from current OSS-Fuzz builder images need glibc
-2.38+, and its gdb reads the DWARF5 modern clang emits; binaries built on
-older bases run too. The llvm tools are *not* in the image: each workspace
-copies them out of the project's builder image (``out/llvm``), so llvm-cov and
-llvm-symbolizer always match the clang that built the target. No credentials
-and no agent CLI are in the image.
+gcc and g++ are here so that a writer can check the syntax of its source.
 """
 
 from __future__ import annotations
@@ -28,13 +25,12 @@ DOCKERFILE = """\
 FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \\
-      gdb libc6-dbg python3 ripgrep file xxd binutils ca-certificates \\
+      gcc g++ gdb libc6-dbg python3 ripgrep file xxd binutils ca-certificates \\
       less procps coreutils findutils grep sed gawk bsdextrautils zlib1g \\
     && rm -rf /var/lib/apt/lists/*
 """
 
 TAG = "fbv3-ws:" + hashlib.sha256(DOCKERFILE.encode()).hexdigest()[:12]
-LLVM_TOOLS = ("llvm-cov", "llvm-profdata", "llvm-symbolizer")
 _LOCK = threading.Lock()
 
 

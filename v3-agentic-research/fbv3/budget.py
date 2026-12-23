@@ -12,6 +12,10 @@ class BudgetExpired(RuntimeError):
     pass
 
 
+class StageIncomplete(RuntimeError):
+    """A stage could not produce what the next one needs; the work done so far is kept."""
+
+
 class ProviderRefusal(BudgetExpired):
     """The provider declined security work; the whole operation must stop."""
 

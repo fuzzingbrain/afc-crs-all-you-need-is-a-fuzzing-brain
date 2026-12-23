@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import time
 from pathlib import Path
 
@@ -33,40 +32,22 @@ def _recover_target_progress(store, root: Path, run: dict) -> list[dict]:
         context, task = {}, {}
     context = context if isinstance(context, dict) else {}
     task = task if isinstance(task, dict) else {}
-    groups = {item["lg"]: dict(item) for item in context.get("logic_groups") or []
-              if isinstance(item, dict) and isinstance(item.get("lg"), str)}
-    if task.get("language") in ("java", "jvm"):
-        from fbv3.jvm.recovery import recover_progress
-        recovered = recover_progress(root, store, previous=groups.get("jvm"))
-        if recovered:
-            groups["jvm"] = recovered
-        context["logic_groups"] = list(groups.values())
-        store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
-                 (json.dumps(context),))
-        return context["logic_groups"]
-    candidates = {item["name"]: {"lg": item["name"], **item}
-                  for item in task.get("prebuilt") or []
-                  if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"]}
-    for item in store.harnesses():
-        if item["status"] in ("accepted", "accepted_unreviewed", "gate_only", "integrated"):
-            wanted = (task.get("directed") or {}).get("sanitizer", "address")
-            candidates[item["target"]] = {"lg": item["target"], "binary": item["binary"],
-                "description": item.get("description") or item.get("notes", ""),
-                "sanitizer": wanted if wanted in item.get("builds", {}) else "address"}
-    for name, candidate in candidates.items():
-        binary = candidate.get("binary", "")
-        if (re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", name)
-                and isinstance(binary, str) and Path(binary).name == binary
-                and (root / "lg" / name / "out/address" / binary).is_file()):
-            groups.setdefault(name, {"lg": name, "binary": binary,
-                "entries": candidate.get("entries", []), "description": candidate.get("description", ""),
-                "sanitizer": candidate.get("sanitizer", "address"), "stage_status": "running"})
+    groups = {item["harness"]: dict(item) for item in context.get("harness_runs") or []
+              if isinstance(item, dict) and isinstance(item.get("harness"), str)}
+    for harness in store.harnesses():
+        if harness.status == "pending":  # its orchestrator is gone, so nothing will finish it
+            harness.status, harness.reason = "deferred", "the run was interrupted during " + (harness.stage or "setup")
+            store.save_harness(harness)
+        elif harness.usable and (root / "harnesses" / harness.name / "out/address" / harness.binary).is_file():
+            groups.setdefault(harness.name, {"harness": harness.name, "binary": harness.binary,
+                "entries": list(harness.entries), "description": harness.description,
+                "sanitizer": harness.sanitizer, "stage_status": "running"})
     for name, group in groups.items():
         if group.get("stage_status") != "running":
             continue
-        directory = root / "lg" / name
-        if not directory.resolve().is_relative_to((root / "lg").resolve()):
-            raise ConfigError("saved target leaves the run's logic-group directory")
+        directory = root / "harnesses" / name
+        if not directory.resolve().is_relative_to((root / "harnesses").resolve()):
+            raise ConfigError("saved target leaves the run's harness directory")
         vhs, crashes = store.vhs(name), store.crashes(name)
         completed = {item["subject"] for item in store.sessions("directed")
                      if item["role"] == "finder" and item["status"] == "completed"
@@ -82,10 +63,10 @@ def _recover_target_progress(store, root: Path, run: dict) -> list[dict]:
             corpus_inputs=sum(path.is_file() for path in corpus.iterdir()) if corpus.is_dir() else 0,
             coverage_initial=read(directory / "coverage/snapshot_initial.json", {}),
             coverage_final=read(directory / "coverage/snapshot_final.json", {}))
-    context["logic_groups"] = list(groups.values())
+    context["harness_runs"] = list(groups.values())
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
              (json.dumps(context),))
-    return context["logic_groups"]
+    return context["harness_runs"]
 
 
 def _finished_report_needs_repair(store, root: Path) -> bool:
@@ -103,13 +84,7 @@ def _finished_report_needs_repair(store, root: Path) -> bool:
     if not all((root / name).is_file() for name in ("result.json", "report.md", "report.html", "summary.html", "results.sarif")):
         return True
     try:
-        result = json.loads((root / "result.json").read_text())
-        if not isinstance(result, dict):
-            return True
-        if json.loads(store.run().get("task") or "{}").get("language") in ("java", "jvm"):
-            if any((root / "recipes").glob("[0-9]*.json")) and not (root / "results/jvm-build-attempts/index.json").is_file():
-                return True
-        return False
+        return not isinstance(json.loads((root / "result.json").read_text()), dict)
     except (OSError, ValueError):
         return True
 
@@ -161,38 +136,31 @@ def _repair_finished(store, root: Path, run: dict, *, force: bool = False) -> di
         context = json.loads(context_rows[0]["value"]) if context_rows else {}
     except (ValueError, TypeError):
         context = {}
-    groups = context.get("logic_groups") or old.get("logic_groups") or []
+    groups = context.get("harness_runs") or old.get("harness_runs") or []
     if not groups:
-        for path in sorted((root / "lg").glob("*/report.json")):
+        for path in sorted((root / "harnesses").glob("*/report.json")):
             try:
                 value = json.loads(path.read_text())
                 if isinstance(value, dict):
-                    value.setdefault("lg", path.parent.name)
+                    value.setdefault("harness", path.parent.name)
                     groups.append(value)
             except (OSError, ValueError):
                 pass
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
     task_data = json.loads(run["task"])
-    source = root / ("source" if task_data.get("language") in ("java", "jvm") else "shared/src")
-    if task_data.get("language") in ("java", "jvm"):
-        from fbv3.jvm.build_attempts import publish
-        publish(root)
-    if task_data.get("language") in ("java", "jvm") and (not groups or any(
-            group.get("stage_status") in ("running", "interrupted") or group.get("status") == "incomplete"
-            for group in groups)):
-        groups = _recover_target_progress(store, root, run)
+    source = root / "shared/src"
     if source.is_dir() and not (root / "results/source.json").exists():
         from fbv3.provenance import record_source
         record_source(root, source, requested_revision=task_data.get("revision", ""), recovered=True)
     try:
         from fbv3.triage import package_pending
-        package_pending(Task.from_dict(task_data), store, root, source, logic_groups=groups)
+        package_pending(Task.from_dict(task_data), store, root, source)
     except Exception as exc:
         logging.getLogger(__name__).warning("pending crash packaging failed: %s", exc)
         if store._rows("SELECT value FROM run_metadata WHERE key='report_scan_outcome'"):
             raise ConfigError(f"saved crash evidence is still incomplete: {exc}") from exc
     summary = report.summarize(store, stages=context.get("stages") or old.get("stages") or [],
-        logic_groups=groups, elapsed_s=max(0, (run["ended_at"] or time.time()) - run["started_at"]))
+        harness_runs=groups, elapsed_s=max(0, (run["ended_at"] or time.time()) - run["started_at"]))
     summary.update(error=run.get("error") or "", packaged=report.package(store, root), run_dir=str(root))
     summary["report"] = str(report.write_markdown(store, summary, root))
     report.write_result(summary, root)
@@ -222,22 +190,18 @@ def recover(run_dir: Path, *, force: bool = False, refresh_reports: bool = False
                     return _repair_finished(store, root, run, force=force)
                 return {"recovered": False, "run_id": run["id"], "status": run["status"], "directory": str(root),
                         "reason": "The run has already finished."}
-            marker = store._rows("SELECT value FROM run_metadata WHERE key='scan_lock_version'")
-            if not marker or marker[0]["value"] != "1":
-                if not force:
-                    raise ConfigError("this older run has no scan ownership lock; confirm its orchestrator has stopped and retry with --force")
             cleanup = _cleanup_interrupted(store, run["id"], force=force)
             store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
             store.end_run("incomplete", "recovered after interrupted orchestrator")
-            groups = _recover_target_progress(store, root, run)
+            _recover_target_progress(store, root, run)
             from fbv3.finding_updates import recover as recover_updates, refresh_metadata
             recovered_findings = recover_updates(store, root)
             refresh_metadata(store, root)
             try:
                 from fbv3.triage import package_pending
                 task = Task.from_dict(json.loads(run["task"]))
-                source = root / ("source" if task.language in ("java", "jvm") else "shared/src")
-                package_pending(task, store, root, source, logic_groups=groups)
+                source = root / "shared/src"
+                package_pending(task, store, root, source)
             except Exception as exc:  # noqa: BLE001 -- always retain the recovered run summary
                 logging.getLogger(__name__).warning("pending crash packaging failed: %s", exc)
             summary = report.summarize(store, elapsed_s=max(0, time.time() - run["started_at"]))

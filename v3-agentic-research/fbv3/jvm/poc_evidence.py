@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from fbv3.jvm.evidence import digest, fault, fault_format, read_input
+from fbv3.jvm.evidence import digest, fault, read_input
 
 PROBE_FORMAT = "fbv3-jvm-input-probe-v2"
 
@@ -17,7 +17,7 @@ def intended_fault(finding: dict, expected_signature: str = "") -> bool:
         return bool(re.fullmatch(r"[0-9a-f]{16}", expected_signature)
                     and finding.get("signature_short") == expected_signature)
     kind = finding.get("class", "")
-    return bool(finding.get("property_id") or re.fullmatch(
+    return bool(re.fullmatch(
         r"com\.code_intelligence\.jazzer\.api\.FuzzerSecurityIssue(?:Low|Medium|High|Critical)", kind)
         or re.fullmatch(r"[a-z][a-z0-9-]+", kind))
 
@@ -40,8 +40,7 @@ def checked_probe(path: Path, cfg: dict, *, vh_id: str = "", session_id: str = "
         log = path.parent / "execution.log"
         if log.stat().st_size > 32 * 1024 * 1024 or digest(log) != value.get("log_sha256"):
             return None
-        observed = fault(log.read_text(errors="replace"), cfg["recipe"]["target_class"],
-                         format=fault_format(cfg["recipe"]))
+        observed = fault(log.read_text(errors="replace"), cfg["recipe"]["target_class"])
         if not observed or observed != value.get("fault"):
             return None
         expected = value.get("expected_signature", "") if expected_signature is None else expected_signature

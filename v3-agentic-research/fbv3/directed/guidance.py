@@ -54,24 +54,19 @@ class RuntimeGuidance:
         if not source.get("source_content_sha256"):
             from fbv3.provenance import source_fingerprint
             source["source_content_sha256"] = source_fingerprint(run.src_dir, deadline=run._deadline)
-        legacy = {"format": "fbv3-context-v1", "source": source.get("source_content_sha256"),
-            "source_commit": source.get("source_commit", ""), "binary": run.lg.binary,
-            "sanitizer": run.lg.sanitizer, "sanitizer_sha256": file_digest(self.ws.path("out/address") / run.lg.binary),
-            "coverage_sha256": file_digest(self.ws.path("out/coverage") / run.lg.binary),
-            "harness_sha256": digest(canonical(run._harness_src).encode())}
         builds = run._runtime_identity["builds"]
-        self.manifest = {**legacy, "format":"fbv3-context-v2",
+        self.manifest = {"format": "fbv3-context-v2", "source": source.get("source_content_sha256"),
+            "source_commit": source.get("source_commit", ""), "binary": run.harness.binary,
+            "sanitizer": run.harness.sanitizer, "sanitizer_sha256": file_digest(self.ws.path("out/address") / run.harness.binary),
+            "coverage_sha256": file_digest(self.ws.path("out/coverage") / run.harness.binary),
+            "harness_sha256": digest(canonical(run._harness_src).encode()),
             "sanitizer_runtime_sha256":builds["address"]["runtime_sha256"],
             "coverage_runtime_sha256":builds["coverage"]["runtime_sha256"]}
         self.store = ContextStore(self.ws.root, digest(canonical(self.manifest).encode()))
         if run.task.parent_run_dir:
-            previous = Path(run.task.parent_run_dir) / "lg" / run.lg.name
-            restored = self.store.restore_from(previous, deadline=run._deadline, stopped=run.stop_flag)
-            if not restored:
-                restored = self.store.restore_from(previous, previous_identity=digest(canonical(legacy).encode()),
-                    manifest=self.manifest, deadline=run._deadline, stopped=run.stop_flag)
-            if restored:
-                run.store.emit("context_restored", lg=run.lg.name, identity=self.store.identity)
+            previous = Path(run.task.parent_run_dir) / "harnesses" / run.harness.name
+            if self.store.restore_from(previous, deadline=run._deadline, stopped=run.stop_flag):
+                run.store.emit("context_restored", harness=run.harness.name, identity=self.store.identity)
         self.store.initialize(self.manifest)
         from fbv3.directed.conditions import ConditionQueue
         self.conditions = ConditionQueue(self.store.path, self.store.identity).initialize()
@@ -80,20 +75,20 @@ class RuntimeGuidance:
             memory_mb=run.task.limits.ws_memory_mb, cpus=run.task.limits.ws_cpus,
             pids=run.task.limits.ws_pids)
         from fbv3.build.context_engine import available, afl_available
-        self.native_available = available(self.ws.path("out/address") / run.lg.binary)
+        self.native_available = available(self.ws.path("out/address") / run.harness.binary)
         self.afl_available = afl_available(self.ws.path("out/address"))
         from fbv3.fuzz.fuzzer import is_afl_target
-        self.afl_target = is_afl_target(self.ws.path("out/address"), run.lg.binary)
+        self.afl_target = is_afl_target(self.ws.path("out/address"), run.harness.binary)
         if self.afl_target:
             from fbv3.build.afl_context import prepare
             try:
-                native_afl = prepare(self.store.root, run.task.builder_image or run.task.integrate.base_image,
+                native_afl = prepare(self.store.root, run.harness.used.built_in,
                     run_id=run.run_id, timeout_s=max(1, min(60, int(run._left()))))
                 self.afl_available |= native_afl
-                run.store.emit("context_afl_adapter", lg=run.lg.name, native=native_afl,
+                run.store.emit("context_afl_adapter", harness=run.harness.name, native=native_afl,
                                available=self.afl_available)
             except (OSError, RuntimeError, ValueError) as exc:
-                logger.warning("%s: AFL context adapter: %s", run.lg.name, exc)
+                logger.warning("%s: AFL context adapter: %s", run.harness.name, exc)
         self.stop = threading.Event()
         self.thread = None
         self._seen: dict[str, tuple] = {}
@@ -109,7 +104,7 @@ class RuntimeGuidance:
         self._tick_deadline = float("inf")
 
     def start(self):
-        self.thread = threading.Thread(target=self._work, daemon=True, name="context-" + self.run.lg.name)
+        self.thread = threading.Thread(target=self._work, daemon=True, name="context-" + self.run.harness.name)
         self.thread.start()
 
     def stop_work(self):
@@ -142,13 +137,13 @@ class RuntimeGuidance:
         mode = ("afl_active" if self.afl_target and (selected or "FBV3_CONTEXT_AFL active" in log) else
                 "native_active" if selected or "FBV3_CONTEXT_NATIVE active" in log else
                 "native_available" if self.native_available else "afl_available" if self.afl_available else "corpus_worker")
-        destination = Path(self.run.store.run_dir) / "results/context" / self.run.lg.name
+        destination = Path(self.run.store.run_dir) / "results/context" / self.run.harness.name
         try:
             evidence = {**self.store.publish(destination, selected),
                         "evidence": destination.relative_to(self.run.store.run_dir).as_posix()}
         except Exception as exc:
             self._error = "context evidence publication failed: " + str(exc)
-            logger.error("%s: %s", self.run.lg.name, self._error)
+            logger.error("%s: %s", self.run.harness.name, self._error)
             evidence = {**self.store.summary(), "evidence_error": self._error}
         return {**evidence, **({"condition_queue": self.conditions.summary()} if getattr(self, "conditions", None) else {}),
                 "worker_seconds": round(self._seconds, 2), "error": self._error,
@@ -195,18 +190,18 @@ class RuntimeGuidance:
         prior = self.store.seed(sha)
         if prior:
             return {**prior, "new_features": 0}
-        binary = "/ws/out/coverage/" + self.run.lg.binary
+        binary = "/ws/out/coverage/" + self.run.harness.binary
         deadline = time.monotonic() + max(0,min(40,self._left()))
         arguments = {"binary_sha256":self.manifest["coverage_sha256"],
-            "runtime_sha256":self.manifest.get("coverage_runtime_sha256", ""),
+            "runtime_sha256":self.manifest["coverage_runtime_sha256"],
             "deadline":deadline, "label":"coverage"}
-        runtime = verify(self.ws.to_host(binary).parent,self.run.lg.binary,**arguments)
+        runtime = verify(self.ws.to_host(binary).parent,self.run.harness.binary,**arguments)
         result, error = seed_coverage.measure(getattr(self, "measurement_ws", self.ws), binary=binary,
             input_path=self.ws.to_container(self.store.input_path(sha)), expected_input_sha256=sha,
             timeout_s=remaining_timeout(40,deadline))
         if error:
             raise ValueError(error)
-        verify(self.ws.to_host(binary).parent,self.run.lg.binary,**arguments)
+        verify(self.ws.to_host(binary).parent,self.run.harness.binary,**arguments)
         result["evidence"]["runtime"] = runtime
         _, added = self.store.add_seed_with_delta(data, result)
         return {**self.store.seed(sha), "new_features": added}
@@ -271,7 +266,7 @@ class RuntimeGuidance:
                 self._measurement_retries[name] = (stamp, count,
                     time.monotonic() + INFRASTRUCTURE_RETRY_SECONDS * count)
                 self._measurement_errors += 1
-                logger.warning("%s: context seed measurement attempt %d: %s", self.run.lg.name, count, exc)
+                logger.warning("%s: context seed measurement attempt %d: %s", self.run.harness.name, count, exc)
             else:
                 self._seen[name] = stamp
                 self._measurement_retries.pop(name, None)
@@ -339,32 +334,31 @@ class RuntimeGuidance:
             if child == parent["hash"]:
                 return {**result, "unchanged": True}
             phase = "sanitizer_replay"
-            target = "/ws/out/address/" + self.run.lg.binary
+            target = "/ws/out/address/" + self.run.harness.binary
             from fbv3.budget import remaining_timeout
             from fbv3.fuzz.runtime_identity import verify
             deadline = time.monotonic() + max(0,self._left())
             arguments = {"binary_sha256":self.manifest["sanitizer_sha256"],
-                "runtime_sha256":self.manifest.get("sanitizer_runtime_sha256", ""),
+                "runtime_sha256":self.manifest["sanitizer_runtime_sha256"],
                 "deadline":deadline, "label":"sanitizer"}
-            runtime = verify(self.ws.to_host(target).parent,self.run.lg.binary,**arguments)
+            runtime = verify(self.ws.to_host(target).parent,self.run.harness.binary,**arguments)
             input_path = self.ws.to_container(self.store.verified_input(child, deadline=deadline))
             argv = [target, input_path] if self.afl_target else [target, "-runs=1", input_path]
             proc = self.ws.exec(argv,
                 timeout=remaining_timeout(self.run.cfg.per_input_timeout_s+5,deadline),
                 env={"ASAN_OPTIONS": ASAN_OPTIONS, "UBSAN_OPTIONS": UBSAN_OPTIONS})
-            verify(self.ws.to_host(target).parent,self.run.lg.binary,**arguments)
+            verify(self.ws.to_host(target).parent,self.run.harness.binary,**arguments)
             self.store.verified_input(child, deadline=deadline)
             result["sanitizer_runtime"] = runtime
             text = (proc.stdout + proc.stderr).decode(errors="replace")
             fault = signature.extract_class(text, proc.returncode)
             result.update(exit_code=proc.returncode, crash_class=fault)
-            if self.manifest.get("sanitizer_runtime_sha256"):
-                from fbv3.fuzz.target_witness import retain_mutation
-                result["execution_witness"] = retain_mutation(self.store.root / "execution-witnesses",
-                    input_path=self.store.input_path(child), manifest=self.manifest, runtime=runtime,
-                    output=text, exit_code=proc.returncode, crash_class=fault,
-                    crashed=bool(fault and fault not in NOT_A_BUG_CLASSES),
-                    run_id=getattr(self.run,"run_id",""), mutator_id=mutator["id"])
+            from fbv3.fuzz.target_witness import retain_mutation
+            result["execution_witness"] = retain_mutation(self.store.root / "execution-witnesses",
+                input_path=self.store.input_path(child), manifest=self.manifest, runtime=runtime,
+                output=text, exit_code=proc.returncode, crash_class=fault,
+                crashed=bool(fault and fault not in NOT_A_BUG_CLASSES),
+                run_id=getattr(self.run,"run_id",""), mutator_id=mutator["id"])
             if fault and fault not in NOT_A_BUG_CLASSES:
                 phase = "independent_replay"
                 if self.run._monitor is None:
@@ -397,7 +391,7 @@ class RuntimeGuidance:
                     destination = self.ws.path("fuzz/global/corpus")
                     destination.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(self.store.input_path(child), destination / ("context-" + child))
-                self.run.store.emit("context_gain", lg=self.run.lg.name, mutator=mutator["id"], parent=parent["hash"], **result)
+                self.run.store.emit("context_gain", harness=self.run.harness.name, mutator=mutator["id"], parent=parent["hash"], **result)
             return result
         except (OSError, ValueError, RuntimeError) as exc:
             return {**result, "error": str(exc), "error_kind": "infrastructure", "phase": phase}
@@ -443,7 +437,7 @@ class RuntimeGuidance:
                 self._error = ""
             except Exception as exc:
                 self._error = str(exc)
-                logger.warning("%s: context guidance: %s", self.run.lg.name, exc)
+                logger.warning("%s: context guidance: %s", self.run.harness.name, exc)
             self._seconds += time.monotonic() - started
             self._tick_deadline = float("inf")
             # Keep the extra replay lane within its configured long-term share.

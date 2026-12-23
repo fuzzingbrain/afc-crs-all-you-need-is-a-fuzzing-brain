@@ -1,8 +1,6 @@
 """Quality decisions from retained experiment evidence, without model inference."""
 
 import json
-import hashlib
-import os
 import sqlite3
 from pathlib import Path
 
@@ -37,10 +35,10 @@ def saved_runs(tmp_path):
             "tool": {"code_sha256": "a" * 64}, "source": {"source_commit": "b" * 40,
                 "source_content_sha256": source_hash, "source_dirty": False,
                 "source_repository": "example/parser"},
-            "stages": ["threat_model_discovery", "integrate", "harness", "directed", "triage"],
+            "stages": ["threat_model_discovery", "harness", "directed", "triage"],
             "threat_model": {"lgs": [{"name": "document parsing", "entry_functions": ["parse_document"]}]},
             "harnesses": [{"status": "accepted", "builds": ["address", "coverage"]}],
-            "logic_groups": [{"functions_analysed": 1, "coverage_final": {"functions_covered": 2}}]}
+            "harness_runs": [{"functions_analysed": 1, "coverage_final": {"functions_covered": 2}}]}
         write(root / "result.json", summary)
         for name in ("report.md", "report.html", "summary.html", "results.sarif"):
             (root / name).write_text("Retained report fixture.\n")
@@ -74,52 +72,6 @@ def test_retained_source_edits_invalidate_an_otherwise_matching_run(tmp_path):
     (tmp_path / "local/shared/src/README").write_text("Changed after the scan.\n")
     result = quality.evaluate(path)
     assert "clean-parser: local:retained_source_integrity" in result["blocked_by"]
-
-
-def test_jvm_quality_uses_the_frozen_source_but_requires_real_runtime_evidence(tmp_path):
-    path, _ = saved_runs(tmp_path)
-    for backend in quality.BACKENDS:
-        root = tmp_path / backend
-        (root / "shared/src").rename(root / "source")
-        with sqlite3.connect(root / "fbv3.sqlite") as db:
-            task = json.loads(db.execute("SELECT task FROM runs").fetchone()[0])
-            task["language"] = "jvm"
-            db.execute("UPDATE runs SET task=?", (json.dumps(task),))
-        summary = quality.read(root / "result.json")
-        summary["harnesses"][0]["builds"] = ["address"]
-        write(root / "result.json", summary)
-    checks = quality.evaluate(path)["cases"][0]["checks"]
-    assert all(checks[backend + ":retained_source_integrity"] for backend in quality.BACKENDS)
-    assert all(not checks[backend + ":accepted_harness"] for backend in quality.BACKENDS)
-
-
-@pytest.mark.parametrize("section,key", [("integrate", "initial_build"),
-    ("jvm", "initial_build"), ("jvm", "initial_runtime")])
-def test_a_supplied_build_is_not_fresh_discovery(tmp_path, section, key):
-    path, _ = saved_runs(tmp_path)
-    with sqlite3.connect(tmp_path / "local/fbv3.sqlite") as db:
-        task = json.loads(db.execute("SELECT task FROM runs").fetchone()[0])
-        task.setdefault(section, {})[key] = "/retained/earlier-work"
-        db.execute("UPDATE runs SET task=?", (json.dumps(task),))
-    assert "clean-parser: local:fresh_discovery" in quality.evaluate(path)["blocked_by"]
-
-
-def test_real_jvm_quality_recognizes_unchanged_source_runtime_and_coverage(tmp_path):
-    location = os.environ.get("FBV3_TEST_QUALITY_JVM_RUN")
-    if not location:
-        pytest.skip("set a retained real completed JVM discovery run")
-    root = Path(location).resolve()
-    run = quality._run({"run": str(root)}, root.parent, "discovery")
-    source = run["summary"]["source"]
-    assert source["source_commit"] == "f7503adfbad8b44eb079d564f2784aeaa034647c" and not source["source_dirty"]
-    actual = source_fingerprint(quality._retained_source(root, run["task"]))
-    previous = source_fingerprint(root / "shared/src")
-    assert actual == source["source_content_sha256"] and previous != actual
-    assert quality._accepted_harness(run)
-    write(tmp_path / "control.json", {"source_run": str(root), "source": source,
-        "previous_source_sha256": previous, "checked_source_sha256": actual,
-        "accepted_harness": True, "jvm_result_sha256": hashlib.sha256((root / "results/jvm.json").read_bytes()).hexdigest(),
-        "scope": "Actual JVM evidence compatibility only; this is not a model-parity qualification."})
 
 
 def test_copied_seeds_and_a_larger_budget_do_not_count_as_matched_discovery(tmp_path):

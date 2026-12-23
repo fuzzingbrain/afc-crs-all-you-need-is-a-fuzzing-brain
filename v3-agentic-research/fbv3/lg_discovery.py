@@ -88,7 +88,7 @@ def _read_lgs(path: Path, origin: str) -> list[dict]:
 
 
 def _read_known(path: Path, project: str) -> list[dict]:
-    """``known_lgs``: an lgs.jsonl, a run (or its results/threat_model/lgs.json), or an AGF JSONL."""
+    """``known_lgs``: an lgs.jsonl, or a run (or its results/threat_model/lgs.json)."""
     if path.is_dir():
         path = path / "lgs.jsonl" if (path / "lgs.jsonl").is_file() else path / "results/threat_model/lgs.json"
     try:
@@ -99,9 +99,6 @@ def _read_known(path: Path, project: str) -> list[dict]:
         for record in records:
             if record.get("project") and record["project"].casefold() != project.casefold():
                 raise ValueError("different project")
-            if "entry_functions" not in record:  # AGF: one LG per line with entries and core
-                record = {"name": record["name"], "entry_functions": record["entries"],
-                          "core_functions": record.get("core") or [], "description": record.get("description", "")}
             row = _row(record, "known_lgs")
             if row:
                 rows.append(row)

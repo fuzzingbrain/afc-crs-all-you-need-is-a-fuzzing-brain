@@ -57,9 +57,9 @@ def test_real_known_defect_is_discovered_without_a_supplied_crash():
     assert result["source"]["source_dirty"] is False
     assert set(result["sessions"]["by_backend"]) == {backend}
     assert any(group["functions_analysed"] > 0 and group["coverage_final"]["functions_covered"] > 0
-               for group in result["logic_groups"])
+               for group in result["harness_runs"])
     if case.get("context_guidance"):
-        assert any(group.get("context_guidance", {}).get("seeds", 0) > 0 for group in result["logic_groups"])
+        assert any(group.get("context_guidance", {}).get("seeds", 0) > 0 for group in result["harness_runs"])
     matches = [record for record in result["triage"]["findings"]
                if record.get("crash_class") in case["crash_classes"] and any(
                    frame[0] == case["fault_function"] and Path(frame[1]).parts[-len(fault_path.parts):] == fault_path.parts

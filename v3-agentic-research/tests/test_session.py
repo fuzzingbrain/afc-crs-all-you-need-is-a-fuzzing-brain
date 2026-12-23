@@ -16,30 +16,26 @@ from pathlib import Path
 import pytest
 
 from fbv3.runtime import auth
-from fbv3.runtime.session import Session
+from fbv3.runtime.session import Conversation, Session
 
 TOOLS = ("exec", "submit_vh")
 
 
-@pytest.mark.parametrize('response_events', [False, True])
-@pytest.mark.parametrize('context_events', [False, True])
-def test_local_context_retry_counts_accept_legacy_usage_without_double_counting(tmp_path, response_events, context_events):
+def test_local_context_retries_are_not_counted_twice(tmp_path):
     run = session(tmp_path, backend='local')
     run._prepare()
     events = [{'type':'local.model','model':'test-model','base_url':'http://localhost/v1'}]
     for index in range(2):
-        usage = {'local_completed_requests':1,'local_context_overflow_retries':1}
-        if context_events:
-            events.append({'type':'local.context','action':'retry_server_context_overflow'})
-        if response_events:
-            events.append({'type':'local.response','finish_reason':'stop','usage':usage})
+        usage = {'local_completed_requests':1}
+        events.append({'type':'local.context','action':'retry_server_context_overflow'})
+        events.append({'type':'local.response','finish_reason':'stop','usage':usage})
         events.append({'type':'turn.completed','usage':usage,'final':index==1})
     script = 'import json\nfor item in '+repr(events)+': print(json.dumps(item),flush=True)\n'
     result = run._spawn([sys.executable,'-c',script])
     assert result.status == 'completed'
     assert result.usage['local_completed_requests'] == 2
     assert result.usage['local_context_overflow_retries'] == 2
-    assert result.usage.get('local_history_exchanges_dropped',0) == (2 if context_events else 0)
+    assert result.usage.get('local_history_exchanges_dropped',0) == 2
 
 
 def session(tmp_path, backend="claude", **kw) -> Session:
@@ -153,12 +149,12 @@ def test_every_api_key_variable_is_removed(monkeypatch):
     assert env["PATH"] == "/usr/bin"  # the rest of the environment survives
 
 
-def test_only_the_local_agent_receives_the_local_service_key():
-    base = {name: "secret" for name in auth.API_ENV_VARS}
-    base["PATH"] = "/usr/bin"
-    assert auth.agent_env("local", base) == {"PATH": "/usr/bin", auth.LOCAL_API_KEY_ENV: "secret"}
-    for backend in ("claude", "codex"):
-        assert auth.agent_env(backend, base) == {"PATH": "/usr/bin"}
+def test_only_the_local_agent_receives_the_local_service_key(monkeypatch):
+    for name in auth.API_ENV_VARS:
+        monkeypatch.setenv(name, "secret")
+    given = lambda backend: {k: v for k, v in auth.agent_env(backend).items() if k in auth.API_ENV_VARS}  # noqa: E731
+    assert given("local") == {auth.LOCAL_API_KEY_ENV: "secret"}
+    assert given("claude") == given("codex") == {}
 
 
 def test_an_api_key_in_a_claude_session_is_an_auth_error():
@@ -244,7 +240,7 @@ def test_silent_agent_sessions_report_progress_without_exposing_prompts(tmp_path
     assert "SYSTEM" not in caplog.text and "TASK" not in caplog.text
 
 
-@pytest.mark.parametrize("tool", ["build_project", "reach_probe"])
+@pytest.mark.parametrize("tool", ["verify_reproducer", "reach_probe"])
 def test_session_cleanup_targets_only_its_own_containers(tmp_path, path_guard, monkeypatch, tool):
     from fbv3.sandbox import docker
     fake_cli(tmp_path, "claude", CLAUDE_OK)
@@ -355,3 +351,53 @@ EOF
     assert res.turns == 2 and res.status == "max_turns"
     assert res.usage["input_tokens"] == 15  # usage accumulates across turns
     assert "FUNCTIONS SUBMITTED" in res.final_text
+
+
+# -- continuing a chat -------------------------------------------------------------------------
+
+
+def test_a_claude_chat_is_saved_then_resumed_from_its_first_working_directory(tmp_path):
+    chat = Conversation()
+    first = session(tmp_path, conversation=chat)
+    first._prepare()
+    argv = first.claude_argv(first.dir / "mcp.json")
+    assert "--no-session-persistence" not in argv
+    assert argv[argv.index("--session-id") + 1].replace("-", "") == first.session_id
+    event = {"type": "assistant", "session_id": "chat-1", "message": {"content": []}}
+    first._spawn([sys.executable, "-c", f"print({json.dumps(event)!r})"])
+    first._keep_history()
+    assert chat.started and chat.backend == "claude" and chat.history_id == "chat-1"
+
+    second = session(tmp_path, conversation=chat)
+    second._prepare()
+    argv = second.claude_argv(second.dir / "mcp.json")
+    assert argv[argv.index("--resume") + 1] == "chat-1" and "--session-id" not in argv
+    assert second.work_dir == first.dir / "work" and second.dir != first.dir  # submissions stay apart
+
+
+def test_a_codex_chat_is_saved_then_resumed(tmp_path):
+    chat = Conversation()
+    first = session(tmp_path, backend="codex", conversation=chat)
+    ctx, _ = first._prepare()
+    assert "--ephemeral" not in first.codex_argv(ctx)
+    first._spawn([sys.executable, "-c", """print('{"type":"thread.started","thread_id":"t-9"}')"""])
+    first._keep_history()
+    second = session(tmp_path, backend="codex", conversation=chat)
+    ctx, _ = second._prepare()
+    argv = second.codex_argv(ctx)
+    assert argv.index("--cd") < argv.index("--sandbox") < argv.index("resume") < argv.index("t-9") == len(argv) - 2
+
+
+def test_a_session_that_left_no_chat_starts_afresh(tmp_path):
+    chat = Conversation()
+    first = session(tmp_path, conversation=chat)
+    first._prepare()
+    first._spawn([sys.executable, "-c", "raise SystemExit(1)"])
+    first._keep_history()
+    assert not chat.started and chat.sessions == [first.session_id]
+
+
+def test_without_a_conversation_nothing_is_saved(tmp_path):
+    s = session(tmp_path)
+    assert "--no-session-persistence" in s.claude_argv(s.dir / "m.json")
+    assert "--ephemeral" in session(tmp_path, backend="codex").codex_argv(s.dir / "c.json")

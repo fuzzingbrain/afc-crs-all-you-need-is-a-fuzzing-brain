@@ -11,12 +11,12 @@ from pathlib import Path
 from fbv3.config import ConfigError
 
 
-def begin(root: Path, finding_id: str, lg: str, previous: Path | None) -> Path:
+def begin(root: Path, finding_id: str, harness: str, previous: Path | None) -> Path:
     from fbv3.triage import _json
     journal = root / "results/triage-transactions" / (finding_id + ".json")
     if journal.exists() or journal.is_symlink():
         raise ConfigError(f"finding {finding_id} has an unfinished update; run `fbv3 recover {root}` first")
-    _json(journal, {"version": 1, "finding_id": finding_id, "lg": lg,
+    _json(journal, {"version": 1, "finding_id": finding_id, "harness": harness,
         "previous": previous.relative_to(root).as_posix() if previous else "", "started_at": time.time()})
     return journal
 
@@ -49,7 +49,7 @@ def refresh_metadata(store, root: Path, *, rewrite_reports: bool = False) -> lis
             continue
         from fbv3.disclosure import archive_superseded_verification
         if archive_superseded_verification(record, dest, environment):
-            store.set_triage(fid, record["lg"], record["status"], record)
+            store.set_triage(fid, record["harness"], record["status"], record)
         reports_present = all((dest / name).is_file() for name in ("report.md", "issue.md", "VERIFY.md", "vuln.yaml", "crash.json"))
         if not rewrite_reports and reports_present and _read(dest / "triage.json") == record:
             continue
@@ -69,9 +69,9 @@ def recover(store, root: Path) -> list[dict]:
     previous_records = {item["id"]: item for item in store.triages()}
     for journal in sorted((root / "results/triage-transactions").glob("*.json")):
         data = _read(journal)
-        fid, lg = data.get("finding_id", ""), data.get("lg", "")
+        fid, harness = data.get("finding_id", ""), data.get("harness", "")
         if (journal.is_symlink() or data.get("version") != 1 or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", fid)
-                or journal.name != fid + ".json" or not isinstance(lg, str) or not lg):
+                or journal.name != fid + ".json" or not isinstance(harness, str) or not harness):
             raise ConfigError(f"invalid interrupted finding update: {journal}")
         dest = root / "results/findings" / fid
         old = root / data["previous"] if data.get("previous") else None
@@ -82,7 +82,7 @@ def recover(store, root: Path) -> list[dict]:
             if directory is None or not directory.is_dir():
                 return None
             record = _read(directory / "triage.json")
-            if record.get("id") != fid or record.get("lg") != lg or not isinstance(record.get("status"), str):
+            if record.get("id") != fid or record.get("harness") != harness or not isinstance(record.get("status"), str):
                 return None
             try:
                 checks = inspect_evidence(directory)["checks"]
@@ -100,7 +100,7 @@ def recover(store, root: Path) -> list[dict]:
                     reason="Triage was interrupted; the last complete submission and reproduction attempts were recovered.")
                 write_finding(dest, current, _read(dest / "crash.json"),
                               _read(root / "results/environment/manifest.json"))
-            store.set_triage(fid, lg, current["status"], current)
+            store.set_triage(fid, harness, current["status"], current)
             action = "checkpoint" if current.get("triage_state") == "interrupted" else "finished"
         else:
             archived = root / "results/history" / (fid + "-interrupted-" + uuid.uuid4().hex[:12])
@@ -115,7 +115,7 @@ def recover(store, root: Path) -> list[dict]:
             previous = complete(old)
             if previous is not None:
                 shutil.copytree(old, dest, symlinks=True)
-                store.set_triage(fid, lg, previous["status"], previous)
+                store.set_triage(fid, harness, previous["status"], previous)
                 action = "restored"
             else:
                 # The raw crash and any partial files remain available. Let

@@ -8,7 +8,7 @@ import pytest
 
 from fbv3 import policy, upstream_advisories as advisory, upstream_repositories as repositories
 from fbv3.config import ConfigError
-from test_upstream_advisories import GHSA, URL, published, pom
+from test_upstream_advisories import URL, published, pom
 
 SHA = "acc44099f5f4af26ff86b4e4e4cc1c874e2dc5c4"
 BITBUCKET = "https://bitbucket.org/owner/lib"

@@ -15,12 +15,12 @@ RUN mkdir -p /source && curl -fLSs --retry 3 \
     && echo "${JAZZER_SOURCE_SHA256}  /tmp/source.tar.gz" | sha256sum -c - \
     && tar -xzf /tmp/source.tar.gz --strip-components=1 -C /source \
     && cd /source && patch -p1 < /tmp/coverage-counters.patch \
-    && bazelisk --batch --output_user_root=/tmp/bazel --host_jvm_args=-Xmx1536m \
+    && bazelisk --batch --output_user_root=/root/bazel --host_jvm_args=-Xmx1536m \
        --host_jvm_args=-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts \
        build --jobs=2 --local_cpu_resources=2 --local_ram_resources=3072 --worker_max_instances=1 \
        --//deploy:jazzer_version=0.30.0-fbv3-coverage2 //:jazzer_release \
     && cp bazel-bin/jazzer_release.tar.gz /tmp/jazzer-release.tar.gz \
-    && cd / && rm -rf /source /tmp/bazel /tmp/source.tar.gz /tmp/coverage-counters.patch
+    && cd / && rm -rf /source /root/bazel /tmp/source.tar.gz /tmp/coverage-counters.patch
 
 FROM fbv3-jazzer:0.30.0
 COPY --from=build /tmp/jazzer-release.tar.gz /tmp/jazzer-release.tar.gz

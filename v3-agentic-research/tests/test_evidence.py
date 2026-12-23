@@ -122,26 +122,10 @@ def test_integrity_and_upstream_readiness_are_distinct(tmp_path):
     assert "fbv3 findings " in str(blocked.value)
 
 
-def test_old_reports_explicitly_disclose_unrecorded_runtime_hash(tmp_path):
-    root, finding, _ = saved_report(tmp_path)
-    (finding / "report.md").write_text("report")
-    result = evidence.audit_report(root)
-    assert result["ok"]
-    assert "no recorded runtime hash" in result["findings"][0]["warnings"][0]
-
-
-def test_legacy_reproducer_without_a_review_hash_is_distinguished_from_current_corruption(tmp_path):
+def test_a_verified_reproducer_without_its_review_hash_fails_the_audit(tmp_path):
     root, finding = ready_report(tmp_path)
     rec = json.loads((finding / "triage.json").read_text())
-    rec.pop("verification_version")
     rec.pop("production_review")
-    rec.pop("security_impact")
-    triage._json(finding / "triage.json", rec)
-    result = evidence.audit_report(root)
-    assert result["ok"] and not result["findings"][0]["reportable"]
-    assert result["findings"][0]["checks"]["legacy_production_reproducer"]["ok"]
-    assert any("no independent production-review fingerprint" in value for value in result["findings"][0]["warnings"])
-    rec["verification_version"] = current_evidence()["verification_version"]
     triage._json(finding / "triage.json", rec)
     result = evidence.audit_report(root)
     assert not result["ok"] and not result["findings"][0]["checks"]["reviewed_reproducer"]["ok"]

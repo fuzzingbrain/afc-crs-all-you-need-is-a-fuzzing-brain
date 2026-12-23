@@ -48,12 +48,12 @@ def test_explicit_native_task_profile_avoids_capacity_autodetection(tmp_path, mo
 
 def test_small_profile_caps_saved_tasks_without_weakening_triage(monkeypatch):
     original = Task.from_dict({"name": "p", "project": "p", "source_dir": "/src",
-        "stages": ["integrate", "directed"], "agents": {},
+        "stages": ["harness", "directed"], "lgs": [{"entry_functions": ["f"]}], "agents": {},
         "harness": {"build_memory_mb": 256}, "triage": {"replay_attempts": 5}}).to_dict()
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
     task = Task.from_dict(original)
     assert task.resource_profile == "small"
-    assert task.harness.build_memory_mb == 256 and task.integrate.build_memory_mb == 1024
+    assert task.harness.build_memory_mb == 256
     assert task.directed.fuzzer_memory_mb == 768 and task.directed.rss_limit_mb == 512
     assert task.triage.enabled and task.triage.replay_attempts == 5
 
@@ -80,7 +80,7 @@ def test_scan_profile_is_saved_and_compiler_parallelism_uses_effective_limits(mo
     assert "CMAKE_BUILD_PARALLEL_LEVEL=1" in docker.build_environment(8192, 4)
     assert docker.rss_limit(4096, 2048) == 384
     from fbv3.harness.smoke import script
-    assert "-rss_limit_mb=384" in script("/out/fuzz", "/corpus", 10)
+    assert "-rss_limit_mb=384" in script("/out/fuzz", "/work", 10, "/seeds", docker.rss_limit(4096, 2048))
 
 
 def test_resource_profile_can_follow_operational_commands():
@@ -175,19 +175,3 @@ def test_late_large_seed_restarts_only_the_owned_engine_and_keeps_its_deadline(t
         engine.stop()
     assert all(process.poll() is not None for process in processes)
     assert not failures
-
-
-def test_smoke_uses_the_actual_workspace_and_explicit_rss_limits(monkeypatch):
-    from fbv3.harness.smoke import script, smoke
-    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
-    monkeypatch.delenv("FBV3_DOCKER_MEMORY_MB", raising=False)
-    assert "-rss_limit_mb=512" in script("/out/fuzz", "/corpus", 10)
-    assert "-rss_limit_mb=192" in script("/out/fuzz", "/corpus", 10, memory_mb=256)
-    assert "-rss_limit_mb=128" in script("/out/fuzz", "/corpus", 10, memory_mb=256, rss_limit_mb=128)
-    commands = []
-    def run(command, timeout):
-        commands.append(command)
-        return 0, "#2 INITED cov: 100 ft: 120 exec/s: 5000\n"
-    result = smoke(run, binary="/out/fuzz", work_dir="/logs", seconds=5,
-                   min_edges=20, min_exec_s=10, harness_names=[], memory_mb=256)
-    assert result["rss_limit_mb"] == 192 and "-rss_limit_mb=192" in commands[0]

@@ -20,6 +20,11 @@ def read(path: Path) -> dict:
         return {}
 
 
+def version_dir(run_dir: Path, harness) -> Path:
+    """Where the raw crash inputs and the runtime of one harness version are kept."""
+    return Path(run_dir) / "results/raw-crashes" / f"{harness.name}-v{harness.used.number}"
+
+
 def write(path: Path, value: dict) -> None:
     temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
     try:
@@ -29,7 +34,7 @@ def write(path: Path, value: dict) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def preserve(directory: Path, artifact: Path, *, source: str, lg: str, binary: str,
+def preserve(directory: Path, artifact: Path, *, source: str, harness: str, binary: str,
              vh_id: str | None = None) -> tuple[Path, dict]:
     directory.mkdir(parents=True, exist_ok=True)
     if artifact.is_symlink():
@@ -52,7 +57,7 @@ def preserve(directory: Path, artifact: Path, *, source: str, lg: str, binary: s
             if hashlib.file_digest(existing, "sha256").hexdigest() != digest:
                 raise ValueError("saved raw crash input no longer matches its content hash")
     metadata = saved.with_suffix(".json")
-    record = read(metadata) or {"sha256": digest, "lg": lg, "binary": binary, "state": "pending", "origins": []}
+    record = read(metadata) or {"sha256": digest, "harness": harness, "binary": binary, "state": "pending", "origins": []}
     origin = {"source": source, "artifact": str(artifact), "vh_id": vh_id}
     if origin not in record["origins"]:
         record["origins"].append(origin)
@@ -60,7 +65,7 @@ def preserve(directory: Path, artifact: Path, *, source: str, lg: str, binary: s
     return saved, record
 
 
-def defer_directory(directory: Path, artifacts: Path, *, source: str, lg: str,
+def defer_directory(directory: Path, artifacts: Path, *, source: str, harness: str,
                     binary: str, excluded: set[str], prefixes: tuple[str, ...]) -> dict | None:
     """Retain a stopped fuzzer's unimported files with one directory move.
 
@@ -80,7 +85,7 @@ def defer_directory(directory: Path, artifacts: Path, *, source: str, lg: str,
         return None
     batch = directory / "deferred" / uuid.uuid4().hex
     batch.mkdir(parents=True)
-    record = {"format": "fbv3-deferred-crashes-v1", "source": source, "lg": lg,
+    record = {"format": "fbv3-deferred-crashes-v1", "source": source, "harness": harness,
               "binary": binary, "original_directory": str(artifacts),
               "entries": sorted(entries, key=lambda item: item["name"]), "imported": 0,
               "state": "preparing"}
@@ -136,7 +141,7 @@ def deferred_count(directory: Path) -> int:
     return sum(len(value["entries"]) - value["imported"] for _, value in deferred_batches(directory))
 
 
-def import_deferred(directory: Path, *, lg: str, binary: str, deadline=None, stopped=None,
+def import_deferred(directory: Path, *, harness: str, binary: str, deadline=None, stopped=None,
                     on_progress=None) -> int:
     """Content-address retained batches incrementally within the caller's budget."""
     from fbv3.budget import remaining_timeout
@@ -151,7 +156,7 @@ def import_deferred(directory: Path, *, lg: str, binary: str, deadline=None, sto
             last_progress = imported
     publish_progress()
     for index, record in batches:
-        if record.get("lg") != lg or record.get("binary") != binary or not isinstance(record.get("source"), str):
+        if record.get("harness") != harness or record.get("binary") != binary or not isinstance(record.get("source"), str):
             raise ValueError(f"deferred crash batch belongs to another target: {index}")
         before = record["imported"]
         payload = (index.parent / "inputs").resolve()
@@ -163,7 +168,7 @@ def import_deferred(directory: Path, *, lg: str, binary: str, deadline=None, sto
                 if (artifact.is_symlink() or not artifact.is_file() or not artifact.resolve().is_relative_to(payload)
                         or artifact.stat().st_size != item["size"]):
                     raise ValueError(f"deferred crash input changed: {artifact}")
-                preserve(directory, artifact, source=record["source"], lg=lg, binary=binary)
+                preserve(directory, artifact, source=record["source"], harness=harness, binary=binary)
                 record["imported"] += 1
                 imported += 1
                 if (record["imported"] - before) % 64 == 0:

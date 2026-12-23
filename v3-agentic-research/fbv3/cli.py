@@ -24,9 +24,7 @@ import sys
 from pathlib import Path
 
 from fbv3 import report
-from fbv3.config import ConfigError, ROLES, Task
-
-LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)-28s %(message)s"
+from fbv3.config import ConfigError, ROLES, Task, STAGES
 
 EXAMPLES = """\
 examples:
@@ -48,9 +46,9 @@ examples:
   fbv3 init ./my-library --budget 20 -f task.json
 
 the knobs: --budget (whole-run minutes), --duration (fuzzing seconds per target),
---rounds (harness rounds),
+--adversarial-probing-rounds (Adversarial Probing rounds of a harness),
 --stage, --mode, --backend,
---no-research / --no-review / --no-breaker, and --set a.b=value for any other
+--no-breaker, and --set a.b=value for any other
 task field. --dry-run prints the task the flags resolved to and starts nothing.
 """
 
@@ -101,8 +99,8 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--revision", help="branch, tag, or commit when scanning an HTTPS Git repository")
     g.add_argument("--submodule", action="append", default=[], metavar="PATH=HTTPS_URL",
                    help="fetch this explicitly selected Git submodule at its pinned commit (repeatable)")
-    g.add_argument("--image", help="the OSS-Fuzz builder image (has /src and build.sh)")
-    g.add_argument("--runner-image", help="image the fuzzers run in (default: the builder image)")
+    g.add_argument("--image", help="an image of the project with /src and build.sh, such as its OSS-Fuzz image (default: the build agent chooses what to build on)")
+    g.add_argument("--runner-image", help="image a --prebuilt target runs in (default: --image, or the default image of the language)")
     g.add_argument("--language", choices=("auto", "c", "c++", "java", "jvm"), default=None,
                    help="harness language (C/C++ is detected automatically; select jvm for Java)")
     g.add_argument("--name", help="a name for the run (default: the project)")
@@ -127,31 +125,25 @@ def _add_task_args(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("how much")
     g.add_argument("--profile", choices=("auto", "standard", "small"), default=argparse.SUPPRESS,
                    help="resource ceiling profile (default auto checks Docker; small uses one worker and less memory)")
-    g.add_argument("--stage", action="append", default=[], choices=("policy", "threat_model_discovery", "integrate", "harness", "directed"),
+    g.add_argument("--stage", action="append", default=[], choices=STAGES,
                    help="run only these stages (repeatable)")
     g.add_argument("--prepare-policy", action="store_true", help="first derive cited Security Proxy proposals for human review")
-    g.add_argument("--lg-parallelism", type=int, metavar="N", help="native targets per parallel batch (default 10, small profile 1)")
+    g.add_argument("--directed-parallelism", type=int, metavar="N", help="native targets per parallel batch (default 10, small profile 1)")
     g.add_argument("--duration", type=int, metavar="SECONDS", help="directed stage budget per target (otherwise uses --budget when supplied)")
     g.add_argument("--budget", type=float, metavar="MINUTES", help="wall-clock limit for the whole scan (partial reports are preserved)")
-    g.add_argument("--rounds", type=int, metavar="N", help="harness generate/review rounds per target")
+    g.add_argument("--adversarial-probing-rounds", type=int, metavar="N", help="test, seed, smoke and review rounds of each harness")
     g.add_argument("--sanitizer", choices=("address", "memory", "undefined"),
                    help="which build the bug hunt fuzzes (default address); the build is added to the "
                         "harness's sanitizers so it gets made")
-    g.add_argument("--mode", choices=("directed", "legacy", "baseline"),
-                   help="directed (default), legacy (seed agent + fuzzer), baseline (fuzzer only)")
+    g.add_argument("--mode", choices=("directed", "baseline"),
+                   help="directed (default), baseline (fuzzer only)")
     g.add_argument("--backend", choices=("claude", "codex", "local"), help="send every role to this backend")
     add_local_args(g)
     g.add_argument("--daybreak", action="store_true", help="request Daybreak for Codex sessions (requires approved account access)")
-    g.add_argument("--no-review", action="store_true", help="skip the harness reviewer agent")
-    g.add_argument("--no-research", action="store_true", help="skip the API research agent")
     g.add_argument("--compare-baseline", action="store_true",
                    help="split the native directed budget between plain fuzzing and directed, then compare coverage")
     g.add_argument("--no-breaker", action="store_true", help="skip the frontier (breaker) agent")
     g.add_argument("--no-triage", action="store_true", help="keep raw crashes without running report triage")
-    g.add_argument("--allow-build-network", action="store_true",
-                   help="let the build fetch dependencies (a build that downloads is not reproducible)")
-    g.add_argument("--base-image", metavar="IMAGE",
-                   help="toolchain image the build runs in (default: OSS-Fuzz base-builder)")
     g.add_argument("-o", "--output", metavar="DIR", help="run directory (default runs/<name>-<stamp>)")
     g.add_argument("--set", action="append", default=[], metavar="a.b=value",
                    help="override any task field, e.g. --set directed.poc_threshold=0.6")
@@ -208,10 +200,6 @@ def task_from_args(args) -> Task:
         data["builder_image"] = args.image
     if args.runner_image:
         data["runner_image"] = args.runner_image
-    elif not data.get("runner_image") and data.get("builder_image"):
-        # base-runner is Ubuntu 20.04; targets from current builder images need
-        # its glibc, so the builder image is the safe default runner.
-        data["runner_image"] = data["builder_image"]
     if args.language:
         data["language"] = args.language
     if not data.get("project") and (args.src or data.get("source_dir")):
@@ -229,23 +217,10 @@ def task_from_args(args) -> Task:
     if lgs:
         data["lgs"] = lgs
 
-    # A source tree with no prebuilt build and no project image is a tree to
-    # integrate: the agent writes its build.sh.
     if args.src and not args.prebuilt:
         data["source_dir"] = str(Path(args.src).resolve())
     if data.get("source_dir") or data.get("repository_url"):
         data.setdefault("language", "auto")
-    if args.base_image:
-        data.setdefault("integrate", {})["base_image"] = args.base_image
-    if (data.get("source_dir") or data.get("repository_url")) and not data.get("runner_image") and not args.runner_image:
-        # The fuzzers must run where the build's glibc lives: base-runner:latest
-        # is older than the toolchain image and would refuse the binaries.
-        from fbv3.config import IntegrateConfig
-
-        data["runner_image"] = (data.get("integrate", {}).get("base_image")
-                                or IntegrateConfig().base_image)
-    if args.allow_build_network:
-        data.setdefault("integrate", {})["allow_network"] = True
     if args.no_triage:
         data.setdefault("triage", {})["enabled"] = False
 
@@ -269,9 +244,7 @@ def task_from_args(args) -> Task:
         stages = []
         plain_tree = bool(data.get("source_dir") or data.get("repository_url"))
         if plain_tree or lgs or not data.get("prebuilt"):
-            # Settle the entries worth exploring, build a plain tree, write the harnesses, then hunt.
-            stages.extend(("threat_model_discovery", "integrate", "harness") if plain_tree
-                          else ("threat_model_discovery", "harness"))
+            stages.extend(("threat_model_discovery", "harness"))
         stages.append("directed")
         data["stages"] = stages
     if args.max_lgs is not None:
@@ -280,8 +253,8 @@ def task_from_args(args) -> Task:
             data["stages"] = ["threat_model_discovery", *data["stages"]]
     if args.prepare_policy and "policy" not in data["stages"]:
         data["stages"] = ["policy", *data["stages"]]
-    if args.lg_parallelism is not None:
-        data.setdefault("directed", {})["lg_parallelism"] = args.lg_parallelism
+    if args.directed_parallelism is not None:
+        data.setdefault("directed", {})["parallelism"] = args.directed_parallelism
     if args.duration is not None:
         data.setdefault("directed", {})["duration_seconds"] = args.duration
     if args.corpus:
@@ -305,12 +278,8 @@ def task_from_args(args) -> Task:
         data.setdefault("directed", {})["compare_baseline"] = True
     if args.no_breaker:
         data.setdefault("directed", {})["breaker"] = False
-    if args.rounds is not None:
-        data.setdefault("harness", {})["max_rounds"] = args.rounds
-    if args.no_review:
-        data.setdefault("harness", {})["review"] = False
-    if args.no_research:
-        data.setdefault("harness", {})["research"] = False
+    if args.adversarial_probing_rounds is not None:
+        data.setdefault("harness", {})["max_adversarial_probing_rounds"] = args.adversarial_probing_rounds
     if args.backend:
         _select_backend(data, args.backend)
     configure_local(data, args)
@@ -324,7 +293,6 @@ def task_from_args(args) -> Task:
         # A CLI-supplied binary uses the selected build configuration. Keep
         # explicit per-target metadata in task files unchanged.
         cli_prebuilt["sanitizer"] = data.get("directed", {}).get("sanitizer", "address")
-        cli_prebuilt["engine"] = data.get("engine", "libfuzzer")
     if host_workspace:
         data = map_task_config(data, host_workspace, task_base)
     else:
@@ -365,12 +333,6 @@ def cmd_run(args) -> int:
         print(json.dumps(task.to_dict(), indent=2))
         return 0
     deadline = started + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
-    if task.language in ("java", "jvm"):
-        from fbv3.jvm.runner import run
-        summary = run(task, deadline=deadline)
-        print(report.render(summary))
-        print(f"\nrun directory: {summary['run_dir']}")
-        return 0 if summary["status"] == "completed" else 1
     pre = preflight(task, **({"deadline": deadline} if deadline is not None else {}))
     print("preflight:")
     print(pre.text())
@@ -390,11 +352,6 @@ def cmd_check(args) -> int:
     import time
 
     task = task_from_args(args)
-    if task.language in ("java", "jvm"):
-        from fbv3.jvm.runner import check
-        check(task)
-        print("JVM/Jazzer toolchain ready")
-        return 0
     deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
     pre = preflight(task, build_image=not args.fast, **({"deadline": deadline} if deadline is not None else {}))
     print(f"task {task.name}: project {task.project}, stages {', '.join(task.stages)}")
@@ -430,7 +387,6 @@ def cmd_view(args) -> int:
         return 0
     if args.html:
         from fbv3.html_report import write
-        from fbv3.display import absolute_path
         print(f"wrote {absolute_path(write(summary, run_dir))}")
         return 0
     if args.report or args.write:
@@ -484,12 +440,11 @@ def _cmd_triage(args) -> int:
 
 
 def _triage(args, resources) -> int:
-    from fbv3.directed.loop import LogicGroup
     from fbv3.run import preflight
     from fbv3.runtime.pool import AgentPool
     from fbv3.sandbox import docker
     from fbv3.store import Store
-    from fbv3.triage import TriageStage, finding_id, finding_queue, finding_priority, reconcile_duplicates
+    from fbv3.triage import TriageStage, crashed_versions, finding_id, finding_queue, finding_priority, reconcile_duplicates
     import signal
     import threading
     import time
@@ -528,36 +483,17 @@ def _triage(args, resources) -> int:
             task.limits.wall_time_seconds = _budget_seconds(args.budget)
         deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
         task.triage.enabled = True
-        source = run_dir / ("source" if task.language in ("java", "jvm") else "shared/src")
+        source = run_dir / "shared/src"
         if not source.is_dir():
             raise ConfigError(f"saved source tree is missing: {source}")
         task.output, task.source_dir = str(run_dir), str(source)
         task.repository_submodules = {}
         task.directed.corpus_dirs = ()
-        metadata = {h["target"]: h for h in store.harnesses()}
-        metadata.update({p.name: {"binary": p.binary, "sanitizer": p.sanitizer} for p in task.prebuilt})
-        metadata.update({g["lg"]: {**metadata.get(g["lg"], {}), **g} for g in old.get("logic_groups", [])})
-        groups = []
-        for name in sorted({c["lg"] for c in store.crashes()}):
-            info = metadata.get(name, {})
-            binary = info.get("binary", "")
-            root = (run_dir / "lg" / name).resolve()
-            if not root.is_relative_to(run_dir) or not binary or not (root / "out/address" / binary).is_file():
-                raise ConfigError(f"saved build is missing for logic group {name}")
-            from fbv3.harness.sources import saved_sources
-            groups.append(LogicGroup(name, binary, root / "out/address",
-                harness_sources=saved_sources(root / "harness"), harness_root=root / "harness",
-                sanitizer=info.get("sanitizer") or task.directed.sanitizer))
-        # Saved runtime bundles replace potentially moved external prebuilt paths.
-        for p in task.prebuilt:
-            saved = run_dir / "lg" / p.name
-            p.asan_out, p.source_dir = str(saved / "out/address"), str(source)
-            p.coverage_out = str(saved / "out/coverage") if (saved / "out/coverage" / p.binary).is_file() else ""
-            p.build_recipe = str(saved / "build.sh") if (saved / "build.sh").is_file() else ""
-            from fbv3.harness.sources import saved_sources
-            p.harness_sources = tuple(str(h) for h in saved_sources(saved / "harness"))
-            p.harness_root = str(saved / "harness") if p.harness_sources else ""
-            p.corpus_dirs = ()
+        crashed = crashed_versions(store)
+        for harness in crashed:
+            if not (harness.runtime_out / harness.binary).is_file():
+                raise ConfigError(f"saved build is missing for harness {harness.name} version {harness.used.number}")
+        task.prebuilt = []  # their builds are in the run, like those of every other harness
         pre = preflight(task, build_image=False, deadline=deadline, triage_only=True)
         print("preflight:\n" + pre.text())
         if not pre.ok:
@@ -594,23 +530,23 @@ def _triage(args, resources) -> int:
             skip.update(known - {args.finding})
             skip.discard(args.finding)
         previous = {record["id"]: record for record in store.triages()}
-        queued = [(lg, finding_queue(store, lg.name, skip_ids=skip, only_id=args.finding or "")) for lg in groups]
-        queued = [(lg, queue) for lg, queue in queued if queue]
+        queued = [(harness, finding_queue(store, harness, skip_ids=skip, only_id=args.finding or "")) for harness in crashed]
+        queued = [(harness, queue) for harness, queue in queued if queue]
         queued.sort(key=lambda item: min(finding_priority(previous.get(
-            finding_id(item[0].name, crashes[0]["signature_short"]), {}), crashes) for crashes in item[1]))
+            finding_id(item[0], crashes[0]["signature_short"]), {}), crashes) for crashes in item[1]))
         interrupted = False
-        for group_no, (lg, _) in enumerate(queued):
+        for group_no, (harness, _) in enumerate(queued):
             if pool.stopped.is_set():
                 break
             now = time.monotonic()
             group_deadline = now + max(0.0, deadline - now) / (len(queued) - group_no) if deadline is not None else None
             stage = TriageStage(task, store, pool, run_id=store.run_id, run_dir=run_dir,
                                 source=source, deadline=group_deadline)
-            stage.run(lg, skip_ids=skip, only_id=args.finding or "")
+            stage.run(harness, skip_ids=skip, only_id=args.finding or "")
             interrupted = interrupted or stage.interrupted
         reconcile_duplicates(store, run_dir)
         stages = list(dict.fromkeys([*old.get("stages", []), "triage"]))
-        summary = report.summarize(store, stages=stages, logic_groups=old.get("logic_groups", []),
+        summary = report.summarize(store, stages=stages, harness_runs=old.get("harness_runs", []),
                                    elapsed_s=float(old.get("elapsed_minutes", 0)) * 60)
         summary.update(error=old.get("error", ""), packaged=report.package(store, run_dir), run_dir=str(run_dir))
         completed_status = "cancelled" if pool.stopped.is_set() else "incomplete" if interrupted else "completed"
@@ -641,7 +577,7 @@ def _triage(args, resources) -> int:
 
 def cmd_setup(args) -> int:
     from fbv3.container_cli import setup
-    return setup(args.language, build_tools=args.build_tools, native_libraries=args.native_libraries, jdk=args.jdk)
+    return setup()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -655,16 +591,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version="FBv3 " + package_version("fbv3"))
     sub = p.add_subparsers(dest="command", required=True)
 
-    setup = sub.add_parser("setup", help="install fuzzing toolchains in the selected Docker engine")
-    setup.add_argument("--language", choices=("native", "jvm", "all"), default="native",
-                       help="toolchain to install (default: native C/C++)")
-    setup.add_argument("--build-tools", action="store_true",
-                       help="also install the optional JDK 21 Ant/Bazelisk Java builder")
-    setup.add_argument("--native-libraries", action="store_true",
-                       help="also install the optional Java/JNI Clang 18 ASan/UBSan toolchain")
-    from fbv3.jvm.jdks import SUPPORTED as jdk_versions
-    setup.add_argument("--jdk", type=int, choices=jdk_versions,
-                       help="install a pinned target JDK for the selected JVM toolchain")
+    setup = sub.add_parser("setup", help="prepare what every project shares in the selected Docker engine")
     setup.set_defaults(func=cmd_setup)
 
     from fbv3.jvm.project import command as inspect_jvm

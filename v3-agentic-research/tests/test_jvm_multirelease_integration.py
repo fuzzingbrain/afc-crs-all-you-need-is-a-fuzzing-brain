@@ -3,11 +3,11 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from fbv3.config import JvmConfig
 from fbv3.jvm.call_graph import INVENTORY_SOURCE, build_graph
 from fbv3.jvm.coverage_report import command as report_command, error as report_error
 from fbv3.jvm.java_tools import command as analysis_java, jar_view_args
 from fbv3.sandbox import docker
+from fbv3.jvm.toolchain import IMAGE
 
 pytestmark = pytest.mark.docker
 
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.docker
     (11, "base", ["-Djdk.util.jar.enableMultiRelease=false"], 11),
 ))
 def test_multirelease_jar_uses_target_jdk_for_coverage_and_calls(tmp_path, version, expected, options, view):
-    base = JvmConfig().image
+    base = IMAGE
     image = base + "-jdk" + str(version)
     if not docker.image_exists(base) or not docker.image_exists(image):
         pytest.skip("install target JDK 8/11 images")
@@ -67,7 +67,7 @@ javac --release 8 -g -cp /out/project.jar -d /out/harness /out/Harness.java'''])
     indexed = invoke(image, analysis_java([*jar_view_args(recipe), "-cp", "/opt/jazzer/jacococli.jar", "/out/Fbv3CallGraph.java",
         "/out/methods.txt", "/out/project.jar"], target_version=True))
     assert indexed.returncode == 0, indexed.stderr.decode()
-    graph = build_graph(indexed.stdout.decode(), {"methods": [dict(name=n,file="p/Versioned.java",line=1,covered=False) for n in names]}, "a"*64, "project")
+    graph = build_graph(indexed.stdout.decode(), {"methods": [dict(name=n,file="p/Versioned.java",line=1,covered=False) for n in names]}, "a"*64)
     assert [edge["callee"] for edge in graph["edges"] if edge["caller"] == names[0]] == ["p.Versioned." + expected + "([B)I"]
     if version == 11 and not options:
         # A custom loader or incorrect runtime setting must not turn different

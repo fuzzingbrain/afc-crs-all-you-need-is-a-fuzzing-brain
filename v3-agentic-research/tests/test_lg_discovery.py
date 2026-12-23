@@ -151,8 +151,8 @@ def test_each_lg_is_chosen_in_its_own_session_and_cached_at_once(tmp_path, monke
     second = lg(name="frame decoding", entries=("decode_frame",), core=())
     result, pool, root = _discover(tmp_path, monkeypatch, 2, [submit(lg()), submit(second)])
     assert [item["name"] for item in result["lgs"]] == ["byte buffer parsing", "frame decoding"]
-    assert [t.name for t in result["targets"]] == ["byte_buffer_parsing", "frame_decoding"]
-    assert result["targets"][0].function == "parse_bytes" and "scan_table" in result["targets"][0].description
+    assert [h.name for h in result["harnesses"]] == ["byte_buffer_parsing", "frame_decoding"]
+    assert result["harnesses"][0].entries[0] == "parse_bytes" and "scan_table" in result["harnesses"][0].lg.core_functions
     assert pool.calls[0]["role"] == "lg_discoverer" and pool.calls[0]["tools"] == ("exec", "submit_lg")
     assert "fuzz/parse_fuzzer.c" in pool.calls[0]["task"] and "byte buffer parsing" in pool.calls[1]["task"]
     cached = [json.loads(line) for line in (cache / "p/lgs.jsonl").read_text().splitlines()]
@@ -160,7 +160,7 @@ def test_each_lg_is_chosen_in_its_own_session_and_cached_at_once(tmp_path, monke
     assert json.loads((cache / "p/fuzzers.json").read_text()) == ["fuzz/parse_fuzzer.c"]
     saved = json.loads((root / "results/threat_model/lgs.json").read_text())
     assert saved["source"] == "lg_discovery" and saved["method"] == "lg_discovery"
-    assert [lg["lg"] for lg in saved["lgs"]] == ["byte_buffer_parsing", "frame_decoding"]
+    assert [lg["harness"] for lg in saved["lgs"]] == ["byte_buffer_parsing", "frame_decoding"]
     # The next run sees the cache and is told what is already covered.
     result, pool, _ = _discover(tmp_path / "again", monkeypatch, 1,
                                 [lambda srv: srv.submit_lg(None, "x" * 50)])
@@ -185,13 +185,13 @@ def test_the_loop_ends_when_nothing_is_left_or_after_five_empty_rounds(tmp_path,
     result, pool, _ = _discover(tmp_path / "a", monkeypatch, 4, [submit(lg()), lambda srv: srv.submit_lg(None, reason)])
     assert len(pool.calls) == 2 and result["status"] == "completed" and "internal helper" in result["end_reason"]
     result, pool, _ = _discover(tmp_path / "b", monkeypatch, 3, [lambda srv: None] * 5)
-    assert len(pool.calls) == 5 and result["status"] == "incomplete" and not result["targets"]
+    assert len(pool.calls) == 5 and result["status"] == "incomplete" and not result["harnesses"]
 
 
 def test_names_that_turn_into_the_same_directory_get_a_suffix(tmp_path, monkeypatch):
     second = lg(name="byte-buffer parsing!", entries=("decode_frame",), core=())
     result, _, _ = _discover(tmp_path, monkeypatch, 2, [submit(lg(name="byte buffer parsing")), submit(second)])
-    assert [t.name for t in result["targets"]] == ["byte_buffer_parsing", "byte-buffer_parsing"]
+    assert [h.name for h in result["harnesses"]] == ["byte_buffer_parsing", "byte-buffer_parsing"]
     taken = set()
     assert [threat_model_discovery._directory(n, taken) for n in ("a b", "a b", "a  b")] == ["a_b", "a_b_2", "a_b_3"]
 
@@ -200,7 +200,7 @@ def test_written_lgs_are_kept_as_given_without_a_session(tmp_path, monkeypatch):
     lgs = [{"entry_functions": ["parse_bytes"]}, {"name": "parse_bytes", "entry_functions": ["parse_bytes", "decode_frame"]}]
     result, pool, root = _discover(tmp_path, monkeypatch, 2, [], lgs=lgs)
     assert not pool.calls and result["source"] == "lgs"
-    assert [t.name for t in result["targets"]] == ["parse_bytes", "parse_bytes_2"]
-    assert result["targets"][1].function == "parse_bytes" and result["targets"][1].entries == ("decode_frame",)
+    assert [h.name for h in result["harnesses"]] == ["parse_bytes", "parse_bytes_2"]
+    assert result["harnesses"][1].entries == ("parse_bytes", "decode_frame")
     saved = json.loads((root / "results/threat_model/lgs.json").read_text())
-    assert saved["source"] == "lgs" and [lg["lg"] for lg in saved["lgs"]] == ["parse_bytes", "parse_bytes_2"]
+    assert saved["source"] == "lgs" and [lg["harness"] for lg in saved["lgs"]] == ["parse_bytes", "parse_bytes_2"]

@@ -1,7 +1,7 @@
 """Run several harness smoke fuzzes at once without exhausting the machine's memory.
 
 One smoke is a libFuzzer run of ``harness.smoke_seconds`` that cannot be shortened:
-the gate waits the full time. Run one after another, twenty harnesses cost an hour
+the harness stage waits the full time. Run one after another, twenty harnesses cost an hour
 of an idle machine. They are independent, so they run together, with two limits:
 
 * each runs in its own container with its own memory cap, so a runaway harness is
@@ -118,21 +118,10 @@ class Admission:
                 self._running_mb -= self.plan.cap_mb
                 self._cond.notify_all()
 
-    @property
-    def running_mb(self) -> int:
-        with self._cond:
-            return self._running_mb
-
-
-def container_runner(ws, smoke_plan: SmokePlan, *, run_id: str, env: dict, pids: int, stopped=None,
+def container_runner(ws, smoke_plan: SmokePlan, *, image: str, run_id: str, env: dict, pids: int, stopped=None,
                      deadline: float | None = None):
-    """``run(script, timeout) -> (exit_code, output)`` in a fresh container of the workspace image."""
+    """``run(script, timeout) -> (exit_code, output)`` in a fresh container of ``image`` with the workspace's files."""
     from fbv3.budget import BudgetExpired, remaining_timeout
-    inspected = docker.run(["docker", "inspect", "--format", "{{.Image}}", ws.container], timeout=15)
-    image = inspected.stdout.decode().strip()
-    if inspected.returncode or not image:
-        raise RuntimeError("could not identify the workspace image: " +
-                           inspected.stderr.decode(errors="replace")[-300:])
     root = ws.root
 
     def run(script: str, timeout: int) -> tuple[int, str]:

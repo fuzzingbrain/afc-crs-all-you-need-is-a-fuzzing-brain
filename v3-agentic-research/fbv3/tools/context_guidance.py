@@ -10,7 +10,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from fbv3.directed.context import ContextStore, MAX_INPUT, digest, file_digest, observed_path, read_input
+from fbv3.directed.context import ContextStore, digest, file_digest, observed_path, read_input
 from fbv3.fuzz import seed_coverage
 from fbv3.citations import source_citation
 from fbv3.tools.container.mutator_runner import validate_code
@@ -78,7 +78,7 @@ def ensure_seed(server, store, data: bytes):
     target = server._to_host(binary)
     deadline = time.monotonic() + server._tool_timeout(40)
     arguments = {"binary_sha256":manifest["coverage_sha256"],
-        "runtime_sha256":manifest.get("coverage_runtime_sha256", ""),
+        "runtime_sha256":manifest["coverage_runtime_sha256"],
         "deadline":deadline, "label":"coverage"}
     runtime = verify(target.parent,target.name,**arguments)
     workspace = SessionWorkspace()
@@ -119,7 +119,6 @@ def coverage_summary(evidence, selected=None):
             lines[name] = merged[:remaining]
             remaining -= len(lines[name])
     return {**{k: evidence[k] for k in ("measured_at", "duration_s", "export_sha256", "runtime") if k in evidence},
-            "summary_version":evidence.get("summary_version", 1),
             "feature_counts": counts, "lines": lines, "lines_complete": complete,
             "line_scope": selected["file"] if selected else "project",
             **({"target_line_reached": seed_coverage.location_hit(evidence, selected),

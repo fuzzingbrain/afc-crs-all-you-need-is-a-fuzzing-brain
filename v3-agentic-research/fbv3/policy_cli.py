@@ -32,7 +32,7 @@ def cmd_policy(args) -> int:
     if args.policy_command == "derive":
         from fbv3.cli import main
         argv = ["run", "--project", args.project, "--src", args.src, "--stage", "policy",
-                "--budget", str(args.budget), "--set", 'runner_image=""']
+                "--budget", str(args.budget)]
         if args.policy_dir:
             argv += ["--set", "triage.policy_dir=" + json.dumps(str(Path(args.policy_dir).resolve()))]
         if args.output:
@@ -105,13 +105,13 @@ def _open_run(run_dir: Path):
 
 
 def refresh_report(store: Store, run_dir: Path, *, operation: dict | None = None,
-                   packaged: list | None = None, logic_groups: list | None = None) -> dict:
+                   packaged: list | None = None) -> dict:
     store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
     from fbv3.finding_updates import refresh_metadata
     refresh_metadata(store, run_dir)
     old = report.load(run_dir)
     summary = report.summarize(store, stages=old.get("stages", []),
-        logic_groups=old.get("logic_groups", []) if logic_groups is None else logic_groups,
+        harness_runs=old.get("harness_runs", []),
         elapsed_s=float(old.get("elapsed_minutes", 0)) * 60)
     summary.update(error=old.get("error", ""),
                    packaged=old.get("packaged", []) if packaged is None else packaged, run_dir=str(run_dir))
@@ -123,7 +123,7 @@ def refresh_report(store: Store, run_dir: Path, *, operation: dict | None = None
     return summary
 
 
-def _record_feedback(store, task, root, rec, proxy, item, *, announce=True) -> None:
+def _record_feedback(store, root, rec, proxy, item, *, announce=True) -> None:
     from fbv3.triage import _json, _read, write_finding
 
     dest = root / "results/findings" / rec["id"]
@@ -154,7 +154,7 @@ def _track_issue(store, rec, url: str, repository: str) -> str:
     tracked = rec.setdefault("tracked_upstream", [])
     if issue not in tracked:
         tracked.append(issue)
-        store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
+        store.set_triage(rec["id"], rec["harness"], rec["status"], rec)
         dest = store.run_dir / "results/findings" / rec["id"]
         if dest.is_dir():
             from fbv3.triage import _json
@@ -171,7 +171,7 @@ def _sync_documents(store, task, root, rec, proxy, documents, *, decision="needs
             continue
         item = policy.new_feedback(project=task.project, finding_id=rec["id"],
             decision=decision, message=message, source=source, document=document)
-        _record_feedback(store, task, root, rec, proxy, item, announce=announce)
+        _record_feedback(store, root, rec, proxy, item, announce=announce)
         existing.add((source, message))
         added += 1
     return added
@@ -269,7 +269,7 @@ def _add_manual_feedback(args, store, task, root, rec, proxy, source_tree, *, de
     source = "DOC:" + args.url if args.url else (args.source or "")
     item = policy.new_feedback(project=task.project, finding_id=args.finding,
                                decision=args.decision, message=message, source=source, document=document)
-    _record_feedback(store, task, root, rec, proxy, item)
+    _record_feedback(store, root, rec, proxy, item)
     return 1
 
 

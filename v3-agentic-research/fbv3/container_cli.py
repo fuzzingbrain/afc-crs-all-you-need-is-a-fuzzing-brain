@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from fbv3 import cli
-from fbv3.config import ConfigError, IntegrateConfig
+from fbv3.config import ConfigError
 from fbv3.runtime import auth
 from fbv3.sandbox import docker, image
 
@@ -64,40 +64,12 @@ def map_task_config(data: dict, host_workspace: str, base: Path) -> dict:
     return map_task_paths(data, convert)
 
 
-def setup(language: str = "native", *, build_tools: bool = False, native_libraries: bool = False,
-          jdk: int | None = None) -> int:
-    if build_tools and language not in ("jvm", "all"):
-        raise ConfigError("--build-tools requires --language jvm or all")
-    if native_libraries and language not in ("jvm", "all"):
-        raise ConfigError("--native-libraries requires --language jvm or all")
-    if jdk is not None and language not in ("jvm", "all"):
-        raise ConfigError("--jdk requires --language jvm or all")
-    if language in ("native", "all"):
-        base = IntegrateConfig().base_image
-        if not docker.image_exists(base):
-            rc = subprocess.call(["docker", "pull", "--platform", "linux/amd64", base])
-            if rc:
-                return rc
-        image.ensure_image()
-    if language in ("jvm", "all"):
-        from fbv3.jvm.toolchain import ensure_image
-        selected = ensure_image()
-        if build_tools:
-            from fbv3.jvm.toolchain import ensure_builder_image
-            builder = ensure_builder_image()
-            selected = builder
-            print("Java build tools are ready. Select them with --set jvm.build_image=" + builder)
-        if native_libraries:
-            from fbv3.jvm.toolchain import ensure_native_image
-            native = ensure_native_image()
-            selected = native
-            print("Java/JNI sanitizers are ready. Select them with --set jvm.image=" + native)
-        if jdk is not None:
-            from fbv3.jvm.jdks import ensure
-            selected = ensure(jdk, selected)
-            print("Java " + str(jdk) + " is ready. Select it with --set jvm.image=" + selected)
-    print("Toolchain and workspace images are ready. Saved logins are preserved. "
-          "Run `doctor` to check them; use `login claude` or `login codex` if needed.")
+def setup() -> int:
+    """Prepare what every project shares. What a project is built in is prepared when it is scanned."""
+    print("Workspace image: " + image.TAG, flush=True)
+    image.ensure_image()
+    print("Ready. Saved logins are preserved. Run `doctor` to check them; use `login claude` or `login codex` if needed.\n"
+          "The first scan of a C/C++ project downloads its compiler image, the first scan of a Java project builds Jazzer.")
     return 0
 
 

@@ -6,13 +6,14 @@ import logging
 import threading
 import time
 
+from fbv3.budget import BudgetExpired, ProviderRefusal, StageIncomplete
+
 logger = logging.getLogger(__name__)
 
 
 class TriageWorker:
-    def __init__(self, task, store, pool, groups, *, run_id, run_dir, source):
+    def __init__(self, task, store, pool, *, run_id, run_dir, source):
         self.task, self.store, self.pool = task, store, pool
-        self.groups = groups
         self.options = dict(run_id=run_id, run_dir=run_dir, source=source,
                             deadline=pool.deadline)
         self.attempted: set[str] = set()
@@ -30,7 +31,9 @@ class TriageWorker:
     def __exit__(self, exc_type, exc, traceback):
         if self._thread is None:
             return
-        if exc_type is not None:
+        # An unfinished stage ends normally: the crashes it found are still reviewed.
+        failed = exc_type is not None and not issubclass(exc_type, (BudgetExpired, StageIncomplete))
+        if failed:
             self.pool.stopped.set()
         # Producers have joined. A final database scan cannot miss their last crash.
         self._producers_done.set()
@@ -46,20 +49,19 @@ class TriageWorker:
         return not self.pool.stopped.is_set() and (deadline is None or time.monotonic() < deadline)
 
     def _next(self):
-        from fbv3.triage import finding_id, finding_priority, finding_queue, needs_retriage
+        from fbv3.triage import crashed_versions, finding_id, finding_priority, finding_queue, needs_retriage
         previous = {record["id"]: record for record in self.store.triages()}
         candidates = []
-        for lg in self.groups:
-            for crashes in finding_queue(self.store, lg.name, skip_ids=self.attempted):
-                fid = finding_id(lg.name, crashes[0]["signature_short"])
+        for harness in crashed_versions(self.store):
+            for crashes in finding_queue(self.store, harness, skip_ids=self.attempted):
+                fid = finding_id(harness, crashes[0]["signature_short"])
                 saved = previous.get(fid, {})
                 if saved and not needs_retriage(saved):
                     continue
-                candidates.append((finding_priority(saved, crashes), crashes[0]["created_at"], fid, lg))
+                candidates.append((finding_priority(saved, crashes), crashes[0]["created_at"], fid, harness))
         return min(candidates, key=lambda row: row[:3]) if candidates else None
 
     def _consume(self):
-        from fbv3.budget import BudgetExpired, ProviderRefusal
         from fbv3.triage import TriageStage
         try:
             while self._available():
@@ -73,12 +75,12 @@ class TriageWorker:
                         return
                     self.store.crashes_changed.wait(1.0)
                     continue
-                _, _, fid, lg = candidate
+                _, _, fid, harness = candidate
                 self.attempted.add(fid)
                 stage = TriageStage(self.task, self.store, self.pool, **self.options)
                 try:
-                    with self.store.working("triage", "Verify " + fid, target=lg.name):
-                        stage.run(lg, only_id=fid)
+                    with self.store.working("triage", "Verify " + fid, target=harness.name):
+                        stage.run(harness, only_id=fid)
                     if stage.interrupted:
                         self.incomplete.append(f"{fid}: report triage did not finish")
                 except ProviderRefusal:

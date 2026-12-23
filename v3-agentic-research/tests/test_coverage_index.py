@@ -77,14 +77,14 @@ def test_exploration_gain_requires_new_code_instead_of_more_executions():
     from dataclasses import replace
     original = coverage.FunctionRow("parse", "/src/parser.c", 1, 90, 10,
         regions_total=12, regions_covered=5, branches_total=8, branches_covered=3,
-        uncovered_lines=(20, 45))
+        uncovered_starts=(20, 45))
     def state(row):
         return coverage.exploration_state([row])
     baseline = state(original)
     assert not coverage.exploration_gained(baseline, state(replace(original, execution_count=1000000)))
     assert not coverage.exploration_gained(baseline, state(replace(original, regions_covered=4, branches_covered=2)))
     assert coverage.exploration_gained(baseline, state(replace(original, branches_covered=4)))
-    assert coverage.exploration_gained(baseline, state(replace(original, uncovered_lines=(20,))))
+    assert coverage.exploration_gained(baseline, state(replace(original, uncovered_starts=(20,))))
     assert coverage.exploration_gained(baseline, baseline + state(replace(original, name="new_parser")))
 
 
@@ -98,7 +98,7 @@ def test_function_body_branch_feedback_merges_instantiations_and_excludes_macro_
     row, = coverage.parse_export({"data": [{"functions": [first, second]}]})
     assert (row.branches_covered, row.branches_total) == (2, 2)
     assert (row.regions_covered, row.regions_total) == (1, 2)
-    assert row.uncovered_lines == (20,)
+    assert row.uncovered_starts == (20,)
 
 
 def test_expanded_branches_keep_locations_and_distinct_compiled_instances(tmp_path):
@@ -115,7 +115,7 @@ def test_expanded_branches_keep_locations_and_distinct_compiled_instances(tmp_pa
     assert (row.expanded_branches_total,row.expanded_branches_covered) == (6,2)
     assert coverage.has_uncovered(row)
     evidence = coverage.exploration_evidence(row, max_branches=2)['expanded_coverage']
-    assert evidence['measured'] and not evidence['uncovered_branches_complete']
+    assert not evidence['uncovered_branches_complete']
     assert {(b['function'],b['side'],b['file_id']) for b in evidence['uncovered_branches']} == {
         ('one.c:parse','false',2), ('two.c:parse','true',2)}
     assert all(b['file']=='/src/macros.h' and b['start']==[5,2] for b in evidence['uncovered_branches'])
@@ -125,21 +125,13 @@ def test_expanded_branches_keep_locations_and_distinct_compiled_instances(tmp_pa
     assert coverage.exploration_evidence(restored)==coverage.exploration_evidence(row)
 
 
-def test_expanded_coverage_baseline_upgrade_is_not_a_gain():
+def test_macro_expansion_coverage_counts_as_new_code():
     from dataclasses import replace
-    old=coverage.FunctionRow('parse','/src/a.c',10,20,3,regions_total=1,regions_covered=1)
-    measured=replace(old,expansions_measured=True,expanded_regions_total=3,expanded_regions_covered=2,
-        expanded_branches_total=4,expanded_branches_covered=2)
-    before, baseline=coverage.exploration_state([old]),coverage.exploration_state([measured])
-    assert not coverage.exploration_gained(before,baseline)
-    combined=coverage.exploration_union(before,baseline)
-    assert combined==baseline
-    assert not coverage.exploration_gained(combined,before)
-    assert coverage.exploration_union(combined,before)==baseline
-    assert coverage.exploration_gained(combined,coverage.exploration_state([
-        replace(measured,expanded_branches_covered=3)]))
-    assert coverage.exploration_order(measured)<coverage.exploration_order(old)
-    assert not coverage.exploration_evidence(old)['expanded_coverage']['uncovered_branches_complete']
+    row=coverage.FunctionRow('parse','/src/a.c',10,20,3,regions_total=1,regions_covered=1,expanded_regions_total=3,
+        expanded_regions_covered=2,expanded_branches_total=4,expanded_branches_covered=2)
+    before, after=coverage.exploration_state([row]),coverage.exploration_state([replace(row,expanded_branches_covered=3)])
+    assert coverage.exploration_gained(before,after) and not coverage.exploration_gained(after,before)
+    assert coverage.exploration_union(after,before)==after==coverage.exploration_union(before,after)
 
 
 def test_harness_filter_uses_exact_files_and_entry_symbols():
@@ -171,9 +163,9 @@ def test_untaken_branch_side_can_share_a_line_with_executed_code(tmp_path):
         "name":"parse","count":5,"filenames":["/src/a.c"],
         "regions":[[1,1,4,1,5,0,0,0]],"branches":[[2,5,2,12,0,5,0,0,4]]}]}]}
     row, = coverage.parse_export(exported)
-    assert row.uncovered_lines == (2,) and location_hit(summarize(exported),{'file':'a.c','line':2})
+    assert row.uncovered_starts == (2,) and location_hit(summarize(exported),{'file':'a.c','line':2})
     evidence = coverage.exploration_evidence(row)
-    assert evidence['uncovered_lines_kind'] == 'uncovered_region_or_branch_start'
+    assert evidence['uncovered_starts_kind'] == 'uncovered_region_or_branch_start'
     assert evidence['uncovered_branches'] == [{'start':[2,5],'end':[2,12],'side':'true'}]
     assert evidence['uncovered_branches_complete']
     old = row.to_dict()
@@ -190,7 +182,6 @@ def test_the_export_script_is_bounded_and_isolated():
     assert 'remaining=2' in script and 'timeout -k 1 "$remaining"' in script
     assert "/ws/coverage/prof-a" in script and 'rm -rf "$prof"' in script
     assert 'LLVMFuzzerRunDriver' in script and '-runs=0' in script
-    assert "PATH=/ws/out/llvm" in script  # the tools that match the build
     assert "empty_input" in script  # always at least one profile
     assert 'llvm-profdata merge -num-threads=1' in script
     assert script.count('llvm-cov export -num-threads=1') == 2
@@ -238,6 +229,9 @@ class FakeWS:
 
     def exec(self, argv, *, timeout=600, **kw):
         return subprocess.CompletedProcess(argv, self.code, self.stdout, b"boom")
+
+    def path(self, relative):
+        return self.root / relative
 
     def to_host(self, path):
         if path.startswith("/src/"):
@@ -574,26 +568,6 @@ def test_a_demangler_that_loses_lines_keeps_the_mangled_names(tmp_path):
     assert sorted(r.name for r in demangle(WS(), rows)) == ["_ZNK1a", "_ZNK1b"]
 
 
-def test_integration_probe_forwards_demangler_stdin(tmp_path, monkeypatch):
-    from fbv3.harness.integrate import _OneOff
-    from fbv3.sandbox import docker
-    calls = []
-
-    def invoke(argv, **kwargs):
-        calls.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, 0, b"json11::Json::parse()\n", b"")
-
-    monkeypatch.setattr(docker, "run", invoke)
-    probe = _OneOff("builder", tmp_path, "probe-test")
-    try:
-        rows = [coverage.FunctionRow("_ZN6json114Json5parseEv", "/src/json11.cpp", 1, 9, 1)]
-        assert coverage.demangle(probe, rows)[0].name == "json11::Json::parse()"
-        assert "-i" in calls[0][0]
-        assert calls[0][1]["input"] == b"_ZN6json114Json5parseEv\n"
-    finally:
-        probe.cleanup()
-
-
 def test_frontier_workspace_forwards_cpp_symbols(tmp_path, monkeypatch):
     from fbv3.tools import server
     monkeypatch.setattr(server, "CTX", {"container": "ws", "ws_root": str(tmp_path),
@@ -690,7 +664,6 @@ def test_frontier_uses_recent_measured_index_and_explicit_refresh(tmp_path, monk
     monkeypatch.setattr(server, "CTX", {"ws_root": str(tmp_path), "coverage_bin": "bin",
         "union_corpus": "corpus", "function_index": str(index), "function_index_source": "coverage",
         "coverage_interval_s": 60})
-    monkeypatch.setattr(server, "_read_lines", lambda *args: "")
     calls = []
     def collect(*args, **kwargs):
         calls.append(True)
@@ -712,7 +685,7 @@ def test_frontier_uses_recent_measured_index_and_explicit_refresh(tmp_path, monk
 def test_frontier_keeps_functions_with_only_macro_branches_left(tmp_path, monkeypatch):
     from fbv3.tools import server
     row=coverage.FunctionRow('parse','/src/a.c',10,20,5,regions_total=1,regions_covered=1,
-        expansions_measured=True,expanded_branches_total=2,expanded_branches_covered=1,
+        expanded_branches_total=2,expanded_branches_covered=1,
         uncovered_expanded_branches=(('/src/detail/macros.h',3,2,3,8,1,'parse',1,0),))
     index=tmp_path/'index.json'
     coverage.write_index([row],index)

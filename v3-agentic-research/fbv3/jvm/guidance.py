@@ -12,7 +12,7 @@ import uuid
 from functools import cached_property
 from pathlib import Path
 
-from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, fault_format, input_coverage, read_input, recipe_sources, save, unclassified_exception
+from fbv3.jvm.evidence import bundle_manifest, coverage_xml, digest, fault, input_coverage, read_input, recipe_sources, save, unclassified_exception
 from fbv3.jvm.probe import execute, publish_input, response as probe_response
 from fbv3.citations import source_citation
 from fbv3.sandbox.workspace import container_to_host
@@ -75,9 +75,9 @@ class Ledger:
             self.require()
             self.rebuild_features()
             return
-        if previous:
-            for old in (Path(previous) / "shared/state/jvm-context" / self.identity,
-                        Path(previous) / "results/context/jvm"):
+        if previous:  # the same harness of the run this one continues
+            for old in (Path(previous) / "state/jvm-context" / self.identity,
+                        Path(previous).parent.parent / "results/context" / Path(previous).name):
                 if (old / "manifest.json").is_file() and json.loads((old / "manifest.json").read_text()) == runtime:
                     if self.root.exists():
                         raise ValueError("refusing to overwrite a partial JVM context ledger")
@@ -145,11 +145,10 @@ class Ledger:
         value = self.get("seeds", identifier)
         relative = container_to_host(self.workspace, value["witness"]).relative_to(self.canonical_root)
         saved = self.root / relative
-        from fbv3.jvm.seeding import _read
-        witness = json.loads(_read(self.root, saved, 4 * 1024 * 1024))
-        output = _read(self.root, saved.parent / "execution.log", 32 * 1024 * 1024)
-        decoded = fault(output.decode(errors="replace"), cfg.get("recipe", {}).get("target_class", ""),
-                        format=fault_format(cfg.get("recipe", {})))
+        from fbv3.jvm.evidence import read_saved
+        witness = json.loads(read_saved(self.root, saved, 4 * 1024 * 1024))
+        output = read_saved(self.root, saved.parent / "execution.log", 32 * 1024 * 1024)
+        decoded = fault(output.decode(errors="replace"), cfg.get("recipe", {}).get("target_class", ""))
         unknown = unclassified_exception(output.decode(errors="replace"), witness.get("exit_code")) if not decoded else None
         if (witness.get("runtime_sha256") != self.identity or witness.get("input_sha256") != identifier
                 or hashlib.sha256(output).hexdigest() != witness.get("log_sha256")
@@ -185,7 +184,7 @@ class Ledger:
                     or witness.get("branch_analysis_error") != value.get("branch_analysis_error")
                     or witness.get("unclassified_exception") != value.get("unclassified_exception")
                     or witness["coverage"] != value["coverage"]
-                    or witness["coverage"] != self.measured_coverage(saved.parent / "coverage.xml", witness["coverage"].get("format", ""))):
+                    or witness["coverage"] != self.measured_coverage(saved.parent / "coverage.xml")):
                 raise ValueError("retained JVM guidance witness changed")
             if "bytecode_branches" in value["coverage"]:
                 self.verify_branch_inventory(value["coverage"])
@@ -193,9 +192,9 @@ class Ledger:
                 previous = value["branch_upgrade"]
                 if not isinstance(previous, dict) or set(previous) != {"witness", "sha256"}:
                     raise ValueError("original JVM branch-upgrade witness changed")
-                from fbv3.jvm.seeding import _read
+                from fbv3.jvm.evidence import read_saved
                 old_path = self.root / container_to_host(self.workspace, previous["witness"]).relative_to(self.canonical_root)
-                raw = _read(self.root, old_path, 4 * 1024 * 1024)
+                raw = read_saved(self.root, old_path, 4 * 1024 * 1024)
                 old = json.loads(raw)
                 if (hashlib.sha256(raw).hexdigest() != previous["sha256"]
                         or old.get("runtime_sha256") != self.identity or old.get("input_sha256") != identifier
@@ -259,35 +258,33 @@ class Ledger:
             self._branch_cache = None
         return branches
 
-    def _measurement(self, xml, measurement_format="", *, include_records=True):
+    def _measurement(self, xml, *, include_records=True):
         from fbv3.jvm.coverage_report import selection
         # Repeated context queries often validate the same input. Re-hash the
         # XML on every read, but reuse its independently decoded content. Keep
         # only one bounded serialized value so callers cannot mutate the cache.
         sha = digest(xml)
-        cache_key = (sha, measurement_format)
         cached = self._coverage_cache
-        if cached and cached[0] == cache_key:
+        if cached and cached[0] == sha:
             coverage, methods = json.loads(cached[1])
         else:
-            from fbv3.jvm.evidence import INPUT_COVERAGE_FORMAT
             measured = coverage_xml(xml, Path(self.ctx["jvm"]["source"]), sources=self.sources,
-                                    covered_lines_only=measurement_format == INPUT_COVERAGE_FORMAT)
+                                    covered_lines_only=True)
             if measured["xml_sha256"] != sha:
                 raise ValueError("JVM coverage XML changed during measurement")
-            coverage = input_coverage(measured, measurement_format=measurement_format)
+            coverage = input_coverage(measured)
             methods = [{"name": row["name"], "file": row["file"]} for row in measured["methods"]]
             raw = json.dumps((coverage, methods), separators=(",", ":")).encode()
-            self._coverage_cache = (cache_key, raw) if len(raw) <= MAX_CACHED_COVERAGE_BYTES else None
+            self._coverage_cache = (sha, raw) if len(raw) <= MAX_CACHED_COVERAGE_BYTES else None
         if selected := selection(xml.parent / "coverage-classfiles.tsv"):
             coverage["classfile_selection"] = selected
         records = None
-        if branches := self._branch_measurement(xml.parent, methods, cache_key, include_records=include_records):
+        if branches := self._branch_measurement(xml.parent, methods, sha, include_records=include_records):
             coverage["bytecode_branches"], records = branches
         return coverage, records
 
-    def measured_coverage(self, xml, measurement_format=""):
-        return self._measurement(xml, measurement_format, include_records=False)[0]
+    def measured_coverage(self, xml):
+        return self._measurement(xml, include_records=False)[0]
 
     def branch_inventory(self, coverage):
         return self._branch_inventory(coverage, decode=True)
@@ -296,7 +293,6 @@ class Ledger:
         self._branch_inventory(coverage, decode=False)
 
     def _branch_inventory(self, coverage, *, decode):
-        from fbv3.jvm.branch_details import inventory_bytes
         identity = coverage.get("bytecode_branches", {}).get("inventory_sha256", "")
         if not re.fullmatch(r"[0-9a-f]{64}", identity):
             raise ValueError("input has no verified JVM bytecode edge inventory")
@@ -304,22 +300,9 @@ class Ledger:
         if not decode and digest(path) == identity:
             return None
         raw = path.read_bytes()
-        records = json.loads(raw)
-        # New inventories are already canonical. Retain compatibility with
-        # older files whose equivalent JSON was reformatted during delivery.
-        if hashlib.sha256(raw).hexdigest() != identity and hashlib.sha256(inventory_bytes(records)).hexdigest() != identity:
+        if hashlib.sha256(raw).hexdigest() != identity:
             raise ValueError("saved JVM branch inventory changed")
-        return records if decode else None
-
-    def branch_edge(self, seed_sha256, goal):
-        if (not isinstance(goal, dict) or set(goal) != {"kind", "edge_id"} or goal.get("kind") != "jvm_bytecode"
-                or not re.fullmatch(r"[0-9a-f]{64}", str(goal.get("edge_id", "")))):
-            raise ValueError("JVM branch_goal must copy a measured jvm_bytecode edge_id")
-        coverage = self.get("seeds", seed_sha256)["coverage"]
-        row = self._branch_record(coverage, goal["edge_id"])
-        if row is None:
-            raise ValueError("JVM branch_goal does not identify a measured edge")
-        return {"goal": goal, "record": row, "taken": row["id"] in coverage["bytecode_branches"]["covered_ids"]}
+        return json.loads(raw) if decode else None
 
     def _branch_record(self, coverage, edge_id):
         """Keep one checked edge, without retaining a complete large inventory."""
@@ -339,11 +322,16 @@ class Ledger:
         return row
 
     def branch_observation(self, seed_sha256, selected, goal):
-        observation = self.branch_edge(seed_sha256, goal)
-        row = observation["record"]
+        if (not isinstance(goal, dict) or set(goal) != {"kind", "edge_id"} or goal.get("kind") != "jvm_bytecode"
+                or not re.fullmatch(r"[0-9a-f]{64}", str(goal.get("edge_id", "")))):
+            raise ValueError("JVM branch_goal must copy a measured jvm_bytecode edge_id")
+        coverage = self.get("seeds", seed_sha256)["coverage"]
+        row = self._branch_record(coverage, goal["edge_id"])
+        if row is None:
+            raise ValueError("JVM branch_goal does not identify a measured edge")
         if row["file"] != selected["file"] or row["line"] != selected["line"]:
             raise ValueError("JVM branch_goal does not identify an edge at the target source location")
-        return observation
+        return {"goal": goal, "record": row, "taken": row["id"] in coverage["bytecode_branches"]["covered_ids"]}
 
     def rebuild_features(self):
         """Reconstruct the acceleration index only from independently checked XML."""
@@ -386,14 +374,13 @@ class Ledger:
                     self, context, trial["parent_sha256"], trial["output_sha256"]):
                 raise ValueError("saved JVM mutation branch observation changed")
         with sqlite3.connect(self.path) as db:
-            from fbv3.directed.conditions import verify as verify_conditions, initialize as initialize_conditions
+            from fbv3.directed.conditions import verify as verify_conditions
             for task, observation in verify_conditions(db, self.identity, contexts, seeds,
                     {row["id"]: row["context_id"] for row in mutators}):
                 root = contexts[task["root_context_id"]]
                 expected = {"parent_seed_sha256": root["seed_sha256"], **condition_observation(self, root, observation["seed_sha256"])}
                 if any(observation.get(k) is not v if type(v) is bool else observation.get(k) != v for k, v in expected.items()):
                     raise ValueError("saved JVM condition observation changed")
-            initialize_conditions(db)
             db.execute("DELETE FROM features")
             db.executemany("INSERT INTO features VALUES (?)", [(v,) for v in sorted(values)])
 
@@ -416,7 +403,7 @@ class Ledger:
         coverage = saved.get("coverage")
         if not coverage:
             raise ValueError("JVM probe has no intact JaCoCo coverage")
-        verified, records = self._measurement(path.parent / "coverage.xml", coverage.get("format", ""))
+        verified, records = self._measurement(path.parent / "coverage.xml")
         if coverage != verified:
             raise ValueError("JVM probe has no intact JaCoCo coverage")
         if records is not None:
@@ -433,8 +420,8 @@ class Ledger:
             upgrade = None
             if db.execute("SELECT 1 FROM seeds WHERE hash=?", (sha,)).fetchone():
                 previous = self.get("seeds", sha)
-                # A newly validated engine can add exact edges to old line-only
-                # evidence. Preserve the original witness and every ordinary
+                # A repeated execution can add exact edges when the branch
+                # analysis failed the first time. Preserve the original witness and every ordinary
                 # observation; nondeterministic repeated execution cannot replace it.
                 if ("bytecode_branches" in previous["coverage"] or "bytecode_branches" not in coverage
                         or ordinary_coverage(previous["coverage"]) != ordinary_coverage(coverage)):
@@ -442,8 +429,7 @@ class Ledger:
                 previous = self.find_seed(sha)
                 output = (path.parent / "execution.log").read_text(errors="replace")
                 cfg = self.ctx["jvm"]
-                observed = fault(output, cfg.get("recipe", {}).get("target_class", ""),
-                                 format=fault_format(cfg.get("recipe", {})))
+                observed = fault(output, cfg.get("recipe", {}).get("target_class", ""))
                 unknown = unclassified_exception(output, saved["exit_code"]) if not observed else None
                 if (observed != saved.get("fault") or unknown != saved.get("unclassified_exception")
                         or previous.get("fault") != observed or previous.get("exit_code") != saved["exit_code"]
@@ -525,11 +511,12 @@ class Ledger:
             engine_scheduling="jazzer_corpus")
         return counts
 
-    def publish(self, destination, summary=None):
-        """Publish a checked, portable ledger after its writers have stopped."""
+    def publish(self, run_dir, name, summary=None):
+        """Save a checked, portable copy as the run's context evidence of harness ``name``."""
         from fbv3.locks import file_lock
-        destination = Path(destination).absolute()
-        evidence = destination.relative_to(self.workspace.parent).as_posix()
+        evidence = "results/context/" + name
+        destination = Path(run_dir).absolute() / evidence
+        destination.parent.mkdir(parents=True, exist_ok=True)
         if (destination.is_symlink() or destination.exists() and not destination.is_dir()
                 or destination.resolve().is_relative_to(self.root.resolve())
                 or self.root.is_symlink() or any(path.is_symlink() for path in self.root.rglob("*"))):
@@ -561,10 +548,7 @@ def location(ctx, value):
     from fbv3.jvm.source_encoding import source as encoding
     cited = source_citation(Path(ctx["ws_root"]) / "src", value, encoding=encoding(ctx["jvm"].get("recipe", {})))[0]
     file, line = cited.rsplit(":", 1)
-    prefix = ctx["jvm"]["project"] + "/"
-    if not file.startswith(prefix):
-        raise ValueError("JVM context must name this project's source")
-    return {"file": file[len(prefix):], "line": int(line.split("-")[0])}
+    return {"file": file, "line": int(line.split("-")[0])}
 
 
 def hit(coverage, selected):
@@ -573,11 +557,8 @@ def hit(coverage, selected):
 
 
 def _edge_transition(ledger, context, parent, child):
-    # A saved source association belongs to its original measurement version.
-    # Later measurements may correct that line while retaining the exact edge.
-    anchor = ledger.branch_observation(context["seed_sha256"], context["location"], context["branch_goal"])
-    before = anchor if parent == context["seed_sha256"] else ledger.branch_edge(parent, context["branch_goal"])
-    after = before if child == parent else ledger.branch_edge(child, context["branch_goal"])
+    anchor, before, after = (ledger.branch_observation(seed, context["location"], context["branch_goal"])
+                             for seed in (context["seed_sha256"], parent, child))
     physical = ("id", "function", "file", "class_sha256", "instruction", "opcode", "edge", "destination", "kind")
     identity = tuple(anchor["record"].get(key) for key in physical)
     if any(tuple(value["record"].get(key) for key in physical) != identity for value in (before, after)):
@@ -636,21 +617,16 @@ def read_seed_cov(server, target="", input_path="", max_seeds=5, include_feature
             covered = set(coverage["bytecode_branches"]["covered_ids"])
             branches = {"kind": "jvm_bytecode", "records": [{**row, "covered": row["id"] in covered} for row in all_records[:128]],
                         "total": len(all_records), "truncated": len(all_records) > 128}
-        from fbv3.jvm.branch_tool import validated_engine
-        upgrade_available = ("bytecode_branches" not in coverage
-            and validated_engine((item.get("branch_analysis_error") or {}).get("engine_files")))
         out.append({"sha256": item["sha256"], "size": item["size"], "input_path": server._to_container(ledger.input(item["sha256"])),
             "witness": item["witness"], "evidence": evidence,
             **({"unclassified_exception": item["unclassified_exception"]} if item.get("unclassified_exception") else {}),
             **({"branch_analysis_error": item["branch_analysis_error"]} if "branch_analysis_error" in item else {}),
-            **({"branch_upgrade_available": True} if upgrade_available else {}),
             **({"target_branches": branches} if branches is not None else {}),
             **({"target_line_reached": hit(coverage, selected)} if selected else {})})
     return {"ok": True, "identity": ledger.identity, "seeds": out,
             "note": "Default evidence includes bounded method names and covered source lines within five lines of the target. "
                     "Use include_features=true for all covered features or read the retained coverage_json for the complete source inventory. "
                     "Validated engines also expose exact outgoing bytecode edge IDs in target_branches. "
-                    "If branch_upgrade_available is true, run jvm_probe on that input to obtain fresh precise evidence. "
                     "bytecode_context shows a bounded original instruction window; it is not a symbolic stack proof. "
                     "Source-level true/false polarity and call order remain unproven."}
 

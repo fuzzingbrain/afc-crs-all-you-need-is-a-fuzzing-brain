@@ -172,15 +172,11 @@ def _select(root: Path, finding_id: str) -> Path:
 def saved_fault(finding: Path) -> dict:
     expected = _read(finding / "crash.json") if (finding / "crash.json").is_file() else {}
     if (expected.get("crash_class") in {"stack-buffer-overflow", "stack-buffer-underflow"}
-            or str(expected.get("crash_class", "")).startswith(("com.code_intelligence.jazzer.api.FuzzerSecurityIssue", "jvm-property:"))) and (finding / "sanitizer.log").is_file():
+            or str(expected.get("crash_class", "")).startswith("com.code_intelligence.jazzer.api.FuzzerSecurityIssue")) and (finding / "sanitizer.log").is_file():
         expected["output_tail"] = (finding / "sanitizer.log").read_text(errors="replace")
-    if expected.get("cycle") and "recursion_locations" not in expected and (finding / "sanitizer.log").is_file():
-        from fbv3.fuzz.signature import recursion_locations
-        expected["recursion_locations"] = sorted(recursion_locations({**expected,
-            "output_tail": (finding / "sanitizer.log").read_text(errors="replace")}))
     if not expected.get("top_frames"):
         original = (finding / "sanitizer.log").read_text(errors="replace")
-        signature = compute_signature(original, jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
+        signature = compute_signature(original)
         expected = {**expected, "crash_class": signature.crash_class, "top_frames": list(signature.frames), "output_tail": original}
     if not expected.get("crash_class") or not expected.get("top_frames"):
         raise ConfigError("the report has no located sanitizer fault to compare")
@@ -209,12 +205,14 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
     record = _read(finding / "triage.json")
     recipe = _read(finding / "build_recipe.json")
     manifest_path = finding.parent.parent / "environment/manifest.json"
-    environment = record.get("verification_environment") or _read(manifest_path)
+    environment = record.get("verification_environment") or {}
     artifact = finding / "crash_input.bin"
     if not artifact.is_file() or (record.get("input_sha256") and triage.sha256(artifact, deadline=deadline) != record["input_sha256"]):
         raise ConfigError("the saved crash input is missing or its SHA-256 does not match")
     expected = saved_fault(finding)
-    saved = environment["runner" if harness else "toolchain"]
+    saved = environment.get("runner" if harness else "toolchain")
+    if not saved:
+        raise ConfigError("the finding does not name the image it was found in")
     if image:
         actual = triage._image_ref(image, deadline=deadline) if deadline is not None else triage._image_ref(image)
         if not actual.get("id"):

@@ -24,7 +24,6 @@ logger = logging.getLogger(__name__)
 
 SCRIPT = """
 set -e
-export PATH=/ws/out/llvm:$PATH
 nm --defined-only -t x "{binary}" 2>/dev/null | awk '$2 ~ /^[TtWw]$/ && NF >= 3 {{print "0x"$1"\\t"$3}}' \
   | sort -u -k2,2 > /tmp/fbv3_syms
 cut -f1 /tmp/fbv3_syms | llvm-symbolizer --obj="{binary}" --functions=linkage --output-style=LLVM \
@@ -99,4 +98,6 @@ def linked_functions(ws, *, binary: str, timeout_s: int = 600) -> tuple[list[Fun
         rows[key] = FunctionRow(name, file, line, end, 0)
     if not rows:
         return [], "no project functions with debug info were found in the binary"
+    from fbv3.fuzz.written_names import add_written_names
+    add_written_names(rows.values(), ws.path("src"))
     return list(rows.values()), ""

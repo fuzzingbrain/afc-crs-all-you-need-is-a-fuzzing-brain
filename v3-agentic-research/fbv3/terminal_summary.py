@@ -71,7 +71,7 @@ def data(summary: dict) -> dict:
     work = {"verification": sum(states.get(key, 0) for key in ("pending_verify", "verifying")),
             "poc": sum(states.get(key, 0) for key in ("pending_poc", "generating_poc", "poc_failed")),
             "functions": sum(max(0, int(group.get("functions_queued") or 0) - int(group.get("functions_analysed") or 0))
-                             for group in summary.get("logic_groups") or []),
+                             for group in summary.get("harness_runs") or []),
             "harnesses": sum(item.get("status") in ("failed", "deferred") for item in summary.get("harnesses") or []),
             "triage": untriaged + sum(needs_retriage(finding) for finding in findings),
             "raw_inputs": (summary.get("raw_crashes") or {}).get("pending", 0)}
@@ -86,14 +86,13 @@ def data(summary: dict) -> dict:
                     "lgs": [{"name": str(lg.get("name") or ""), "entry_functions": [str(name) for name in lg.get("entry_functions") or []]}
                             for lg in found.get("lgs") or [] if isinstance(lg, dict)]}
     targets = []
-    for group in summary.get("logic_groups") or []:
+    for group in summary.get("harness_runs") or []:
         covered = group.get("coverage_final") or group.get("coverage_initial") or {}
         total = covered.get("functions_total", (group.get("coverage_initial") or {}).get("functions_total"))
-        targets.append({"name": group.get("lg") or "", "analysed": group.get("functions_analysed", 0),
+        targets.append({"name": group.get("harness") or "", "analysed": group.get("functions_analysed", 0),
                         "planned": group.get("functions_queued"), "reused": group.get("functions_reused", 0),
                         "functions_covered": covered.get("functions_covered"), "functions_total": total,
                         "branches_covered": covered.get("branches_covered"), "branches_total": covered.get("branches_total"),
-                        "expanded_functions_measured": covered.get("expanded_functions_measured"),
                         "expanded_branches_covered": covered.get("expanded_branches_covered"),
                         "expanded_branches_total": covered.get("expanded_branches_total"),
                         "coverage_comparison": group.get("coverage_comparison") or {},
@@ -202,7 +201,7 @@ def render(summary: dict, *, width: int | None = None) -> str:
             if target.get("branches_total"):
                 lines.append(_clean(target["name"]) + ": function-body branches " + ratio(
                     target.get("branches_covered"), target["branches_total"]) + " taken.")
-            if target.get("expanded_functions_measured") and target.get("expanded_branches_total"):
+            if target.get("expanded_branches_total"):
                 lines.append(_clean(target["name"]) + ": expanded branches " + ratio(
                     target.get("expanded_branches_covered"), target["expanded_branches_total"]) + " taken.")
             if context := target.get("context_guidance"):

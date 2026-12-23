@@ -7,7 +7,8 @@ from test_replay import saved_report
 def prepared(tmp_path):
     root, dest, image = saved_report(tmp_path)
     record = replay._read(dest / "triage.json")
-    record.update(lg="f", status="needs_review", project="lib", report="results/findings/f/report.md")
+    record.update(harness="f", status="needs_review", project="lib", report="results/findings/f/report.md",
+                  evidence_packaging={"complete": True})
     triage._json(dest / "triage.json", record)
     (dest / "report.md").write_text("# Saved finding\n")
     store = Store(root)
@@ -47,7 +48,7 @@ def test_published_complete_finding_finishes_the_database_update(tmp_path):
 
 def test_explicit_report_refresh_rewrites_unchanged_finding_metadata(tmp_path, monkeypatch):
     root, dest, record, store = prepared(tmp_path)
-    crash_id, _ = store.add_crash("f", "heap-buffer-overflow|parse@parse.c:42", "sig",
+    crash_id, _ = store.add_crash("f", 1, "heap-buffer-overflow|parse@parse.c:42", "sig",
         artifact=str(dest / "crash_input.bin"), crash_class="heap-buffer-overflow")
     record["crash_ids"] = [crash_id]
     store.set_triage("f", "f", record["status"], record)

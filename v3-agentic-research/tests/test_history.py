@@ -49,11 +49,3 @@ def test_history_is_available_in_a_selected_export(tmp_path):
     assert result["finding_id"] == "f-one"
     assert [r["revision"] for r in result["revisions"]] == ["older", "current"]
     assert "unrelated" not in json.dumps(result)
-
-
-def test_old_reports_without_revision_metadata_still_work(tmp_path):
-    root = tmp_path / "run"
-    saved(root)
-    (root / "results/history/older/revision.json").unlink()
-    result = history.inspect_history(root / "results/findings/f-one", diff=True)
-    assert result["revisions"][0]["cause"] == "legacy revision"

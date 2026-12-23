@@ -21,7 +21,6 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
     root = run_dir.resolve()
     if not (root / "fbv3.sqlite").is_file():
         raise ConfigError(f"no run found in {root}")
-    old = report.load(root)
     store = Store(root)
     try:
         rows = store._rows("SELECT * FROM runs ORDER BY started_at DESC LIMIT 1")
@@ -34,81 +33,35 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
                               "If its orchestrator exited or the host restarted, run " + recover + " before resuming")
         data = json.loads(rows[0]["task"])
         original = Task.from_dict(data)
-        if original.language in ("java", "jvm"):
-            from fbv3.jvm.continuation import prepare as prepare_jvm
-            return prepare_jvm(root, rows[0], targets=targets, overrides=overrides, output=output,
-                duration=duration, budget=budget, mode=mode, backend=backend,
-                no_triage=no_triage, restart=restart)
         source = root / "shared/src"
         if not source.is_dir():
             raise ConfigError("the saved source snapshot is missing")
-        if restart and ("integrate" not in original.stages or targets):
-            raise ConfigError("--restart needs a source integration run and cannot be combined with --target")
-        metadata = {p.name: {"target": p.name, "binary": p.binary, "sanitizer": p.sanitizer,
-                            "entries": p.entries, "notes": p.description} for p in original.prebuilt}
-        metadata.update({h["target"]: h for h in store.harnesses()
-                         if h["status"] in ("accepted", "accepted_unreviewed", "gate_only", "integrated")})
-        from fbv3.threat_model_discovery import targets as lg_targets
-        saved_lgs = lg_targets(original)
-        target_context = {target.slug(): target for target in saved_lgs}
-        if saved_lgs:
-            target_context["integrate"] = saved_lgs[0]
-        for name, info in metadata.items():
-            target = target_context.get(name)
-            if target is not None:
-                if not info.get("entries"):
-                    info["entries"] = list(dict.fromkeys((target.function, *target.entries)))
-                if not info.get("description"):
-                    info["description"] = target.description
-        for group in old.get("logic_groups", []):
-            metadata[group["lg"]] = {**metadata.get(group["lg"], {}), **group}
-        # An improved harness supersedes the integrator's initial binary.
-        if "integrate" not in (targets or []) and any(name != "integrate" and info.get("binary") for name, info in metadata.items()):
-            metadata.pop("integrate", None)
-        selected = set() if restart else set(targets or metadata)
-        unknown = selected - metadata.keys()
+        if restart and ("harness" not in original.stages or targets):
+            raise ConfigError("--restart needs a run that wrote harnesses and cannot be combined with --target")
+        saved = {h.name: h for h in store.harnesses() if h.usable}
+        selected = set() if restart else set(targets or saved)
+        unknown = selected - saved.keys()
         if unknown:
             raise ConfigError("unknown saved target(s): " + ", ".join(sorted(unknown)))
         prebuilt = []
         for name in sorted(selected):
-            info = metadata[name]
-            directory = (root / "lg" / name).resolve()
-            if not directory.is_relative_to(root):
-                raise ConfigError(f"invalid saved logic group: {name}")
-            binary = info.get("binary") or ""
-            if not binary or Path(binary).name != binary:
-                continue
-            builds = info.get("builds") or {}
-            sanitizer = info.get("sanitizer") or original.directed.sanitizer
-            runtime = directory / "out/address"
-            if not (runtime / binary).is_file() and builds.get(sanitizer):
-                runtime = store.resolve_saved_path(builds[sanitizer])
-            if not (runtime / binary).is_file():
+            harness = saved[name]
+            if not (harness.runtime_out / harness.binary).is_file():
                 if targets:
                     raise ConfigError(f"the saved build is missing for {name}")
                 continue
-            coverage = directory / "out/coverage"
-            if not (coverage / binary).is_file() and builds.get("coverage"):
-                coverage = store.resolve_saved_path(builds["coverage"])
-            from fbv3.harness.sources import saved_sources
-            harness = [str(p) for p in saved_sources(directory / "harness")]
-            harness_root = str(directory / "harness") if harness else ""
-            if not harness and info.get("source_path"):
-                candidate = store.resolve_saved_path(info["source_path"])
-                if candidate.is_file():
-                    harness = [str(candidate)]
-            corpora = [str(p) for p in (directory / "fuzz/global/corpus",
-                                       root / "shared/final" / name / "corpus") if p.is_dir()]
-            recipe = directory / "build.sh"
-            if not recipe.is_file():
-                recipe = root / "shared/final" / name / "build.sh"
-            prebuilt.append(dict(name=name, binary=binary, asan_out=str(runtime),
-                coverage_out=str(coverage) if (coverage / binary).is_file() else "", source_dir=str(source),
-                build_recipe=str(recipe) if recipe.is_file() and recipe.resolve().is_relative_to(root) else "",
-                harness_sources=harness, harness_root=harness_root, corpus_dirs=corpora, entries=info.get("entries") or [],
-                description=info.get("description") or info.get("notes") or "", sanitizer=sanitizer,
-                engine=original.engine))
-        restart = restart or (not prebuilt and not targets and "integrate" in original.stages)
+            coverage, version = harness.coverage_out, harness.used
+            corpora = [str(p) for p in (root / "harnesses" / name / "fuzz/global/corpus",
+                                        root / "shared/final" / name / "corpus") if p.is_dir()]
+            install = root / "shared/final" / name / "install.sh"
+            prebuilt.append(dict(name=name, binary=harness.binary, asan_out=str(harness.runtime_out),
+                coverage_out=str(coverage) if coverage and (coverage / harness.binary).is_file() else "",
+                source_dir=str(source), build_recipe=version.recipe if version.recipe and Path(version.recipe).is_file() else "",
+                install_script=str(install) if install.is_file() else "", image=version.image, build_image=version.build_image,
+                harness_sources=[str(p) for p in version.sources], harness_root=version.source_root,
+                corpus_dirs=corpora, entries=list(harness.entries), description=harness.description,
+                sanitizer=harness.sanitizer))
+        restart = restart or (not prebuilt and not targets and "harness" in original.stages)
         if not prebuilt and not restart:
             raise ConfigError("this run has no preserved usable build; start a new source scan")
         destination = Path(output).resolve() if output else root.with_name(root.name + "-continue-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime()))
@@ -118,23 +71,10 @@ def prepare(run_dir: Path, *, targets: list[str] | None = None, overrides=(), ou
                     parent_run_dir="" if restart else str(root), output=str(destination),
                     stages=["directed"], lgs=[], prebuilt=prebuilt, source_dir=str(source),
                     repository_submodules={},
-                    builder_image=original.builder_image or original.integrate.base_image)
+                    builder_image="", runner_image="")
         if restart:
             data.update(stages=list(original.stages), lgs=list(original.lgs), prebuilt=[],
                         builder_image=original.builder_image)
-            from fbv3.harness.integrate import read_initial_build
-            candidates = [p for pattern in ("*/out/build.json", "*/out/harness.json", "*/out/last_build.json", "*/out/build_attempt.json")
-                          for p in (root / "shared/sessions").glob(pattern)
-                          if p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(root)]
-            draft = ""
-            for candidate in sorted(candidates, key=lambda p: p.stat().st_mtime_ns, reverse=True):
-                try:
-                    read_initial_build(candidate)
-                except ConfigError:
-                    continue
-                draft = str(candidate)
-                break
-            data.setdefault("integrate", {})["initial_build"] = draft
         data.setdefault("limits", {})["wall_time_seconds"] = _budget_seconds(budget)
         data.setdefault("directed", {})["corpus_dirs"] = []
         if duration is not None:
@@ -183,9 +123,9 @@ def import_pending(task: Task, store: Store, groups, *, deadline=None, stopped=N
         names = {group.name for group in groups}
         pending = [dict(row) for row in previous.execute(
             "SELECT * FROM vhs WHERE status IN ('pending_verify','verifying','pending_poc','generating_poc','poc_failed') "
-            "ORDER BY created_at,id") if row["lg"] in names]
+            "ORDER BY created_at,id") if row["harness"] in names]
         origin = previous.execute("SELECT value FROM run_metadata WHERE key='original_directory'").fetchone()
-        original = origin[0] if origin else str(root)
+        original = origin[0]
         completed = []
         from fbv3.directed.assessment import read as read_assessment
         for row in previous.execute(
@@ -216,7 +156,7 @@ def import_pending(task: Task, store: Store, groups, *, deadline=None, stopped=N
             ancestors = {}
         for group in groups:
             remaining_timeout(1, deadline, stopped)
-            if compatible(root / "lg" / group.name, Path(group.asan_out), "address", group.binary, deadline=deadline):
+            if compatible(root / "harnesses" / group.name, group.runtime_out, "address", group.binary, deadline=deadline):
                 prefix = group.name + "/"
                 names = {subject.removeprefix(prefix) for subject in completed if subject and subject.startswith(prefix)}
                 names.update(str(name) for name in ancestors.get(group.name, []))
@@ -228,17 +168,17 @@ def import_pending(task: Task, store: Store, groups, *, deadline=None, stopped=N
               "sink_code", "sink_line")
     for row in pending:
         remaining_timeout(1, deadline, stopped)
-        identifier = store.create_vh(row["lg"], **{key: row.get(key) for key in fields})
+        identifier = store.create_vh(row["harness"], **{key: row.get(key) for key in fields})
         store.update_vh(identifier, evidence=row.get("evidence") or "",
                         verification_notes=row.get("verification_notes") or "",
                         poc_guidance=row.get("poc_guidance") or "")
         origin = {"parent_run_id": task.parent_run_id, "parent_vh_id": row["id"],
-                  "parent_status": row["status"], "vh_id": identifier, "lg": row["lg"], "record": row}
+                  "parent_status": row["status"], "vh_id": identifier, "harness": row["harness"], "record": row}
         imported.append(origin)
         store.emit("vh_continued", **{key: origin[key] for key in origin if key != "record"})
     coverage = _preserve_coverage(root, Path(store.run_dir), groups, deadline=deadline, stopped=stopped) if source_unchanged else {}
     for name, metadata in coverage.items():
-        store.emit("coverage_continued", lg=name, **metadata)
+        store.emit("coverage_continued", harness=name, **metadata)
         logger.info("%s: retained measured LLVM coverage from the previous run", name)
     record = {"parent_run_id": task.parent_run_id, "parent_run_dir": str(root), "hypotheses": imported,
               "source_unchanged": source_unchanged, "assessment_version": 1,
@@ -262,26 +202,26 @@ def _preserve_coverage(root: Path, destination: Path, groups, *, deadline=None, 
     for group in groups:
         remaining_timeout(1, deadline, stopped)
         temporary = ""
-        if not getattr(group, "coverage_out", None) or Path(group.name).name != group.name or Path(group.binary).name != group.binary:
+        if not group.coverage_out or Path(group.name).name != group.name or Path(group.binary).name != group.binary:
             continue
         try:
-            prior = root / "lg" / group.name / "out/coverage" / group.binary
+            prior = root / "harnesses" / group.name / "out/coverage" / group.binary
             current = Path(group.coverage_out) / group.binary
             if not prior.is_file() or prior.is_symlink() or not prior.resolve().is_relative_to(root) or not current.is_file():
                 continue
             binary_sha = sha256(prior, deadline=deadline)
             if sha256(current, deadline=deadline) != binary_sha:
                 continue
-            runtime_sha = compatible(root / "lg" / group.name, Path(group.coverage_out), "coverage", group.binary, deadline=deadline)
+            runtime_sha = compatible(root / "harnesses" / group.name, Path(group.coverage_out), "coverage", group.binary, deadline=deadline)
             if runtime_sha is None:
                 continue
             key = measurement_key("/ws/out/coverage/" + group.binary, "/ws/fuzz/global/corpus")
             prefix = "profile-" + key
             name = prefix + "-" + binary_sha + ".profdata"
-            source = root / "lg" / group.name / "coverage" / name
+            source = root / "harnesses" / group.name / "coverage" / name
             if not source.is_file() or source.is_symlink() or not source.resolve().is_relative_to(root):
                 continue
-            target = destination / "lg" / group.name / "coverage" / name
+            target = destination / "harnesses" / group.name / "coverage" / name
             if not target.resolve().is_relative_to(destination.resolve()):
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -296,7 +236,7 @@ def _preserve_coverage(root: Path, destination: Path, groups, *, deadline=None, 
             temporary = ""
             atomic_text(target.parent / (prefix + ".current"), binary_sha + "\n")
             from fbv3.fuzz.corpus_history import stage as stage_corpus_history
-            history = stage_corpus_history(root / "lg" / group.name, target.parent,
+            history = stage_corpus_history(root / "harnesses" / group.name, target.parent,
                                            run_root=root, key=key, identity=binary_sha)
             retained[group.name] = {"binary_sha256": binary_sha, "runtime_sha256": runtime_sha, "profile_sha256": profile_sha,
                                     "profile": str(target.relative_to(destination)), "parent_profile": str(source), **history}
@@ -320,7 +260,7 @@ def _preserve_lgs(root: Path, destination: Path, task: Task, groups) -> None:
         return
     names = {group.name for group in groups}
     lgs = [lg for lg in (saved.get("lgs") if isinstance(saved, dict) else None) or []
-           if isinstance(lg, dict) and lg.get("lg") in names]
+           if isinstance(lg, dict) and lg.get("harness") in names]
     atomic_text(destination / "results/threat_model/lgs.json", json.dumps({
         "project": task.project, "method": saved.get("method", ""), "source": "continued",
         "parent_run_id": task.parent_run_id, "status": "completed", "end_reason": "", "lgs": lgs,
@@ -339,32 +279,14 @@ def command(args) -> int:
         print(json.dumps(task.to_dict(), indent=2))
         return 0
     deadline = time.monotonic() + task.limits.wall_time_seconds if task.limits.wall_time_seconds else None
-    jvm = task.language in ("java", "jvm")
-    manifest = Path(args.run_dir) / "results/environment/manifest.json"
-    if not manifest.is_file():
-        manifest = Path(args.run_dir) / "results/runtime-environment.json"
-    if manifest.is_file():
-        from fbv3.triage import resolve_image
-        environment = json.loads(manifest.read_text())
-        if (environment.get("format") == "fbv3-runtime-environment-v1" and not environment.get("complete")
-                and not task.triage.allow_image_change):
-            raise ConfigError("the saved scan has incomplete Docker image identities; start a new source scan "
-                              "or explicitly select the current environment with --set triage.allow_image_change=true")
-        task.builder_image = resolve_image(environment["toolchain"],
-            (task.jvm.build_image or task.builder_image) if jvm else task.builder_image,
-            allow_change=task.triage.allow_image_change, deadline=deadline)["reference"]
-        if "integrate" in task.stages:
-            task.integrate.base_image = task.builder_image
-        task.runner_image = resolve_image(environment["runner"], task.jvm.image if jvm else task.runner_image,
-            allow_change=task.triage.allow_image_change, deadline=deadline)["reference"]
-        if jvm:
-            task.jvm.build_image, task.jvm.image = task.builder_image, task.runner_image
-    if jvm:
-        from fbv3.jvm.runner import run
-        summary = run(task, deadline=deadline)
-        print(report.render(summary))
-        print("\nrun directory: " + summary["run_dir"])
-        return 0 if summary["status"] == "completed" else 1
+    from fbv3.provenance import saved_images
+    from fbv3.triage import _image_ref, resolve_image
+    saved = saved_images(Path(args.run_dir))
+    for target in task.prebuilt:
+        for name, replacement in (("image", task.runner_image), ("build_image", task.builder_image)):
+            if wanted := getattr(target, name):
+                setattr(target, name, resolve_image(saved.get(wanted) or _image_ref(wanted), replacement or wanted,
+                    allow_change=task.triage.allow_image_change, deadline=deadline)["reference"])
     check = preflight(task, deadline=deadline)
     print("preflight:\n" + check.text())
     if not check.ok:
@@ -379,11 +301,11 @@ def command(args) -> int:
 def add_command(sub) -> None:
     parser = sub.add_parser("resume", help="continue a finished hunt in a new run using its saved builds and corpus")
     parser.add_argument("run_dir")
-    parser.add_argument("--target", action="append", default=[], help="saved logic group to continue (repeatable; default all)")
-    parser.add_argument("--restart", action="store_true", help="restart source integration from the latest saved build draft")
+    parser.add_argument("--target", action="append", default=[], help="saved harness to continue (repeatable; default all)")
+    parser.add_argument("--restart", action="store_true", help="write the harnesses anew from the saved source and LGs")
     parser.add_argument("--duration", type=int, help="fuzzing seconds per target")
     parser.add_argument("--budget", type=float, default=20, metavar="MINUTES")
-    parser.add_argument("--mode", choices=("directed", "legacy", "baseline"))
+    parser.add_argument("--mode", choices=("directed", "baseline"))
     parser.add_argument("--backend", choices=("claude", "codex", "local"))
     from fbv3.cli import add_local_args
     add_local_args(parser)

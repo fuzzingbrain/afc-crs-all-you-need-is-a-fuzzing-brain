@@ -38,19 +38,12 @@ def _jvm(server):
     return server.CTX.get("language") in ("java", "jvm") and bool(server.CTX.get("jvm"))
 
 
-def _file(server, filename, *, indexed=False):
-    name = filename.removeprefix("/src/")
-    # JVM context locations are already relative to the project snapshot;
-    # compiled function and callsite identities include the workspace project.
-    # Removing a prefix from both aliases e.g. okio/src and src incorrectly.
-    if _jvm(server) and indexed:
-        project = server.CTX["jvm"].get("project", "")
-        return name.removeprefix(project + "/") if project else name
-    return name
+def _file(filename):
+    return filename.removeprefix("/src/")
 
 
-def within(server, location, function):
-    return (_file(server, location["file"]) == _file(server, function["file"], indexed=True)
+def within(location, function):
+    return (_file(location["file"]) == _file(function["file"])
             and function["line"] <= location["line"] <= function["end_line"])
 
 
@@ -58,7 +51,7 @@ def queue_condition(server, context_id, function, source_file=""):
     ledger, _, context, _ = adapter(server)
     body = context(context_id)
     row = indexed(server, function, source_file)
-    if not within(server, body["location"], row):
+    if not within(body["location"], row):
         raise ValueError("context target must lie in the selected indexed function")
     queue = ConditionQueue(ledger.path, ledger.identity).initialize()
     task = queue.definition(context_id=context_id, root_context_id=context_id, function=row,
@@ -102,7 +95,7 @@ def _callsite(server, function, callee, requested):
     else:
         location_api = native
     location = _location(server, location_api, requested)
-    if not within(server, location, function):
+    if not within(location, function):
         raise ValueError("callee callsite is outside the parent function")
     result = graph(server, function["name"], function["file"], 1)
     def matches(value, expected):
@@ -110,13 +103,13 @@ def _callsite(server, function, callee, requested):
         # alone can also identify a function in another translation unit.
         if isinstance(value, (list, tuple)):
             return (len(value) == 3 and value[0] == expected["name"]
-                    and _file(server, value[1], indexed=True) == _file(server, expected["file"], indexed=True)
+                    and _file(value[1]) == _file(expected["file"])
                     and value[2] == expected["line"])
         return value == expected["name"]
     for edge in result.get("edges", []):
         observed = _location(server, location_api, edge["callsite"])
         if (matches(edge["caller"], function) and matches(edge["callee"], callee)
-                and observed["line"] == location["line"] and _file(server, observed["file"]) == _file(server, location["file"])):
+                and observed["line"] == location["line"] and _file(observed["file"]) == _file(location["file"])):
             return edge["callsite"]
     raise ValueError("callee and callsite are not an indexed candidate edge")
 
@@ -148,12 +141,9 @@ def submit_condition_analysis(server, task_id, paths):
             depth += 1
         target = item.get("target", "")
         location = _location(server, api, target)
-        if not within(server, location, function):
+        if not within(location, function):
             raise ValueError("condition target is outside its indexed function")
         call_path = [row["file"] + ":" + str(row["line"]) for row in parent.get("call_path", [])]
-        if api is not native:
-            project = server.CTX["jvm"]["project"]
-            call_path = [project + "/" + row for row in call_path]
         call_path = list(dict.fromkeys([*call_path, *([callsite] if callsite else []), target]))[-32:]
         result = api.submit_context(server, target, condition, description, task["seed_sha256"], call_path,
                                     citations, "key_condition", task["context_id"], None)

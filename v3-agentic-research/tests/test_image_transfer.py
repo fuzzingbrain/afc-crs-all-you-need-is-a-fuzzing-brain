@@ -27,7 +27,7 @@ def archive(path, tags):
 
 def environment(tmp_path, monkeypatch):
     root = tmp_path / "report"
-    triage._json(root / "results/environment/manifest.json", {"toolchain": IDENTITY, "runner": IDENTITY})
+    triage._json(root / "results/findings/f/triage.json", {"id": "f", "verification_environment": {"toolchain": IDENTITY, "runner": IDENTITY}})
     installed, calls = {}, []
     monkeypatch.setattr(triage, "resolve_image", lambda *a, **k: dict(IDENTITY))
     monkeypatch.setattr(triage, "_image_ref", lambda ref, **k: installed.get(ref, {}))
@@ -57,16 +57,13 @@ def test_exact_images_are_deduplicated_saved_and_verified_after_load(tmp_path, m
 
 def test_clean_run_images_do_not_require_a_finding(tmp_path, monkeypatch):
     root, _, calls = environment(tmp_path, monkeypatch)
-    (root / "results/environment/manifest.json").unlink()
-    triage._json(root / "results/runtime-environment.json", {
-        "format": "fbv3-runtime-environment-v1", "complete": True,
-        "toolchain": IDENTITY, "runner": IDENTITY})
+    (root / "results/findings/f/triage.json").unlink()
+    triage._json(root / "results/runtime-environment.json", {"format": "fbv3-runtime-environment-v2", "images": {"image": IDENTITY}})
     result = transfer.export_images(root, output=tmp_path / "images", compression="none")
     assert len(result["images"]) == 1 and calls[-1][0] == "save"
     triage._json(root / "results/runtime-environment.json", {
-        "format": "fbv3-runtime-environment-v1", "complete": False,
-        "toolchain": IDENTITY, "runner": IDENTITY})
-    with pytest.raises(ConfigError, match="complete recorded"):
+        "format": "fbv3-runtime-environment-v2", "images": {"image": {"requested": "image"}}})
+    with pytest.raises(ConfigError, match="no exact"):
         transfer.export_images(root, output=tmp_path / "incomplete", compression="none")
 
 

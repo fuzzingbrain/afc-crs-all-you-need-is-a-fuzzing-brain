@@ -11,7 +11,7 @@ import pytest
 
 from fbv3.config import AgentsConfig, RoleConfig
 from fbv3.runtime.pool import AgentPool
-from fbv3.runtime.session import SessionResult
+from fbv3.runtime.session import Conversation, SessionResult
 from fbv3.budget import ProviderRefusal
 
 
@@ -333,3 +333,28 @@ def test_stopping_the_pool_ends_the_wait_for_a_local_slot():
         assert not waiter.is_alive() and len(results) == 1 and FakeSession.calls == []
     finally:
         p._local.release()
+
+
+def test_a_started_conversation_stays_on_its_backend_and_never_falls_back():
+    p, _ = pool()
+    FakeSession.script = {("finder", "claude"): ["error"]}
+    chat = Conversation(backend="claude", model="opus", history_id="chat-1", work_dir="/tmp/w")
+    result = go(p, conversation=chat)
+    assert result.backend == "claude" and {backend for _, backend in FakeSession.calls} == {"claude"}
+
+
+@pytest.mark.parametrize("configured,reported,expected", [(0, 131072, 131072), (0, None, 16384), (32768, 131072, 32768)])
+def test_local_sessions_fill_the_servers_context_unless_a_limit_is_set(monkeypatch, configured, reported, expected):
+    from fbv3.config import LocalModelConfig
+    from fbv3.runtime import local_api
+    asked = []
+    monkeypatch.setattr(local_api, "server_info", lambda url: asked.append(url) or (
+        {"context_tokens": reported} if reported else {}))
+    cfg = AgentsConfig(roles={"finder": RoleConfig("local")}, local=LocalModelConfig(context_tokens=configured))
+    p = AgentPool(cfg, RecordingStore(), session_factory=FakeSession)
+    created = []
+    p._make = lambda **kwargs: created.append(kwargs) or FakeSession(**kwargs)
+    go(p)
+    go(p)
+    assert [item["local_config"]["context_tokens"] for item in created] == [expected] * 2
+    assert len(asked) == (0 if configured else 1)

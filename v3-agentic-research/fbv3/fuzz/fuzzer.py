@@ -442,11 +442,11 @@ def reproduce(*, image: str, build_out: Path, binary: str, artifact: Path, afl: 
 class CrashMonitor:
     """Polls crashes dirs; reproduces, signs and de-duplicates new artifacts."""
 
-    def __init__(self, *, lg: str, store, image: str, build_out: Path, binary: str,
+    def __init__(self, *, harness: str, version: int, store, image: str, build_out: Path, binary: str,
                  harness_names: list[str], save_dir: Path, run_id: str = "", afl: bool = False,
                  poll_s: float = 5.0, on_new: Callable[[dict], None] | None = None,
                  deadline: float | None = None, stopped=None, raw_dir: Path | None = None):
-        self.lg, self.store, self.image = lg, store, image
+        self.harness, self.version, self.store, self.image = harness, version, store, image
         self.build_out, self.binary, self.harness_names = build_out, binary, harness_names
         self.save_dir, self.run_id, self.afl, self.poll_s = save_dir, run_id, afl, poll_s
         self.on_new = on_new or (lambda rec: None)
@@ -517,7 +517,7 @@ class CrashMonitor:
                     crash_inputs.preserve_runtime(self.raw_dir, build_out=self.build_out,
                                                   binary=self.binary, image=self.image)
                     self._runtime_preserved = True
-                raw, _ = crash_inputs.preserve(self.raw_dir, art, source=source, lg=self.lg,
+                raw, _ = crash_inputs.preserve(self.raw_dir, art, source=source, harness=self.harness,
                                                binary=self.binary, vh_id=vh_id)
                 self._preserved.add((source, str(art.absolute())))
             art = raw
@@ -526,7 +526,7 @@ class CrashMonitor:
                 deadline = min((value for value in (self.deadline, replay_deadline) if value is not None), default=None)
                 timeout = remaining_timeout(120, deadline, self.stopped)
             except BudgetExpired:
-                self.store.emit("artifact_deferred", lg=self.lg, source=source, artifact=str(art), vh_id=vh_id)
+                self.store.emit("artifact_deferred", harness=self.harness, source=source, artifact=str(art), vh_id=vh_id)
                 return None
             output, exit_code = reproduce(
                 image=self.image, build_out=self.build_out, binary=self.binary, artifact=art,
@@ -548,7 +548,7 @@ class CrashMonitor:
             from fbv3.fuzz.replay_status import failure_reason
             incomplete = failure_reason(output, exit_code)
             if incomplete:
-                self.store.emit("artifact_deferred", lg=self.lg, source=source, artifact=str(art),
+                self.store.emit("artifact_deferred", harness=self.harness, source=source, artifact=str(art),
                                 vh_id=vh_id, reason=incomplete, exit_code=exit_code)
                 logger.info("%s from %s: %s; saved for another replay", art.name, source, incomplete)
                 return None
@@ -558,7 +558,7 @@ class CrashMonitor:
                    "out-of-memory" if "out-of-memory" in output else
                    f"clean exit {exit_code}" if exit_code else "no sanitizer report")
             self.skipped[why] = self.skipped.get(why, 0) + 1
-            self.store.emit("artifact_skipped", lg=self.lg, source=source, reason=why,
+            self.store.emit("artifact_skipped", harness=self.harness, source=source, reason=why,
                             artifact=str(art), vh_id=vh_id)
             if raw is not None:
                 self._complete_raw(raw, reason=why)
@@ -591,11 +591,12 @@ class CrashMonitor:
         cycle = (sigmod.recursion_cycle(output, self.harness_names)
                  if sig.crash_class in ("stack-overflow", "segv") else [])
         crash_id, new = self.store.add_crash(
-            self.lg, sig.key, sig.short, crash_class=sig.crash_class, source=source, vh_id=vh_id,
+            self.harness, self.version, sig.key, sig.short, crash_class=sig.crash_class, source=source, vh_id=vh_id,
             artifact=str(saved), top_frames=[list(f) for f in sig.frames[:5]], cycle=cycle,
             source_frames=sigmod.source_frames(output, self.harness_names),
             recursion_locations=sorted(sigmod.recursion_locations({"cycle": cycle, "output_tail": output})),
-            output_tail=output[-8000:])
+            in_harness=sigmod.in_harness(output, self.harness_names), output_tail=output[-8000:],
+            **sigmod.java_cycle(output))
         rec = {"crash_id": crash_id, "new": new, "signature": sig.short, "key": sig.key,
                "crash_class": sig.crash_class, "describe": sig.describe(), "artifact": str(saved)}
         if new:
@@ -645,7 +646,7 @@ class CrashMonitor:
                                                   binary=self.binary, image=self.image)
                     self._runtime_preserved = True
                 batch = crash_inputs.defer_directory(self.raw_dir, directory, source=source,
-                    lg=self.lg, binary=self.binary, excluded=excluded, prefixes=CRASH_PREFIXES)
+                    harness=self.harness, binary=self.binary, excluded=excluded, prefixes=CRASH_PREFIXES)
                 if batch:
-                    self.store.emit("crash_batch_deferred", lg=self.lg, source=source,
+                    self.store.emit("crash_batch_deferred", harness=self.harness, source=source,
                                     inputs=len(batch["entries"]), directory=str(self.raw_dir))

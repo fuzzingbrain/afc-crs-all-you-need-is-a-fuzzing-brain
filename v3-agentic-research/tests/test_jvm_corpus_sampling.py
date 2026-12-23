@@ -1,6 +1,5 @@
 import hashlib
 import os
-from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
 

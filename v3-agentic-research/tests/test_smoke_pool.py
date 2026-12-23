@@ -1,7 +1,6 @@
 """Smoke runs together, bounded by memory: the plan, the admission, the container, the stage."""
 import threading
 import time
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -121,7 +120,7 @@ def test_a_stopped_run_does_not_wait_for_memory():
 
 def test_the_container_has_its_own_memory_cap_and_a_read_only_workspace(tmp_path, monkeypatch):
     from fbv3.sandbox import docker
-    ws = SimpleNamespace(container="fbv3-ws-x", root=tmp_path, extra_mounts=[])
+    ws = SimpleNamespace(container="fbv3-ws-x", root=tmp_path)
     (tmp_path / "logs").mkdir(); (tmp_path / "src").mkdir()
     seen = {}
     monkeypatch.setattr(docker, "run", lambda argv, **kw: SimpleNamespace(returncode=0, stdout=b"sha256:" + b"a" * 64 + b"\n", stderr=b""))
@@ -129,7 +128,7 @@ def test_the_container_has_its_own_memory_cap_and_a_read_only_workspace(tmp_path
         seen["argv"] = argv
         return SimpleNamespace(returncode=0, stdout=b"ok", stderr=b"")
     monkeypatch.setattr(docker, "run_container", container)
-    runner = smoke_pool.container_runner(ws, _plan(cap=2400), run_id="r1", env={"ASAN_OPTIONS": "x"}, pids=512)
+    runner = smoke_pool.container_runner(ws, _plan(cap=2400), image="sha256:" + "a" * 64, run_id="r1", env={"ASAN_OPTIONS": "x"}, pids=512)
     assert runner("echo hi", 60) == (0, "ok")
     argv = " ".join(seen["argv"])
     assert "--memory=2400m" in argv and "--memory-swap=2400m" in argv and "--network none" in argv
@@ -138,31 +137,3 @@ def test_the_container_has_its_own_memory_cap_and_a_read_only_workspace(tmp_path
     assert any("target=/ws,readonly" in m for m in mounts)
     assert any("target=/ws/logs" in m and "readonly" not in m for m in mounts)
     assert seen["argv"][-3:] == ["sha256:" + "a" * 64, "-lc", "echo hi"]
-
-
-def test_the_stage_smokes_together_within_the_plan_and_one_by_one_when_the_plan_is_one(tmp_path, monkeypatch):
-    from test_harness_pipeline import make
-    from test_batch_harness import _work
-    from fbv3.harness.batch import BatchStage
-    stage, pool, store, ws, _ = make(tmp_path, monkeypatch)
-    batch_stage = BatchStage(stage)
-    lock, running, peak, runners = threading.Lock(), [0], [0], []
-    def smoke(work, *, runner=None, memory_mb=None):
-        runners.append((runner is not None, memory_mb))
-        with lock:
-            running[0] += 1
-            peak[0] = max(peak[0], running[0])
-        time.sleep(0.05)
-        with lock:
-            running[0] -= 1
-    monkeypatch.setattr(batch_stage, "smoke", smoke)
-    monkeypatch.setattr(smoke_pool, "container_runner", lambda *a, **k: object())
-    monkeypatch.setattr(smoke_pool, "plan", lambda task, count: SmokePlan(3, 2400, 1.0, 8000, "memory"))
-    batch_stage.smoke_all(_work("a", "b", "c", "d", "e", "f"))
-    assert peak[0] == 3 and all(r == (True, 2400) for r in runners)
-    runners.clear(); peak[0] = 0
-    monkeypatch.setattr(smoke_pool, "plan", lambda task, count: SmokePlan(1, 2400, 1.0, 2400, "memory"))
-    batch_stage.smoke_all(_work("a", "b", "c"))
-    assert peak[0] == 1 and all(r == (False, None) for r in runners)
-    events = [__import__("json").loads(l) for l in store.events.read_text().splitlines()]
-    assert [e["slots"] for e in events if e["event"] == "harness_smoke"] == [3, 1]

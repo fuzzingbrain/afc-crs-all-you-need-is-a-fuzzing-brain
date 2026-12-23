@@ -42,31 +42,22 @@ def _docker(argv: list[str], deadline: float) -> str:
 
 
 def _requirements(root: Path, finding_id: str) -> list[dict]:
-    def environment(results: Path) -> dict:
-        full = results / "environment/manifest.json"
-        if full.is_file():
-            return replay._read(full)
-        runtime = results / "runtime-environment.json"
-        saved = replay._read(runtime)
-        if saved.get("format") != "fbv3-runtime-environment-v1" or saved.get("complete") is not True:
-            raise ConfigError("the run has no complete recorded Docker environment")
-        return saved
     if finding_id or (root / "triage.json").is_file():
-        finding = replay._select(root, finding_id)
-        environments = [replay._read(finding / "triage.json").get("verification_environment")
-                        or environment(finding.parent.parent)]
+        findings = [replay._select(root, finding_id) / "triage.json"]
     else:
         findings = sorted((root / "results/findings").glob("*/triage.json"))
-        environments = [replay._read(path).get("verification_environment") or environment(root / "results")
-                        for path in findings] or [environment(root / "results")]
+    environments = [replay._read(path)["verification_environment"] for path in findings]
+    wanted = [(kind, environment.get(kind) or {}) for environment in environments for kind in ("toolchain", "runner")]
+    if not findings:
+        from fbv3.provenance import saved_images
+        wanted = [("run", saved) for saved in saved_images(root).values()]
+        if not wanted:
+            raise ConfigError("the run built nothing, so it has no Docker image to export")
     records = {}
-    for environment in environments:
-        for kind in ("toolchain", "runner"):
-            saved = environment.get(kind) or {}
-            if not saved.get("id") and not saved.get("content_sha256"):
-                raise ConfigError("the report has no exact " + kind + " image identity")
-            key = json.dumps(saved, sort_keys=True)
-            records[key] = saved
+    for kind, saved in wanted:
+        if not saved.get("id") and not saved.get("content_sha256"):
+            raise ConfigError("the report has no exact " + kind + " image identity")
+        records[json.dumps(saved, sort_keys=True)] = saved
     return list(records.values())
 
 

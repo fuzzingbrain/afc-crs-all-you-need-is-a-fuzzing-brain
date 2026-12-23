@@ -47,7 +47,7 @@ def test_failed_combined_analysis_preserves_partial_files_before_ordinary_report
     source.write_text("package p; class Parser { void run() {} }\n")
     build = tmp_path / "build"
     (build / "project").mkdir(parents=True)
-    campaign = tmp_path / "shared/fuzz/jvm/1"
+    campaign = tmp_path / "shared/fuzz/1"
     for name in ("corpus", "crashes"):
         (campaign / name).mkdir(parents=True)
     input_file = tmp_path / "input"
@@ -57,7 +57,7 @@ def test_failed_combined_analysis_preserves_partial_files_before_ordinary_report
     def run(argv, **kwargs):
         root = next((campaign / "probes").iterdir())
         calls.append(argv)
-        if "/out/fbv3-jvm" in argv:
+        if "/out/fuzz_parse" in argv:
             (root / "coverage.exec").write_bytes(b"execution")
         elif MAIN in argv:
             for name in ("coverage.xml", "coverage-classfiles.tsv", "branches.tsv"):
@@ -72,7 +72,7 @@ def test_failed_combined_analysis_preserves_partial_files_before_ordinary_report
         return subprocess.CompletedProcess(argv, 0, b"", b"")
     monkeypatch.setattr(probe.docker, "run_container", run)
     ctx = {"ws_root": str(tmp_path / "shared"), "jvm": {"context_guidance": True,
-        "recipe": {"target_class": "Harness", "project_classes": ["project"]}, "campaign": str(campaign),
+        "binary": "fuzz_parse", "recipe": {"target_class": "Harness", "project_classes": ["project"], "source_languages": ["java"]}, "campaign": str(campaign),
         "build_out": str(build), "source": str(tmp_path / "source"), "image": "sha256:" + "a" * 64,
         "runtime_sha256": "b" * 64, "memory_mb": 1024, "cpus": 1}}
     result = probe.execute(ctx, input_file, 30)

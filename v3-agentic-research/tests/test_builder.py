@@ -1,10 +1,8 @@
-"""The overlay builder's pure parts: the marker, log excerpts, target detection."""
+"""The builder's pure parts: the marker, log excerpts, target detection."""
 
 from __future__ import annotations
 
 import struct
-import subprocess
-from pathlib import Path
 
 import pytest
 
@@ -18,7 +16,6 @@ def test_the_marker_keeps_the_agents_line_numbers():
     assert "FBV3MARK-abc" in lines[0]
     assert lines[1] == "#line 1"  # a compiler error still names the agent's own line
     assert lines[2].startswith("int LLVMFuzzerTestOneInput")
-    assert builder.strip_marker(out).startswith("int LLVMFuzzerTestOneInput")
 
 
 def test_the_excerpt_keeps_diagnostics_not_flags():
@@ -83,57 +80,6 @@ def test_a_build_result_reports_its_failure_to_the_agent():
     assert builder.BuildResult(True, "address", "/out", binary="fuzz").feedback() == "build ok (address): fuzz"
 
 
-@pytest.mark.parametrize("overlay", ["harness.c", "/src/../bin/bash", "/src/h.c:rw", "/src/h\0.c"])
-def test_an_overlay_must_be_a_src_path(tmp_path, overlay):
-    res = builder.build_harness(builder_image="img", overlay=overlay, source="", build_dir=tmp_path)
-    assert not res.ok and "must be a path under /src/" in res.error
-
-
-def test_one_built_target_is_taken_without_fuss():
-    from fbv3.build.builder import choose_binary
-
-    assert choose_binary(["profile_fuzzer"], "/src/oss-fuzz/profile_fuzzer.cc") == ("profile_fuzzer", "")
-
-
-def test_the_overlay_name_identifies_its_target():
-    from fbv3.build.builder import choose_binary
-
-    got, why = choose_binary(["other", "profile_fuzzer"], "/src/oss-fuzz/profile_fuzzer.cc")
-    assert got == "profile_fuzzer" and why == ""
-    assert choose_binary(["a", "b"], "/src/x.cc", "b") == ("b", "")
-
-
-def test_an_overlay_built_into_many_targets_is_reported_not_guessed():
-    """ImageMagick compiles one encoder_fuzzer.cc into 150 encoder_<format>_fuzzer
-    binaries, so the marker is in all of them; taking the first by name hands back
-    encoder_aai_fuzzer while the agent believes it fuzzes the generic decoder."""
-    from fbv3.build.builder import choose_binary
-
-    marked = [f"encoder_{f}_fuzzer" for f in ("aai", "png", "tif", "dcm")]
-    got, why = choose_binary(marked, "/src/imagemagick/oss-fuzz/encoder_fuzzer.cc")
-    assert got == ""
-    assert "compiled into 4 fuzz targets" in why
-    assert "encoder_aai_fuzzer" in why and "name the one you mean" in why
-    # naming it resolves the ambiguity
-    assert choose_binary(marked, "/src/imagemagick/oss-fuzz/encoder_fuzzer.cc",
-                         "encoder_png_fuzzer") == ("encoder_png_fuzzer", "")
-
-
-def test_the_ambiguity_fails_the_build_and_lists_the_candidates(tmp_path, monkeypatch):
-    from fbv3.build import builder
-
-    marked = ["encoder_aai_fuzzer", "encoder_png_fuzzer"]
-    monkeypatch.setattr(builder, "fuzz_targets", lambda out: marked)
-    monkeypatch.setattr(builder, "_contains", lambda path, needle: True)
-    monkeypatch.setattr(builder.docker, "run", lambda argv, **kw: subprocess.CompletedProcess(
-        argv, 0, b"", b""))
-    res = builder.build_harness(builder_image="img", overlay="/src/encoder_fuzzer.cc",
-                                source="int LLVMFuzzerTestOneInput(void){return 0;}",
-                                build_dir=tmp_path / "b")
-    assert not res.ok and "compiled into 2 fuzz targets" in res.error
-    assert res.binaries == sorted(marked)
-
-
 def test_the_targets_this_run_will_never_fuzz_are_pruned(tmp_path):
     """ImageMagick's build.sh builds 154 fuzz targets at 110 MB each. A run that
     fuzzes four binaries kept 96 GB; nothing reads the other 150."""
@@ -160,32 +106,6 @@ def test_pruning_what_is_already_gone_is_not_an_error(tmp_path, monkeypatch):
     monkeypatch.setattr(builder, "fuzz_targets", lambda out: ["keep", "vanished"])
     assert builder.prune_out(tmp_path, "keep") == 0
     assert (tmp_path / "keep").is_file()
-
-
-def test_a_successful_build_prunes_and_can_be_told_not_to(tmp_path, monkeypatch):
-    def fake_build(out):
-        for name in ("harness", "other"):
-            elf(out, name, b"..LLVMFuzzerTestOneInput..")
-
-    def run(argv, **kw):
-        import csv
-        mounts = [dict(field.split("=", 1) for field in next(csv.reader([argv[i + 1]])) if "=" in field)
-                  for i, argument in enumerate(argv) if argument == "--mount"]
-        out = Path(next(item["source"] for item in mounts if item.get("target") == "/out"))
-        fake_build(out)
-        return subprocess.CompletedProcess(argv, 0, b"", b"")
-
-    monkeypatch.setattr(builder.docker, "run", run)
-    monkeypatch.setattr(builder, "_contains", lambda path, needle: path.name == "harness")
-
-    res = builder.build_harness(builder_image="img", overlay="/src/harness.c", source="int x;",
-                                build_dir=tmp_path / "a")
-    assert res.ok and res.binary == "harness"
-    assert not (Path(res.out_dir) / "other").exists()
-
-    res = builder.build_harness(builder_image="img", overlay="/src/harness.c", source="int x;",
-                                build_dir=tmp_path / "b", prune=False)
-    assert res.ok and (Path(res.out_dir) / "other").is_file()
 
 
 # -- the cgroup caps ---------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """The directed loop: the VH chain, the thresholds, and who may promote a VH.
 
 Agent sessions, the workspace container and the fuzzers are stubbed; what is
-under test is the orchestration FBv2 gets right and a naive port gets wrong:
+under test is the orchestration:
 the finder's threshold, the verifier's threshold, the fp-seed branch, the PoC
 attempt limit, and the rule that only a crash the orchestrator reproduced
 itself turns a VH into a PoC.
@@ -18,10 +18,11 @@ from pathlib import Path
 import pytest
 
 from fbv3.config import Task
-from fbv3.directed.loop import DirectedRun, LogicGroup, PRIO_FP, PRIO_FINDER
+from fbv3.directed.loop import DirectedRun, PRIO_FP, PRIO_FINDER
 from fbv3.fuzz.coverage import FunctionRow
 from fbv3.runtime.session import SessionResult
 from fbv3.store import Store
+from harness_helpers import finished
 
 
 def test_source_tree_linking_falls_back_per_file_across_filesystems(tmp_path, monkeypatch):
@@ -138,10 +139,9 @@ def make(tmp_path, **directed) -> tuple[DirectedRun, FakePool, Store]:
     store = Store(tmp_path / "run")
     store.start_run("t", {})
     pool = FakePool(tmp_path / "run")
-    lg = LogicGroup(name="fuzz", binary="fuzz", asan_out=tmp_path / "out",
-                    harness_sources=[], description="d", entries=("compress2",))
-    run = DirectedRun(task, lg, store, pool, run_id="r1", lg_root=tmp_path / "lg",
-                      ws_image="img", runner_image="img", src_dir=tmp_path / "src")
+    harness = finished("fuzz", "fuzz", tmp_path / "out", about="d", entries=("compress2",))
+    run = DirectedRun(task, harness, store, pool, run_id="r1", run_root=tmp_path / "harnesses",
+                      src_dir=tmp_path / "src")
     run.ws.layout()
     run._harness_src = {"h.c": "int LLVMFuzzerTestOneInput(const uint8_t*d, size_t n){return 0;}"}
     run._deadline = time.monotonic() + 3600
@@ -237,7 +237,7 @@ def test_an_accepted_vh_goes_to_the_poc_queue(tmp_path):
 
 
 def test_a_rejected_vh_goes_to_the_fp_seed_lane(tmp_path):
-    """FBv2's lesson: a near miss is still worth fuzzing, at the lowest priority."""
+    """A near miss is still worth fuzzing, at the lowest priority."""
     run, pool, store = make(tmp_path, poc_threshold=0.5)
     vh = store.create_vh("fuzz", function_name="deflate")
     pool.files["verifier"] = verdict(0.3)
@@ -410,14 +410,14 @@ def test_reachable_unexplored_parser_precedes_fully_explored_hot_helper(tmp_path
                         regions_total=1, regions_covered=1, branches_total=2, branches_covered=2),
                     FunctionRow("parse_optional_record", "/src/a.c", 10, 70, 2,
                         regions_total=20, regions_covered=6, branches_total=14, branches_covered=3,
-                        uncovered_lines=(20, 45)),
+                        uncovered_starts=(20, 45)),
                     FunctionRow("unreachable_internal", "/src/a.c", 80, 99, 0,
                         branches_total=50)]
     assert run._queue_covered() == 2
     tasks = queued(run)
     assert [item[3][0]["name"] for item in tasks] == ["parse_optional_record", "copy_byte"]
     run._finder(tasks[0][3][0])
-    assert '"uncovered_lines": [20, 45]' in pool.prompts[0][2]
+    assert '"uncovered_starts": [20, 45]' in pool.prompts[0][2]
 
 
 def test_a_configured_function_limit_still_applies_and_never_repeats(tmp_path):
@@ -474,7 +474,7 @@ def test_identically_named_file_local_parsers_receive_separate_analysis(tmp_path
     assert len(run._analysed_fns) == 2
 
 
-def test_resume_does_not_treat_one_legacy_name_as_both_local_definitions(tmp_path):
+def test_resume_does_not_treat_one_bare_name_as_both_local_definitions(tmp_path):
     run, _, _ = make(tmp_path)
     run._previously_analysed_fns = {"decode", "decode@text/parser.c"}
     run._accept_coverage([FunctionRow("decode", "/src/text/parser.c", 10, 70, 5),
@@ -666,9 +666,8 @@ def test_a_stop_ends_the_time_budget_immediately(tmp_path):
     assert run._left() == 0.0
 
 
-@pytest.mark.parametrize("mode", ["legacy", "baseline"])
-def test_the_baseline_modes_run_no_analysis_agents(tmp_path, mode):
-    run, pool, store = make(tmp_path, mode=mode)
+def test_baseline_mode_runs_no_analysis_agents(tmp_path):
+    run, pool, store = make(tmp_path, mode="baseline")
     vh = store.create_vh("fuzz", function_name="f")
     run._fp_seed(vh)
     assert pool.calls == []  # fp seeds belong to the directed mode only
@@ -690,7 +689,7 @@ def test_the_summary_separates_skipped_artifacts_from_crashes(tmp_path):
     run, _, store = make(tmp_path)
     run._monitor = FakeMonitor()
     run._monitor.skipped = {"timeout": 3, "out-of-memory": 1}
-    store.add_crash("fuzz", "k", "sig1", crash_class="heap-buffer-overflow")
+    store.add_crash("fuzz", 1, "k", "sig1", crash_class="heap-buffer-overflow")
     report = run._finish()
     assert report["crashes"] == 1 and report["crash_signatures"] == ["sig1"]
     assert report["artifacts_skipped"] == {"timeout": 3, "out-of-memory": 1}
@@ -795,8 +794,8 @@ def test_the_projects_seed_corpus_fills_the_corpus(tmp_path):
 def test_a_seed_corpus_symlinked_into_the_container_is_reported(tmp_path, caplog):
     """In a build's /out the sidecar is often a symlink to an absolute /out/... path."""
     run, _, store = make(tmp_path)
-    run.lg.asan_out.mkdir(parents=True, exist_ok=True)
-    (run.lg.asan_out / "fuzz_seed_corpus.zip").symlink_to("/out/seed_corpus.zip")
+    run.harness.runtime_out.mkdir(parents=True, exist_ok=True)
+    (run.harness.runtime_out / "fuzz_seed_corpus.zip").symlink_to("/out/seed_corpus.zip")
     with caplog.at_level("WARNING"):
         run._seed_corpus()
     assert list(run.ws.path("fuzz/global/corpus").iterdir()) == []
@@ -807,8 +806,8 @@ def test_the_workspace_copy_wins_over_the_unresolvable_one(tmp_path):
     import zipfile
 
     run, _, store = make(tmp_path)
-    run.lg.asan_out.mkdir(parents=True, exist_ok=True)
-    (run.lg.asan_out / "fuzz_seed_corpus.zip").symlink_to("/out/seed_corpus.zip")
+    run.harness.runtime_out.mkdir(parents=True, exist_ok=True)
+    (run.harness.runtime_out / "fuzz_seed_corpus.zip").symlink_to("/out/seed_corpus.zip")
     run.ws.path("out/address").mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(run.ws.path("out/address") / "fuzz_seed_corpus.zip", "w") as zf:
         zf.writestr("a.bin", b"resolved")
@@ -1563,22 +1562,6 @@ def test_the_stage_waits_for_the_seed_agent_before_tearing_down(tmp_path, monkey
     assert order == ["seed", "finish"]
 
 
-def test_legacy_afl_fuzzes_while_the_seed_agent_prepares_inputs(tmp_path, monkeypatch):
-    """The real AFL peer-queue acceptance covers delivery of these late inputs."""
-    run, _pool, _store = make(tmp_path)
-    run.cfg.mode = "legacy"
-    _stub_stage(run, monkeypatch, afl=True)
-    order: list[str] = []
-    def seeded():
-        order.append("seed")
-        run._deadline = time.monotonic()
-    monkeypatch.setattr(run, "_seed_agent", seeded)
-    monkeypatch.setattr(run, "_start_global_fuzzer", lambda: order.append("fuzzers"))
-    monkeypatch.setattr(run, "_mapper", lambda: order.append("mapper") or [])
-    run.run()
-    assert order == ["fuzzers", "seed"]
-
-
 def test_a_failing_seed_agent_does_not_take_the_stage_down(tmp_path, monkeypatch, caplog):
     run, _pool, _store = make(tmp_path)
     _stub_stage(run, monkeypatch)
@@ -1644,7 +1627,7 @@ def test_short_single_agent_stage_uses_executed_functions_and_saved_seeds(tmp_pa
     corpus = run.ws.path("fuzz/global/corpus")
     corpus.mkdir(parents=True, exist_ok=True)
     (corpus / "valid").write_bytes(b"valid input")
-    run.lg.entries = ("entry",)
+    run.harness.entry_names = ("entry",)
     run._fn_rows = [FunctionRow("covered", "/src/a.c", 1, 5, 50),
                     FunctionRow("entry", "/src/a.c", 6, 9, 3)]
     mapped = []
@@ -1664,7 +1647,7 @@ def test_long_continuation_spends_its_budget_on_unfinished_functions(tmp_path, m
     (corpus / "saved-input").write_bytes(b"valid input")
     # import_pending only supplies these after checking source and binary hashes.
     run._previously_analysed_fns = {"old"}
-    run.lg.entries = ("entry",)
+    run.harness.entry_names = ("entry",)
     run._fn_rows = [FunctionRow("old", "/src/a.c", 1, 5, 50),
                     FunctionRow("entry", "/src/a.c", 6, 9, 3)]
     monkeypatch.setattr(run, "_mapper", lambda: pytest.fail("continuation repeated model setup"))
@@ -1695,7 +1678,7 @@ def test_coverage_planning_is_optional_and_needs_real_index_evidence(tmp_path):
     run._fn_rows = [FunctionRow("entry", "/src/a.c", 1, 5, 0)]
     assert run._coverage_plan() is None
     run.cfg.planning_mode = "coverage"
-    run.lg.entries = ("entry",)
+    run.harness.entry_names = ("entry",)
     assert run._coverage_plan()[0]["name"] == "entry"
     run.cfg.planning_mode = "model"
     assert run._coverage_plan() is None
@@ -1850,8 +1833,8 @@ def test_the_heartbeat_says_where_the_stage_is(tmp_path, caplog, monkeypatch):
 def test_whole_run_deadline_bounds_the_stage_and_each_session(tmp_path):
     previous, pool, store = make(tmp_path)
     pool.deadline = time.monotonic() + 600
-    run = DirectedRun(previous.task, previous.lg, store, pool, run_id="r1",
-        lg_root=tmp_path / "bounded", ws_image="img", runner_image="img", src_dir=tmp_path / "src")
+    run = DirectedRun(previous.task, previous.harness, store, pool, run_id="r1",
+        run_root=tmp_path / "bounded", src_dir=tmp_path / "src")
     assert 590 < run._left() <= 600
     assert 230 < run._budget("mapper") <= 240
     assert run._deadline == pool.deadline
@@ -1875,13 +1858,13 @@ def test_explicit_target_deadline_is_a_hard_ceiling(tmp_path):
     previous, pool, store = make(tmp_path, duration_seconds=300, grace_seconds=600)
     now = time.monotonic()
     pool.deadline = now + 1200
-    run = DirectedRun(previous.task, previous.lg, store, pool, run_id="r1",
-        lg_root=tmp_path / "reserved", ws_image="img", runner_image="img", src_dir=tmp_path / "src",
+    run = DirectedRun(previous.task, previous.harness, store, pool, run_id="r1",
+        run_root=tmp_path / "reserved", src_dir=tmp_path / "src",
         deadline=now + 90)
     assert run._hard_deadline == now + 90
     assert run._deadline == now + 90
-    longer = DirectedRun(previous.task, previous.lg, store, pool, run_id="r1",
-        lg_root=tmp_path / "short-duration", ws_image="img", runner_image="img", src_dir=tmp_path / "src",
+    longer = DirectedRun(previous.task, previous.harness, store, pool, run_id="r1",
+        run_root=tmp_path / "short-duration", src_dir=tmp_path / "src",
         deadline=now + 900)
     assert 299 < longer._left() <= 300
 
@@ -1903,7 +1886,7 @@ def plateau_lg(tmp_path):
     run, _, store = make(tmp_path)
     run._reserve_successor = lambda: True
     run._flat_sample = time.monotonic()
-    run._last_coverage_gain = run._flat_sample - run.cfg.lg_stagnation_s
+    run._last_coverage_gain = run._flat_sample - run.cfg.stagnation_s
     run._breaker_no_progress = run.cfg.breaker_stagnant_rounds
     run._queued_fns = {"parse"}
     run._seen_reachable = {("parse", "parse.c")}
@@ -1936,7 +1919,7 @@ def test_plateau_handoff_is_conservative(tmp_path, reason):
         run._flat_sample -= 600
         run._last_coverage_gain -= 600
     elif reason == "disabled":
-        run.cfg.lg_stagnation_s = 0
+        run.cfg.stagnation_s = 0
     elif reason == "seeding":
         run._seed_thread = threading.current_thread()
     elif reason == "no_sample":
@@ -1963,7 +1946,7 @@ def test_handoff_needs_fresh_complete_replay(tmp_path, monkeypatch, complete, ex
     assert run._try_handoff() is expected
     if expected:
         assert run._handoff["completed_functions"] == 1
-        assert "lg_plateau" in store.events.read_text()
+        assert "harness_plateau" in store.events.read_text()
 
 
 def test_handoff_finishes_without_waiting_or_signalling_other_groups(tmp_path, monkeypatch):

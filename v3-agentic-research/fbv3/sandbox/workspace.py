@@ -1,4 +1,4 @@
-"""A workspace: one directory per harness target / logic group, and the
+"""A workspace: one directory per harness, and the
 long-lived container the agents' commands run in.
 
 Host layout (mounted at ``/ws`` in the container):
@@ -26,9 +26,9 @@ import json
 import logging
 import shutil
 import subprocess
-import tempfile
+import threading
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from fbv3.sandbox import docker
@@ -72,6 +72,9 @@ class Workspace:
     image: str = ""
     extra_mounts: list[tuple[str, str, str]] = field(default_factory=list)  # (host, container, mode)
     deadline: float | None = None
+    limits: dict = field(default_factory=dict)  # of the container that was started
+    _others: dict[str, "Workspace"] = field(default_factory=dict, repr=False)  # image -> the same files in that image
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def __post_init__(self):
         self.root = Path(self.root).resolve()
@@ -133,57 +136,11 @@ class Workspace:
             if staging.exists():
                 shutil.rmtree(staging)
 
-    def extract_llvm_tools(self, builder_image: str) -> Path:
-        """llvm-cov / llvm-profdata / llvm-symbolizer from the image that built
-        the targets, into out/llvm (they must match its clang)."""
-        from fbv3.sandbox.image import LLVM_TOOLS
-
-        dest = self.root / "out" / "llvm"
-        dest.mkdir(parents=True, exist_ok=True)
-        if all((dest / t).is_file() and (dest / t).stat().st_size for t in LLVM_TOOLS):
-            return dest
-        created = docker.run(["docker", "create", *docker.label_args(self.run_id, "tools"),
-                              *docker.resource_args(4096, 2.0), builder_image, "true"],
-                             timeout=remaining_timeout(300, self.deadline))
-        if created.returncode != 0:
-            raise RuntimeError(f"docker create {builder_image}: {created.stderr.decode()[-500:]}")
-        cid = created.stdout.decode().strip()
-        try:
-            with tempfile.TemporaryDirectory(prefix=".llvm-", dir=dest.parent) as temporary:
-                staging = Path(temporary)
-                for tool in LLVM_TOOLS:
-                    result = docker.run(["docker", "cp", f"{cid}:/usr/local/bin/{tool}", str(staging / tool)],
-                                        timeout=remaining_timeout(300, self.deadline))
-                    remaining_timeout(1, self.deadline)
-                    if result.returncode or not (staging / tool).is_file() or not (staging / tool).stat().st_size:
-                        raise RuntimeError(f"cannot extract {tool} from {builder_image}: "
-                            f"{result.stderr.decode(errors='replace')[-500:]}. "
-                            "Select the image that built the target with --image or --base-image.")
-                for tool in LLVM_TOOLS:
-                    (staging / tool).replace(dest / tool)
-        finally:
-            docker.run(["docker", "rm", "-f", "-v", cid], timeout=120)
-        return dest
-
-    def copy_source(self, source_dir: Path, project: str) -> Path:
-        dest = self.root / "src" / project
-        if not dest.exists():
-            shutil.copytree(source_dir, dest, symlinks=True, ignore_dangling_symlinks=True)
-        return dest
-
     # -- container ---------------------------------------------------------------------
 
-    def start(self, image: str, *, memory_mb: int, cpus: float, pids: int,
-              network: bool = False) -> str:
-        """Start the container the agents' commands run in.
-
-        ``network`` exists for one case: when the build is allowed to fetch
-        dependencies, the container the agent *explores* in must be able to as
-        well, or it tries the build steps offline, concludes they fail, and
-        writes a build.sh around a problem that does not exist. Fuzzers and
-        crash reproduction never get it.
-        """
-        self.image = image
+    def start(self, image: str, *, memory_mb: int, cpus: float, pids: int) -> str:
+        """Start the container the agents' commands run in. It has no network."""
+        self.image, self.limits = image, dict(memory_mb=memory_mb, cpus=cpus, pids=pids)
         name = f"fbv3-ws-{uuid.uuid4().hex[:10]}"
         r = self.root
         argv = [
@@ -193,7 +150,7 @@ class Workspace:
             *docker.resource_args(memory_mb, cpus, pids),
             *docker.build_environment(memory_mb, cpus),
             "--cap-add", "SYS_PTRACE", "--security-opt", "seccomp=unconfined",  # gdb
-            *([] if network else ["--network", "none"]),
+            "--network", "none",
             *docker.bind_mount(r, "/ws"),
             *docker.bind_mount(r / "src", "/ws/src", "ro"), *docker.bind_mount(r / "src", "/src", "ro"),
             *docker.bind_mount(r / "out", "/ws/out", "ro"),
@@ -212,6 +169,17 @@ class Workspace:
         (self.root / "logs" / "container.json").write_text(json.dumps({"name": name, "argv": argv}, indent=2))
         return name
 
+    def in_image(self, image: str) -> "Workspace":
+        """The same files in a container of ``image``, started when it is first needed."""
+        if not image or image == self.image:
+            return self
+        with self._lock:
+            if image not in self._others:
+                other = replace(self, container="", _others={}, _lock=threading.Lock(), extra_mounts=list(self.extra_mounts))
+                other.start(image, **self.limits)
+                self._others[image] = other
+            return self._others[image]
+
     def exec(self, argv: list[str], *, timeout: int = 600, env: dict | None = None,
              workdir: str = "/ws", stdin: bytes | None = None) -> subprocess.CompletedProcess:
         try:
@@ -228,6 +196,8 @@ class Workspace:
         """Remove the container. Keeping its log is best-effort: the workspace
         directory may be gone (moved aside, or on a filesystem that filled up),
         and losing a log must not turn a clean shutdown into a failed run."""
+        while self._others:
+            self._others.popitem()[1].stop()
         if not self.container:
             return
         try:

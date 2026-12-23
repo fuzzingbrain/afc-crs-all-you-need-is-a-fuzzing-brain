@@ -15,7 +15,7 @@ def test_compiled_graph_resolves_interface_candidates_and_keeps_descriptors():
     rows += [record("E", "p/Caller.run(Lp/Api;)V", "p/Api.read([B)I", 12, 185),
         record("L", "p/Caller.run(Lp/Api;)V", "p/Caller.lambda$run$0()V", 13, 6), record("Z", 3, 200, 8)]
     measured = {"methods": [{"name": name, "file": name.split(".")[1].split("(")[0] + ".java", "line": 10, "covered": True} for name in names]}
-    graph = build_graph("\n".join(rows), measured, "a" * 64, "project")
+    graph = build_graph("\n".join(rows), measured, "a" * 64)
     result = query(graph, names[0])
     assert result["ok"] and result["runtime_sha256"] == "a" * 64
     assert {(row["callee"], row["source"]) for row in result["edges"]} == {
@@ -39,11 +39,11 @@ def test_kotlin_inline_calls_use_debug_caller_lines_and_keep_bytecode_coordinate
         record("D", "p/A.run()V", "p/Bootstrap.run()V", 103), record("Z", 2, 200, 9)]
     measured = {"methods": [{"name": names[0], "file": "A.kt", "line": 10, "covered": True},
                              {"name": names[1], "file": "B.kt", "line": 1, "covered": True}]}
-    graph = build_graph("\n".join(rows), measured, "a" * 64, "project", source_root=tmp_path)
+    graph = build_graph("\n".join(rows), measured, "a" * 64, source_root=tmp_path)
     assert graph["methods"][names[0]]["line"] == graph["methods"][names[0]]["end_line"] == 10
     assert graph["methods"][names[0]]["bytecode_line_range"] == [10, 104]
     assert graph["edges"] == [{"caller": names[0], "callee": names[1],
-        "callsite": "project/A.kt:10", "source": "bytecode", "bytecode_line": 102}]
+        "callsite": "A.kt:10", "source": "bytecode", "bytecode_line": 102}]
     assert graph["dynamic_calls"][0]["line"] == 10 and graph["dynamic_calls"][0]["bytecode_line"] == 103
     assert graph["source_mapping"]["remapped_lines"] == 3
     assert graph["source_mapping"]["omitted_callsites"] == 1
@@ -54,8 +54,8 @@ def test_java_debug_lines_outside_the_source_are_not_indexed(tmp_path):
     name = "p.C.run()V"
     text = "\n".join([record("M", "p/C.run()V", 9, 10, 1, "9,10"), record("Z", 1, 10, 1)])
     measured = {"methods": [{"name": name, "file": "C.java", "line": 9, "covered": True}]}
-    assert name in build_graph(text, measured, "a" * 64, "project")["methods"]
-    checked = build_graph(text, measured, "a" * 64, "project", source_root=tmp_path)
+    assert name in build_graph(text, measured, "a" * 64)["methods"]
+    checked = build_graph(text, measured, "a" * 64, source_root=tmp_path)
     assert not checked["methods"] and checked["source_mapping"]["omitted_methods"] == 1
 
 
@@ -66,7 +66,7 @@ def test_unmeasured_compiler_bridge_preserves_its_compiled_path_and_cycles():
         record("E", bridge, bridge, 1, 184), record("E", bridge, sink, 1, 184), record("Z", 3, 100, 6)]
     measured = {"methods": [{"name": name, "file": name.split(".")[1] + ".java", "line": line, "covered": False}
         for name, line in ((caller, 10), (sink, 20))]}
-    graph = build_graph("\n".join(rows), measured, "a" * 64, "project")
+    graph = build_graph("\n".join(rows), measured, "a" * 64)
     assert bridge not in graph["methods"]
     edge = graph["edges"][0]
     assert edge["source"] == "compiled_bridge_candidate" and edge["via"] == [bridge]
@@ -84,6 +84,6 @@ def test_unmapped_call_expansion_has_an_explicit_depth_limit():
     rows += [record("E", left, right, 1, 184) for left, right in zip([caller, *chain], [*chain, sink])]
     rows.append(record("Z", 3, 100, len(rows)))
     measured = {"methods": [{"name": name, "file": "Source.java", "line": 1, "covered": True} for name in (caller, sink)]}
-    graph = build_graph("\n".join(rows), measured, "a" * 64, "project")
+    graph = build_graph("\n".join(rows), measured, "a" * 64)
     assert not graph["edges"] and graph["truncated"]
     assert graph["unmapped_calls"]["limits"]["depth"] == 4

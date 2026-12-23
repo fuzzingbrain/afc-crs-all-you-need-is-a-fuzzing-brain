@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from context_runtime import MEASURED, RUNTIME
 from fbv3.directed.context import ContextStore, canonical, digest
 from fbv3.fuzz.seed_coverage import location_hit, summarize
 from fbv3.tools.container import mutator_runner
@@ -23,7 +24,13 @@ def measurement(branch=0):
             "regions": [[1, 1, 7, 1, 1, 0, 0, 0]],
             "branches": [[2, 1, 2, 9, 1 - branch, branch, 0, 0, 4]]}]}]}
     raw = json.dumps(export).encode()
-    return {"export": raw, "evidence": {**summarize(export), "export_sha256": digest(raw)}}
+    return {"export": raw, "evidence": {**MEASURED, **summarize(export), "export_sha256": digest(raw)}}
+
+
+def executed_runtime(binary):
+    from fbv3.triage import bundle_fingerprint
+    return {**RUNTIME, "sanitizer_sha256":digest(binary.read_bytes()),
+            "sanitizer_runtime_sha256":bundle_fingerprint(binary.parent)}
 
 
 def test_single_input_evidence_preserves_branch_direction():
@@ -84,7 +91,7 @@ def test_exact_input_measurement_checks_its_private_copy_after_execution(tmp_pat
 
 
 def test_context_rejects_coverage_bound_to_another_input(tmp_path):
-    manifest = {"binary":"input-identity"}
+    manifest = {**RUNTIME, "binary":"input-identity"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     measured = measurement()
@@ -124,7 +131,7 @@ def test_exact_measurement_checks_the_complete_runtime_before_publication(tmp_pa
         worker = RuntimeGuidance.__new__(RuntimeGuidance)
         worker.ws = SimpleNamespace(root=tmp_path,to_host=host,to_container=str)
         worker.store,worker.manifest = store,manifest
-        worker.run = SimpleNamespace(lg=SimpleNamespace(binary="fuzz"))
+        worker.run = SimpleNamespace(harness=SimpleNamespace(binary="fuzz"))
         worker._left = lambda:100
         execute = lambda:worker.measure(b"input")
     else:
@@ -165,7 +172,7 @@ def test_measurement_runtime_identity_is_checked_on_insert_restore_and_export(tm
 
 
 def test_line_only_seed_selection_preserves_real_coverage_and_full_evidence(tmp_path):
-    manifest={'binary':'compact-selection'}
+    manifest={**RUNTIME, 'binary':'compact-selection'}
     store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     sha=store.add_seed(b'input',measurement())
@@ -180,7 +187,7 @@ def test_line_only_seed_selection_preserves_real_coverage_and_full_evidence(tmp_
 def test_line_selection_supports_sqlite_without_json_functions(tmp_path, monkeypatch):
     import sqlite3
     from contextlib import contextmanager
-    manifest = {"binary":"sqlite-selection"}
+    manifest = {**RUNTIME, "binary":"sqlite-selection"}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     for data in (b"first",b"second"):
@@ -228,7 +235,7 @@ def test_model_coverage_summary_retains_exact_line_and_branch_evidence(tmp_path)
     bounded = api.coverage_summary(sparse)
     assert not bounded["lines_complete"] and len(bounded["lines"]["a.c"]) == 64
     assert not location_hit(bounded, {"file":"a.c", "line":2})
-    manifest = {"binary":"summary"}
+    manifest = {**RUNTIME, "binary":"summary"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     sha = store.add_seed(b"input", measurement(1))
@@ -242,7 +249,7 @@ def test_model_coverage_summary_retains_exact_line_and_branch_evidence(tmp_path)
 
 def test_target_branch_counts_come_from_the_hash_checked_input_export(tmp_path):
     from fbv3.tools import context_guidance as api
-    manifest = {"binary":"branch-counts"}
+    manifest = {**RUNTIME, "binary":"branch-counts"}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     (tmp_path/'src').mkdir()
@@ -263,7 +270,7 @@ def test_target_branch_counts_come_from_the_hash_checked_input_export(tmp_path):
 
 def test_uncovered_target_can_select_a_seed_by_measured_path_progress(tmp_path, monkeypatch):
     from fbv3.tools import context_guidance as api
-    manifest = {'binary':'path-seed-selection'}
+    manifest = {**RUNTIME, 'binary':'path-seed-selection'}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     (tmp_path/'src').mkdir()
@@ -273,7 +280,7 @@ def test_uncovered_target_can_select_a_seed_by_measured_path_progress(tmp_path, 
     raw['data'][0]['files'][0]['segments'][2][2] = 0
     encoded = json.dumps(raw).encode()
     short = store.add_seed(b'newer shallow input',{'export':encoded,
-        'evidence':{**summarize(raw),'export_sha256':digest(encoded)}})
+        'evidence':{**MEASURED, **summarize(raw),'export_sha256':digest(encoded)}})
     session = SimpleNamespace(CTX={'context_identity':store.identity},_ws_root=lambda:tmp_path,_to_container=str)
     assert api.read_seed_cov(session,target='a.c:4')['seeds'] == []
     queries = []
@@ -373,7 +380,7 @@ def test_branch_goals_require_exact_unambiguous_compiled_coordinates():
 
 def test_target_branch_counts_survive_resume_and_reject_rewritten_claims(tmp_path):
     from fbv3.tools import context_guidance as api
-    manifest = {'binary':'branch-goal'}
+    manifest = {**RUNTIME, 'binary':'branch-goal'}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     (tmp_path/'src').mkdir()
@@ -383,8 +390,8 @@ def test_target_branch_counts_survive_resume_and_reject_rewritten_claims(tmp_pat
     session = SimpleNamespace(CTX={'context_identity':store.identity},_ws_root=lambda:tmp_path,_to_container=str)
     args = dict(target='a.c:2',condition='x != 123',description='select the missing true direction',
                 seed_sha256=parent,call_path=[],citations=['a.c:2'],kind='key_condition')
-    legacy = api.submit_context(session,**args)['context_id']
-    assert api.submit_context(session,**args,branch_goal=None)['context_id'] == legacy
+    first = api.submit_context(session,**args)['context_id']
+    assert api.submit_context(session,**args,branch_goal=None)['context_id'] == first
     result = api.submit_context(session,**args,
         branch_goal={'function':'parse','start':[2,1],'end':[2,9],'side':'true'})
     assert result['target_line_reached'] and not result['target_branch']['taken']
@@ -414,14 +421,14 @@ def test_target_branch_counts_survive_resume_and_reject_rewritten_claims(tmp_pat
 
 @pytest.mark.parametrize("change", ["false_claim", "non_boolean", "unmeasured_child", "negative_features", "boolean_features"])
 def test_mutation_line_gains_are_checked_against_both_measured_inputs(tmp_path, change):
-    manifest = {"binary":"line-gain"}
+    manifest = {**RUNTIME, "binary":"line-gain"}
     store = ContextStore(tmp_path / "original", digest(canonical(manifest).encode()))
     store.initialize(manifest)
     parent = store.add_seed(b"parent", measurement())
     export = json.loads(measurement()["export"])
     export["data"][0]["files"][0]["segments"][1][2] = 1
     raw = json.dumps(export).encode()
-    child = store.add_seed(b"child", {"export":raw, "evidence":{**summarize(export), "export_sha256":digest(raw)}})
+    child = store.add_seed(b"child", {"export":raw, "evidence":{**MEASURED, **summarize(export), "export_sha256":digest(raw)}})
     context = store.add_context({"location":{"file":"a.c", "line":4}, "seed_sha256":parent})
     mutator = store.add_mutator(context, {"code":"def mutate(seed): return b'child'"})
     result = {"child_sha256":child, "new_features":0, "target_line_newly_reached":True}
@@ -441,7 +448,7 @@ def test_mutation_line_gains_are_checked_against_both_measured_inputs(tmp_path, 
         ContextStore(tmp_path / "invalid",store.identity).restore_from(tmp_path / "original")
 
 
-def test_macro_feature_upgrade_preserves_old_evidence_without_false_gains(tmp_path):
+def test_macro_expansions_are_separate_features(tmp_path):
     from fbv3.directed.context import file_digest
     raw = json.loads(measurement()['export'])
     fn = raw['data'][0]['functions'][0]
@@ -449,46 +456,38 @@ def test_macro_feature_upgrade_preserves_old_evidence_without_false_gains(tmp_pa
     fn['branches'] += [[20,4,20,12,0,3,1,0,4], [20,4,20,12,0,3,2,0,4],
                        [20,4,20,12,1,0,3,0,4], [20,4,20,12,1,0,99,0,4]]
     fn['regions'] += [[20,4,20,12,3,1,0,0]]
-    def measured(version):
+    def measured():
         encoded = json.dumps(raw).encode()
-        return {'export':encoded,'evidence':{**summarize(raw,version=version),
-                **({'summary_version':version} if version != 1 else {}),'export_sha256':digest(encoded)}}
-    legacy, current = measured(1), measured(2)
-    extra = set(current['evidence']['features']) - set(legacy['evidence']['features'])
+        return {'export':encoded,'evidence':{**MEASURED, **summarize(raw),'export_sha256':digest(encoded)}}
+    current = measured()
+    extra = {item for item in current['evidence']['features'] if len(json.loads(item)) > 7 or json.loads(item)[-3:-2] == ['parse']}
     assert {tuple(json.loads(item)[-3:]) for item in extra} == {('parse',1,0),('parse',2,0)}
     assert len(extra) == 3  # two independent branch expansions and one region
-    manifest = {'binary':'versioned-macro-features'}
+    manifest = {**RUNTIME, 'binary':'versioned-macro-features'}
     original = ContextStore(tmp_path/'original',digest(canonical(manifest).encode()))
     original.initialize(manifest)
-    old = original.add_seed(b'old real measurement',legacy)
-    original.add_context({'seed_sha256':old,'condition':'retained legacy evidence'})
-    # Recreate the feature index written by the preceding application version.
-    with original.connect() as db:
-        db.execute("DELETE FROM metadata WHERE key='feature_index_v2'")
-        db.execute('DELETE FROM features')
-        db.executemany('INSERT INTO features VALUES (?)',((value,) for value in legacy['evidence']['features']))
+    old = original.add_seed(b'old real measurement',current)
+    original.add_context({'seed_sha256':old,'condition':'retained evidence'})
     before = file_digest(original.path)
     restored = ContextStore(tmp_path/'continued',original.identity)
     assert restored.restore_from(tmp_path/'original')
     restored.initialize(manifest)
     new, added = restored.add_seed_with_delta(b'same measured branches',current)
-    assert added == 0 and restored.summary()['feature_summary_version'] == 2
+    assert added == 0
     assert restored.summary()['features'] == len(current['evidence']['features'])
-    assert restored.seed(old)['evidence'] == legacy['evidence']
+    assert restored.seed(old)['evidence'] == current['evidence']
     assert file_digest(original.path) == before
     fn['branches'][1][4:6] = [1,0]
-    _, added = restored.add_seed_with_delta(b'new macro branch direction',measured(2))
+    _, added = restored.add_seed_with_delta(b'new macro branch direction',measured())
     assert added == 1
     restored.add_context({'seed_sha256':new,'condition':'current evidence'})
     assert restored.publish(tmp_path/'published')['included_exports'] == 2
-    with pytest.raises(ValueError,match='summary version'):
-        summarize(raw,version=99)
 
 
 def test_attempt_frontier_ranks_distinct_measured_locations_and_retains_uncertainty(tmp_path, monkeypatch):
     from fbv3.tools import context_guidance as api, server as real_server
     from fbv3.fuzz.coverage import FunctionRow, write_index
-    manifest = {"binary":"attempt-frontier"}
+    manifest = {**RUNTIME, "binary":"attempt-frontier"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     (tmp_path/'src').mkdir()
@@ -518,7 +517,7 @@ def test_attempt_frontier_ranks_distinct_measured_locations_and_retains_uncertai
 
 def test_exploration_reports_preserve_measured_facts_across_sessions_and_exports(tmp_path):
     from fbv3.tools import context_guidance as api
-    manifest = {"binary":"exploration-reports"}
+    manifest = {**RUNTIME, "binary":"exploration-reports"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     (tmp_path / "src").mkdir()
@@ -564,7 +563,7 @@ def test_exploration_reports_preserve_measured_facts_across_sessions_and_exports
 def test_debugger_witnesses_are_bound_to_the_measured_input_and_survive_resume(tmp_path):
     from fbv3.fuzz import reach_witness
     from fbv3.tools import context_guidance as api
-    manifest = {"format":"fbv3-context-v2", "source":digest(b"source"),
+    manifest = {**RUNTIME, "format":"fbv3-context-v2", "source":digest(b"source"),
                 "sanitizer_sha256":digest(b"executable"), "sanitizer_runtime_sha256":digest(b"runtime")}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -617,7 +616,7 @@ def test_debugger_witnesses_are_bound_to_the_measured_input_and_survive_resume(t
 def test_execution_witnesses_bind_runtime_and_survive_report_restore(tmp_path):
     from fbv3.fuzz import reach_witness, target_witness
     from fbv3.tools import context_guidance as api
-    manifest = {"format":"fbv3-context-v2", "source":digest(b"source"),
+    manifest = {**RUNTIME, "format":"fbv3-context-v2", "source":digest(b"source"),
                 "sanitizer_sha256":digest(b"executable"), "sanitizer_runtime_sha256":digest(b"runtime")}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -668,7 +667,7 @@ def test_execution_witnesses_bind_runtime_and_survive_report_restore(tmp_path):
 @pytest.mark.parametrize("status", ["clean", "incomplete", "crash"])
 def test_mutation_execution_logs_survive_publication_and_resume_without_child_coverage(tmp_path, status):
     from fbv3.fuzz import target_witness
-    manifest={"format":"fbv3-context-v2","source":digest(b"source"),"binary":"fuzz",
+    manifest={**RUNTIME, "format":"fbv3-context-v2","source":digest(b"source"),"binary":"fuzz",
               "sanitizer_sha256":digest(b"executable"),"sanitizer_runtime_sha256":digest(b"runtime")}
     runtime={"binary_sha256":manifest["sanitizer_sha256"],"runtime_sha256":manifest["sanitizer_runtime_sha256"]}
     store=ContextStore(tmp_path/"original",digest(canonical(manifest).encode()))
@@ -715,7 +714,7 @@ def test_debugger_evidence_copy_is_atomic_when_interrupted(tmp_path, monkeypatch
     data = b"input"
     seed = tmp_path / digest(data)
     seed.write_bytes(data)
-    manifest = {"source":"source", "sanitizer_sha256":"binary", "sanitizer_runtime_sha256":"runtime"}
+    manifest = {**RUNTIME, "source":"source", "sanitizer_sha256":"binary", "sanitizer_runtime_sha256":"runtime"}
     _, log_sha = reach_witness.retain_text(source, "logs", "complete debugger log\n")
     value = {"format":reach_witness.FORMAT, "input_sha256":seed.name, "source":{"source_content_sha256":"source"},
              "binary_sha256":"binary", "runtime_sha256":"runtime", "gdb_log_sha256":log_sha}
@@ -737,7 +736,7 @@ def test_debugger_evidence_copy_is_atomic_when_interrupted(tmp_path, monkeypatch
 
 def test_context_and_attempt_citations_accept_checked_harness_contracts(tmp_path):
     from fbv3.tools import context_guidance as api
-    manifest = {"binary":"context-citations"}
+    manifest = {**RUNTIME, "binary":"context-citations"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     (tmp_path/'src').mkdir()
@@ -769,7 +768,7 @@ def test_context_and_attempt_citations_accept_checked_harness_contracts(tmp_path
 def test_guidance_status_reopens_prior_contexts_and_complete_mutator_evidence(tmp_path, monkeypatch):
     from fbv3.tools import context_guidance as api
     monkeypatch.setattr(api,"preflight_mutator",lambda *args:{"unchanged":True})
-    manifest = {'binary':'reopen-context'}
+    manifest = {**RUNTIME, 'binary':'reopen-context'}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     (tmp_path/'src').mkdir()
@@ -814,7 +813,7 @@ def test_guidance_status_reopens_prior_contexts_and_complete_mutator_evidence(tm
 def test_mutator_status_limits_definitions_before_loading_them(tmp_path, monkeypatch):
     from fbv3.directed import context as module
     from fbv3.tools import context_guidance as api
-    manifest = {"binary":"bounded-mutator-status"}
+    manifest = {**RUNTIME, "binary":"bounded-mutator-status"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     first = store.add_context({"condition":"first"})
@@ -837,8 +836,8 @@ def test_mutator_status_limits_definitions_before_loading_them(tmp_path, monkeyp
     assert checked == [other]
 
 
-def test_feature_novelty_uses_all_saved_measurements_and_migrates_old_state(tmp_path):
-    manifest = {"binary": "history"}
+def test_feature_novelty_uses_all_saved_measurements(tmp_path):
+    manifest = {**RUNTIME, "binary": "history"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     first, count = store.add_seed_with_delta(b"first", measurement(0))
@@ -846,30 +845,21 @@ def test_feature_novelty_uses_all_saved_measurements_and_migrates_old_state(tmp_
     _, count = store.add_seed_with_delta(b"second", measurement(1))
     assert count == 1
     assert store.add_seed_with_delta(b"first", measurement(1)) == (first, 0)
-    # A pre-feature-index state still contains independently measured seed
-    # exports. Upgrade that existing ledger instead of forgetting old coverage.
-    with store.connect() as db:
-        db.execute("DROP TABLE features")
-        db.execute("DELETE FROM metadata WHERE key='feature_index_v1'")
-    store.initialize(manifest)
     assert store.summary()["features"] == len(set(measurement(0)["evidence"]["features"]) |
                                                 set(measurement(1)["evidence"]["features"]))
     assert store.add_seed_with_delta(b"third", measurement(0))[1] == 0
 
 
-def test_publish_upgrades_the_original_ledger_without_changing_its_source(tmp_path):
+def test_publish_does_not_change_the_original_ledger(tmp_path):
     import sqlite3
     from fbv3.directed.context import file_digest
-    manifest = {"binary":"original-ledger"}
+    manifest = {**RUNTIME, "binary":"original-ledger"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     seed = store.add_seed(b"first", measurement())
     context = store.add_context({"condition":"source condition", "seed_sha256":seed})
     mutator = store.add_mutator(context, {"code":"def mutate(seed): return seed"})
     store.record_attempt(mutator, seed, {"unchanged":True})
-    with store.connect() as db:
-        for table in ("attempt_errors", "features", "metadata"):
-            db.execute("DROP TABLE " + table)
     original = file_digest(store.path)
     assert [row["id"] for row in store.mutators()] == [mutator]
     assert [row["id"] for row in store.mutator_candidates()] == [mutator]
@@ -888,7 +878,7 @@ def test_publish_upgrades_the_original_ledger_without_changing_its_source(tmp_pa
 
 def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path,monkeypatch):
     from fbv3.directed import context as module
-    manifest = {"binary":"verified-history"}
+    manifest = {**RUNTIME, "binary":"verified-history"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     first = store.add_seed(b"first", measurement(0))
@@ -906,7 +896,6 @@ def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path,
     restored.initialize(manifest)
     expected = set(measurement(0)["evidence"]["features"]) | set(measurement(1)["evidence"]["features"])
     assert restored.summary()["features"] == len(expected)
-    assert restored.summary()['feature_summary_version']==2
     assert sorted(checked)==sorted([first,second])
     assert restored.add_seed_with_delta(b'third',measurement(0))[1]==0
     assert sorted(checked)==sorted([first,second])
@@ -931,7 +920,7 @@ def test_restored_coverage_is_recomputed_from_the_original_llvm_export(tmp_path,
 @pytest.mark.parametrize("damaged", ["inputs", "exports"])
 def test_saved_context_validates_the_copied_bytes(tmp_path, monkeypatch, operation, damaged):
     from fbv3.directed import context as module
-    manifest = {"binary":"copied-evidence"}
+    manifest = {**RUNTIME, "binary":"copied-evidence"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     sha = store.add_seed(b"first", measurement())
@@ -952,7 +941,7 @@ def test_saved_context_validates_the_copied_bytes(tmp_path, monkeypatch, operati
 
 @pytest.mark.parametrize("table", ["contexts", "mutators"])
 def test_saved_context_rejects_modified_content_addressed_definitions(tmp_path, table):
-    manifest = {"binary":"definition-integrity"}
+    manifest = {**RUNTIME, "binary":"definition-integrity"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     sha = store.add_seed(b"first", measurement())
@@ -969,7 +958,7 @@ def test_saved_context_rejects_modified_content_addressed_definitions(tmp_path, 
 
 @pytest.mark.parametrize('table',['contexts','mutators','exploration_attempts'])
 def test_live_context_lists_reject_modified_definitions_before_ranking(tmp_path,table):
-    manifest={'binary':'live-definition-integrity'}
+    manifest={**RUNTIME, 'binary':'live-definition-integrity'}
     store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     sha=store.add_seed(b'input',measurement())
@@ -991,7 +980,7 @@ def test_live_context_lists_reject_modified_definitions_before_ranking(tmp_path,
 def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypatch):
     import random
     from fbv3.directed.guidance import RuntimeGuidance
-    manifest = {"binary": "rotation"}
+    manifest = {**RUNTIME, "binary": "rotation"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     hashes = [store.add_seed(data, measurement()) for data in (b"old-one", b"old-two", b"current")]
@@ -1018,7 +1007,7 @@ def test_exhausted_mutators_do_not_consume_the_runtime_batch(tmp_path, monkeypat
 
 def test_mutator_candidate_reloads_checked_definition_before_execution(tmp_path):
     from fbv3.directed.guidance import RuntimeGuidance
-    manifest = {"binary":"candidate-integrity"}
+    manifest = {**RUNTIME, "binary":"candidate-integrity"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     parent = store.add_seed(b"input", measurement())
@@ -1038,7 +1027,7 @@ def test_mutator_candidate_reloads_checked_definition_before_execution(tmp_path)
 def test_mutation_starts_from_its_measured_witness_even_outside_recent_seeds(tmp_path):
     import random
     from fbv3.directed.guidance import RuntimeGuidance
-    manifest = {"binary":"older-context-witness"}
+    manifest = {**RUNTIME, "binary":"older-context-witness"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     witness = store.add_seed(b"original structured input", measurement())
@@ -1057,7 +1046,7 @@ def test_mutation_starts_from_its_measured_witness_even_outside_recent_seeds(tmp
 def test_infrastructure_retries_do_not_starve_untried_mutators(tmp_path):
     import random
     from fbv3.directed.guidance import RuntimeGuidance
-    manifest = {"binary":"retry-fairness"}
+    manifest = {**RUNTIME, "binary":"retry-fairness"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     witness = store.add_seed(b"witness", measurement())
@@ -1085,7 +1074,7 @@ def test_infrastructure_retries_do_not_starve_untried_mutators(tmp_path):
 
 @pytest.mark.parametrize("column,value", [("trials",2),("gains",0),("failures",1),("status","paused")])
 def test_context_publication_rejects_mutator_counters_that_disagree_with_evidence(tmp_path,column,value):
-    manifest = {"binary":"checked-statistics"}
+    manifest = {**RUNTIME, "binary":"checked-statistics"}
     store = ContextStore(tmp_path / "original", digest(canonical(manifest).encode()))
     store.initialize(manifest)
     seed = store.add_seed(b"retained input", measurement())
@@ -1106,7 +1095,7 @@ def test_context_publication_rejects_mutator_counters_that_disagree_with_evidenc
 
 
 def test_repair_candidates_retain_code_failures_and_exclude_retryable_infrastructure(tmp_path):
-    manifest = {"binary":"repair-queue"}
+    manifest = {**RUNTIME, "binary":"repair-queue"}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     seeds = [store.add_seed(str(i).encode(),measurement()) for i in range(3)]
@@ -1130,7 +1119,7 @@ def test_repair_candidates_retain_code_failures_and_exclude_retryable_infrastruc
 @pytest.mark.parametrize("damage", ["none", "missing", "wrong_mutator", "changed_log", "changed_result"])
 def test_complete_runtime_repair_requires_its_checked_execution_witness(tmp_path, damage):
     from fbv3.fuzz.target_witness import retain_mutation
-    manifest = {"binary":"repair-witness", "source":"a"*64,
+    manifest = {**RUNTIME, "binary":"repair-witness", "source":"a"*64,
         "sanitizer_sha256":"1"*64, "sanitizer_runtime_sha256":"2"*64}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
@@ -1159,7 +1148,7 @@ def test_complete_runtime_repair_requires_its_checked_execution_witness(tmp_path
 
 
 def test_replacement_requires_execution_and_survives_restore(tmp_path):
-    manifest = {"binary":"repair-provenance", "sanitizer_sha256":"1"*64}
+    manifest = {**RUNTIME, "binary":"repair-provenance", "source":"a"*64}
     store = ContextStore(tmp_path / "original",digest(canonical(manifest).encode()))
     store.initialize(manifest)
     seeds = [store.add_seed(str(i).encode(),measurement()) for i in range(5)]
@@ -1180,8 +1169,12 @@ def test_replacement_requires_execution_and_survives_restore(tmp_path):
     store.record_attempt(replacement,seeds[0],{"unchanged":True,"child_sha256":seeds[0]})
     assert [r["mutator_id"] for r in store.repair_candidates()] == [broken]
     child = store.stage_input(b"executed replacement output")
-    store.record_attempt(replacement,seeds[1],{"new_features":0,"child_sha256":child,"exit_code":0,
-                                             "sanitizer_runtime":{"binary_sha256":"1"*64}})
+    from fbv3.fuzz.target_witness import retain_mutation
+    runtime = {"binary_sha256":RUNTIME["sanitizer_sha256"], "runtime_sha256":RUNTIME["sanitizer_runtime_sha256"]}
+    witness = retain_mutation(store.root/'execution-witnesses',input_path=store.input_path(child),manifest=manifest,
+        runtime=runtime,output="clean target exit",exit_code=0,crash_class="",crashed=False,mutator_id=replacement)
+    store.record_attempt(replacement,seeds[1],{"new_features":0,"child_sha256":child,"exit_code":0,"crash_class":"",
+                                             "sanitizer_runtime":runtime,"execution_witness":witness})
     assert store.repair_candidates() == []
     for seed in seeds[2:]:
         store.record_attempt(replacement,seed,{"error":"later TypeError", "error_kind":"mutator"})
@@ -1195,7 +1188,7 @@ def test_replacement_requires_execution_and_survives_restore(tmp_path):
 
 
 def test_publication_rejects_forged_replacement_provenance(tmp_path):
-    manifest = {"binary":"forged-replacement"}
+    manifest = {**RUNTIME, "binary":"forged-replacement"}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     context = store.add_context({"location":{"file":"a.c","line":2}})
@@ -1210,7 +1203,7 @@ def test_publication_rejects_forged_replacement_provenance(tmp_path):
 
 
 def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
-    manifest = {"binary": "one", "source": "revision"}
+    manifest = {**RUNTIME, "binary": "one", "source": "revision"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     seed = store.add_seed(b"input", measurement())
@@ -1252,61 +1245,11 @@ def test_context_store_binds_evidence_and_deduplicates_attempts(tmp_path):
         ContextStore(tmp_path / "rejected", store.identity).restore_from(tmp_path)
 
 
-@pytest.mark.parametrize("changed", ["", "unrecorded", "library", "recorded_parent", "source"])
-def test_legacy_context_migration_requires_the_complete_retained_runtime(tmp_path, changed):
-    from fbv3.fuzz.runtime_identity import record
-    old, new = tmp_path / "old", tmp_path / "new"
-    for kind in ("address", "coverage"):
-        runtime = old / "out" / kind
-        runtime.mkdir(parents=True)
-        (runtime / "fuzz").write_bytes(kind.encode())
-        (runtime / "libparser.so").write_bytes(b"original shared code")
-    before = record(old, "fuzz")
-    if changed == "unrecorded":
-        (old / "state/runtime.json").unlink()
-    legacy = {"format":"fbv3-context-v1", "binary":"fuzz", "source":"same source",
-        "source_commit":"same commit", "sanitizer":"address", "harness_sha256":"same harness",
-        "sanitizer_sha256":before["builds"]["address"]["binary_sha256"],
-        "coverage_sha256":before["builds"]["coverage"]["binary_sha256"]}
-    previous = ContextStore(old, digest(canonical(legacy).encode()))
-    previous.initialize(legacy)
-    seed = previous.add_seed(b"measured input", measurement())
-    database_before = previous.path.read_bytes()
-    if changed == "recorded_parent":
-        (old / "out/address/libparser.so").write_bytes(b"changed retained shared code")
-    shutil.copytree(old / "out", new / "out")
-    if changed == "library":
-        (new / "out/coverage/libparser.so").write_bytes(b"changed shared code")
-    current = record(new, "fuzz")
-    manifest = {**legacy, "format":"fbv3-context-v2",
-        "sanitizer_runtime_sha256":current["builds"]["address"]["runtime_sha256"],
-        "coverage_runtime_sha256":current["builds"]["coverage"]["runtime_sha256"]}
-    if changed == "source":
-        manifest["source"] = "different source"
-    restored = ContextStore(new, digest(canonical(manifest).encode()))
-    if changed == "source":
-        with pytest.raises(ValueError, match="unsupported context identity migration"):
-            restored.restore_from(old, previous_identity=previous.identity, manifest=manifest)
-    else:
-        assert restored.restore_from(old, previous_identity=previous.identity, manifest=manifest) == (changed in ("", "unrecorded"))
-    assert previous.path.read_bytes() == database_before
-    if changed in ("", "unrecorded"):
-        restored.initialize(manifest)
-        assert restored.seed(seed)["evidence"] == previous.seed(seed)["evidence"]
-        provenance = json.loads((restored.root / "restored_from.json").read_text())
-        assert provenance["identity"] == previous.identity and provenance["restored_identity"] == restored.identity
-        assert json.loads((restored.root / "manifest.json").read_text()) == manifest
-        restored.publish(tmp_path / "published", [seed])
-        assert json.loads((tmp_path / "published/restored_from.json").read_text()) == provenance
-    else:
-        assert not restored.root.exists()
-
-
 def test_interrupted_context_restore_keeps_the_original_and_publishes_nothing(tmp_path, monkeypatch):
     import threading
     from fbv3.budget import BudgetExpired
     from fbv3.directed import context as module
-    manifest = {"binary":"bounded restore"}
+    manifest = {**RUNTIME, "binary":"bounded restore"}
     original = ContextStore(tmp_path / "old", digest(canonical(manifest).encode()))
     original.initialize(manifest)
     original.add_seed(b"first", measurement(0))
@@ -1331,7 +1274,7 @@ def test_interrupted_context_restore_keeps_the_original_and_publishes_nothing(tm
 
 def test_empty_context_worker_samples_without_loading_full_seed_evidence(tmp_path, monkeypatch):
     from fbv3.directed.guidance import RuntimeGuidance
-    manifest = {"binary": "no-context-yet"}
+    manifest = {**RUNTIME, "binary": "no-context-yet"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     (store.root / "seeds.tsv").write_text("stale schedule\n")
@@ -1353,7 +1296,7 @@ def test_empty_context_worker_samples_without_loading_full_seed_evidence(tmp_pat
 def test_native_schedule_retains_old_witnesses_without_duplicate_location_bias(tmp_path, monkeypatch):
     from fbv3.directed.guidance import RuntimeGuidance, weighted_locations
     from fbv3.build.afl_context import selection_hash
-    manifest = {"binary":"old-scheduling-witness"}
+    manifest = {**RUNTIME, "binary":"old-scheduling-witness"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     old = store.add_seed(b'witness', measurement())
@@ -1384,7 +1327,7 @@ def test_native_schedule_retains_old_witnesses_without_duplicate_location_bias(t
 
 def test_infrastructure_retries_preserve_children_without_pausing_good_mutators(tmp_path):
     from fbv3.tools import context_guidance as api
-    manifest = {"binary": "retries"}
+    manifest = {**RUNTIME, "binary": "retries"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     parent = store.add_seed(b"parent", measurement())
@@ -1427,7 +1370,7 @@ def test_failed_seed_measurement_is_retried_and_changed_files_get_a_new_budget(t
     seed.write_bytes(b"before")
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.ws = SimpleNamespace(path=lambda relative: tmp_path / relative)
-    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"), cfg=SimpleNamespace(context_seed_batch=2))
+    worker.run = SimpleNamespace(harness=SimpleNamespace(name="sample"), cfg=SimpleNamespace(context_seed_batch=2))
     worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
     worker._left = lambda: 100
     attempts = []
@@ -1463,7 +1406,7 @@ def test_context_sampling_bounds_a_file_replaced_after_enumeration(tmp_path, rep
     outside.write_bytes(b"must not be measured")
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.ws = SimpleNamespace(path=lambda relative: tmp_path / relative)
-    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"), cfg=SimpleNamespace(context_seed_batch=2))
+    worker.run = SimpleNamespace(harness=SimpleNamespace(name="sample"), cfg=SimpleNamespace(context_seed_batch=2))
     worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
     measured = []
     worker.measure = measured.append
@@ -1500,7 +1443,7 @@ def test_live_corpus_sampling_does_not_starve_older_unmeasured_inputs(tmp_path):
         add(number)
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.ws = SimpleNamespace(path=lambda relative: tmp_path / relative)
-    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"), cfg=SimpleNamespace(context_seed_batch=2))
+    worker.run = SimpleNamespace(harness=SimpleNamespace(name="sample"), cfg=SimpleNamespace(context_seed_batch=2))
     worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
     worker._left = lambda: 100
     measured = []
@@ -1535,7 +1478,7 @@ def test_context_sampling_resumes_a_slow_directory_scan_without_restarting(tmp_p
     monkeypatch.setattr(guidance.os,"scandir",TrackedScan)
     worker = guidance.RuntimeGuidance.__new__(guidance.RuntimeGuidance)
     worker.ws = SimpleNamespace(path=lambda relative:tmp_path / relative)
-    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"),cfg=SimpleNamespace(context_seed_batch=96))
+    worker.run = SimpleNamespace(harness=SimpleNamespace(name="sample"),cfg=SimpleNamespace(context_seed_batch=96))
     worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
     measured = []
     worker.measure = measured.append
@@ -1559,7 +1502,7 @@ def test_context_sampling_bounds_pending_inputs_and_eventually_visits_the_tail(t
     monkeypatch.setattr(guidance, "MAX_SAMPLE_CANDIDATES", 4)
     worker = guidance.RuntimeGuidance.__new__(guidance.RuntimeGuidance)
     worker.ws = SimpleNamespace(path=lambda relative:tmp_path / relative)
-    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"),cfg=SimpleNamespace(context_seed_batch=2))
+    worker.run = SimpleNamespace(harness=SimpleNamespace(name="sample"),cfg=SimpleNamespace(context_seed_batch=2))
     worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
     worker._left = lambda:100
     measured = []
@@ -1581,7 +1524,7 @@ def test_stopping_context_worker_closes_a_partial_directory_scan(tmp_path):
         (corpus / str(number)).write_bytes(b"input")
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.ws = SimpleNamespace(path=lambda relative:tmp_path / relative)
-    worker.run = SimpleNamespace(lg=SimpleNamespace(name="sample"),cfg=SimpleNamespace(context_seed_batch=2))
+    worker.run = SimpleNamespace(harness=SimpleNamespace(name="sample"),cfg=SimpleNamespace(context_seed_batch=2))
     worker._seen, worker._measurement_retries, worker._measurement_errors = {}, {}, 0
     worker._left = lambda:0
     worker._sample()
@@ -1610,7 +1553,7 @@ def test_context_worker_obeys_the_configured_wall_time_share(monkeypatch, share,
 
 def test_coverage_failure_keeps_the_executed_mutation_identity(tmp_path):
     from fbv3.directed.guidance import RuntimeGuidance
-    manifest = {"binary": "test"}
+    manifest = {**RUNTIME, "binary": "test"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     parent = store.add_seed(b"original", measurement())
@@ -1629,9 +1572,9 @@ def test_coverage_failure_keeps_the_executed_mutation_identity(tmp_path):
     worker.store = store
     worker.ws = SimpleNamespace(path=lambda value: tmp_path / value, to_container=str,
         to_host=lambda value: tmp_path / value.removeprefix("/ws/"), exec=execute)
-    worker.run = SimpleNamespace(lg=SimpleNamespace(binary="test"), cfg=SimpleNamespace(per_input_timeout_s=5))
+    worker.run = SimpleNamespace(harness=SimpleNamespace(binary="test"), cfg=SimpleNamespace(per_input_timeout_s=5))
     worker.afl_target = False
-    worker.manifest = {"sanitizer_sha256":digest(binary.read_bytes())}
+    worker.manifest = executed_runtime(binary)
     worker._left = lambda: 100
     def unavailable(data):
         raise ValueError("LLVM export lock unavailable")
@@ -1654,7 +1597,7 @@ def test_mutation_replay_rejects_changed_shared_code_before_crash_promotion(tmp_
     library = runtime / "libparser.so"
     library.write_bytes(b"original shared code")
     saved = record(tmp_path,"fuzz")["builds"]["address"]
-    manifest = {"sanitizer_sha256":saved["binary_sha256"],"sanitizer_runtime_sha256":saved["runtime_sha256"]}
+    manifest = {**RUNTIME, "sanitizer_sha256":saved["binary_sha256"],"sanitizer_runtime_sha256":saved["runtime_sha256"]}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     parent = store.add_seed(b"input",measurement())
@@ -1674,7 +1617,7 @@ def test_mutation_replay_rejects_changed_shared_code_before_crash_promotion(tmp_
         to_host=lambda value:tmp_path/value.removeprefix("/ws/"),exec=execute)
     worker.store,worker.manifest,worker.afl_target = store,manifest,False
     worker._left = lambda:100
-    worker.run = SimpleNamespace(lg=SimpleNamespace(binary="fuzz"),cfg=SimpleNamespace(per_input_timeout_s=5),
+    worker.run = SimpleNamespace(harness=SimpleNamespace(binary="fuzz"),cfg=SimpleNamespace(per_input_timeout_s=5),
         _monitor=SimpleNamespace(handle=lambda *args,**kwargs:pytest.fail("changed runtime promoted a crash")))
     if changed == "before":
         library.write_bytes(b"changed shared code")
@@ -1687,7 +1630,7 @@ def test_mutation_replay_rejects_changed_shared_code_before_crash_promotion(tmp_
 
 def test_mutator_execution_rejects_a_changed_cached_script_before_running_it(tmp_path):
     from fbv3.directed.guidance import RuntimeGuidance
-    manifest = {'binary':'mutator-script-identity'}
+    manifest = {**RUNTIME, 'binary':'mutator-script-identity'}
     store = ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     parent = store.add_seed(b'input',measurement())
@@ -1720,7 +1663,7 @@ def test_mutation_replay_binds_parent_script_and_executed_child(tmp_path, change
     binary=tmp_path/"out/address/fuzz"
     binary.parent.mkdir(parents=True)
     binary.write_bytes(b"unchanged executable")
-    manifest={"sanitizer_sha256":digest(binary.read_bytes())}
+    manifest=executed_runtime(binary)
     store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     parent=store.add_seed(b"input",measurement())
@@ -1742,7 +1685,7 @@ def test_mutation_replay_binds_parent_script_and_executed_child(tmp_path, change
         to_host=lambda value:tmp_path/value.removeprefix("/ws/"),exec=execute)
     worker.store,worker.manifest,worker.afl_target=store,manifest,False
     worker._left=lambda:100
-    worker.run=SimpleNamespace(lg=SimpleNamespace(binary="fuzz"),cfg=SimpleNamespace(per_input_timeout_s=5),
+    worker.run=SimpleNamespace(harness=SimpleNamespace(binary="fuzz"),cfg=SimpleNamespace(per_input_timeout_s=5),
         _monitor=SimpleNamespace(handle=lambda *args,**kwargs:pytest.fail("changed input promoted a crash")))
     if changed=="parent_before":store.input_path(parent).write_bytes(b"other input")
     result=worker._execute(store.mutators()[0],store.context(context),store.seed(parent))
@@ -1761,7 +1704,7 @@ def test_mutation_replay_binds_parent_script_and_executed_child(tmp_path, change
 ])
 def test_interrupted_or_unconfirmed_runtime_replay_remains_retryable(tmp_path, code, stderr, phase):
     from fbv3.directed.guidance import RuntimeGuidance
-    manifest = {"binary":"retry-replay"}
+    manifest = {**RUNTIME, "binary":"retry-replay"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     parent = store.add_seed(b"original", measurement())
@@ -1780,10 +1723,10 @@ def test_interrupted_or_unconfirmed_runtime_replay_remains_retryable(tmp_path, c
     worker.store = store
     worker.ws = SimpleNamespace(path=lambda value:tmp_path / value, to_container=str,
         to_host=lambda value:tmp_path / value.removeprefix("/ws/"), exec=execute)
-    worker.run = SimpleNamespace(lg=SimpleNamespace(binary="test"),
+    worker.run = SimpleNamespace(harness=SimpleNamespace(binary="test"),
         cfg=SimpleNamespace(per_input_timeout_s=5), _monitor=SimpleNamespace(handle=lambda *a, **kw:None))
     worker.afl_target = False
-    worker.manifest = {"sanitizer_sha256":digest(binary.read_bytes())}
+    worker.manifest = executed_runtime(binary)
     worker._left = lambda:100
     result = worker._execute(store.mutators()[0], store.context(context_id), store.seed(parent))
     assert result["error_kind"] == "infrastructure" and result["phase"] == phase
@@ -1800,7 +1743,7 @@ def test_mutator_output_is_bounded_and_matches_the_real_runner(tmp_path, lane, c
     from fbv3.tools import context_guidance as api
     if changed == "fifo" and not hasattr(os,"mkfifo"):
         pytest.skip("named pipes are unavailable")
-    manifest={"binary":"bounded-mutator-output"}
+    manifest={**RUNTIME, "binary":"bounded-mutator-output"}
     store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     parent=store.add_seed(b"input",measurement())
@@ -1892,7 +1835,7 @@ def test_mutator_execution_repeats_set_iteration_deterministically(tmp_path):
 
 def test_mutator_submission_executes_the_measured_witness_before_accepting_code(tmp_path):
     from fbv3.tools import context_guidance as api
-    manifest={"binary":"real-script-preflight"}
+    manifest={**RUNTIME, "binary":"real-script-preflight"}
     store=ContextStore(tmp_path,digest(canonical(manifest).encode()))
     store.initialize(manifest)
     (tmp_path/'src').mkdir()
@@ -1931,7 +1874,7 @@ def test_context_submission_requires_measured_seed_and_real_source(tmp_path, mon
     source = tmp_path / "src"
     source.mkdir()
     (source / "a.c").write_text("int parse(void) {\n return 0;\n}\n")
-    manifest = {"binary": "test"}
+    manifest = {**RUNTIME, "binary": "test"}
     store = ContextStore(tmp_path, digest(canonical(manifest).encode()))
     store.initialize(manifest)
     sha = store.add_seed(b"input", measurement())

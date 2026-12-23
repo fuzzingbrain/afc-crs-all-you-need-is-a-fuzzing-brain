@@ -98,7 +98,7 @@ def _template(format: str) -> str:
 
 
 def _phase(value: dict) -> str:
-    format = value.get("format", FORMAT)
+    format = value["format"]
     _template(format)
     return "entry" if format == ENTRY_FORMAT else "return"
 
@@ -202,7 +202,7 @@ def source(value: dict) -> str:
             " public static void call" + str(index) + "(MethodHandle m,Object receiver,Object[] args,int id"
             + ("" if entry else ",Object result") + "){record("
             + str(index) + ",receiver,args," + ("null" if entry else "result") + ",id);}"]
-    return _template(value.get("format", FORMAT)).replace("__PLAN__", key(value)).replace("__HOOKS__", "\n".join(lines))
+    return _template(value["format"]).replace("__PLAN__", key(value)).replace("__HOOKS__", "\n".join(lines))
 
 
 def _text(value: str) -> str:
@@ -235,7 +235,7 @@ def parse(path: Path, value: dict) -> dict:
         raise ValueError("JVM call trace is missing or oversized")
     lines = path.read_text(encoding="ascii").splitlines()
     entry = _phase(value) == "entry"
-    if not lines or lines[0] != "H\t" + value.get("format", FORMAT) + "\t" + key(value):
+    if not lines or lines[0] != "H\t" + value["format"] + "\t" + key(value):
         raise ValueError("JVM call trace belongs to a different observation plan")
     events = []
     for line in lines[1:-1]:
@@ -279,12 +279,10 @@ def _files(directory: Path, excluded: str) -> dict:
 def _tool(ledger, directory: Path, value: dict, image: str, graphs=None) -> dict:
     from fbv3.jvm.branch_tool import validated_engine
     receipt = json.loads((directory / "manifest.json").read_text())
-    implementation = hashlib.sha256(_template(value.get("format", FORMAT)).encode()).hexdigest()
-    version = receipt.get("format")
-    if version not in ("fbv3-jvm-call-tool-v1", "fbv3-jvm-call-tool-v2"):
+    implementation = hashlib.sha256(_template(value["format"]).encode()).hexdigest()
+    if receipt.get("format") != "fbv3-jvm-call-tool-v2":
         raise ValueError("unsupported saved JVM call observer")
-    graph = (directory / "call-graph.json" if version.endswith("v1") else
-             ledger.root / "call-graphs" / (value["call_graph_sha256"] + ".json"))
+    graph = ledger.root / "call-graphs" / (value["call_graph_sha256"] + ".json")
     cfg = {"runtime_sha256": value["runtime_sha256"], "recipe": {"target_class": value["target_class"]},
            "call_graph": str(graph), "call_graph_sha256": value["call_graph_sha256"]}
     cache_key = (str(graph), value["call_graph_sha256"])
@@ -373,9 +371,9 @@ def ensure(cfg: dict, ledger, value: dict, run, deadline: float) -> tuple[Path, 
 
 
 def _control(seed: dict, output: str, code: int, target: str) -> dict:
-    from fbv3.jvm.evidence import fault, fault_format
+    from fbv3.jvm.evidence import fault
     expected = seed.get("fault")
-    actual = fault(output, target, format=fault_format(expected or {}))
+    actual = fault(output, target)
     matches = (code == seed["exit_code"] and bool(actual) and actual["signature"] == expected["signature"] if expected
                else seed["exit_code"] == 0 and code == 0 and actual is None)
     return {"matched": bool(matches) and code != 124, "original_exit_code": seed["exit_code"], "exit_code": code,
@@ -387,7 +385,6 @@ def execute(ctx: dict, seed_sha256: str, methods: list[str], timeout: int, *, re
     from fbv3.budget import remaining_timeout
     from fbv3.jvm.evidence import bundle_manifest, digest, save
     from fbv3.jvm.guidance import Ledger
-    from fbv3.jvm.launch import resolve_class_path
     from fbv3.sandbox import docker
     deadline = time.monotonic() + timeout
     cfg, ledger = ctx["jvm"], Ledger(ctx).require()
@@ -417,8 +414,8 @@ def execute(ctx: dict, seed_sha256: str, methods: list[str], timeout: int, *, re
                 *(arg for host, guest, mode in mounts for arg in docker.bind_mount(host, guest, mode)),
                 cfg["image"], *args[1:]], timeout=remaining_timeout(120, deadline))
         tool, _ = ensure(cfg, ledger, value, run, deadline)
-        cp = ":".join([*("/out/" + name for name in resolve_class_path(cfg["recipe"], build)), "/call-tools/hooks.jar"])
-        result = run(["/out/fbv3-jvm", "--cp=" + cp, "--custom_hooks=" + HOOK_CLASS,
+        cp = ":".join([*("/out/" + name for name in cfg["recipe"]["class_path"]), "/call-tools/hooks.jar"])
+        result = run(["/out/" + cfg["binary"], "--cp=" + cp, "--custom_hooks=" + HOOK_CLASS,
             "--reproducer_path=/tmp", "--keep_going=1", "-artifact_prefix=/tmp/fbv3-call-", "-runs=1", "/input"],
             [(tool, "/call-tools", "ro")])
         output = result.stdout + result.stderr

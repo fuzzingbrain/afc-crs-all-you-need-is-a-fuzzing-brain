@@ -7,15 +7,15 @@ import importlib.metadata
 import platform
 import re
 import sys
+import threading
 import urllib.parse
 from functools import lru_cache
 from pathlib import Path
 
 RUNTIME_RESOURCES = ("sandbox/msan-seccomp.json", "jvm/jazzer.Dockerfile",
-                     "jvm/java-builder.Dockerfile", "jvm/native-builder.Dockerfile",
                      "jvm/coverage-fix.Dockerfile", "jvm/coverage-counters.patch", "jvm/runtime-jdk.Dockerfile",
                      "jvm/utf8.Dockerfile", "jvm/coverage-java27.Dockerfile", "jvm/java27-dependencies.patch",
-                     "jvm/runtime-engine.Dockerfile", "jvm/fault-types.Dockerfile", "jvm/fault-types.patch",
+                     "jvm/fault-types.Dockerfile", "jvm/fault-types.patch",
                      "jvm/unsafe-widths.Dockerfile", "jvm/unsafe-widths.patch")
 
 def source_web_links(info: dict) -> dict[str, str]:
@@ -26,9 +26,6 @@ def source_web_links(info: dict) -> dict[str, str]:
     if not isinstance(remote, str):
         return {}
     repository = github_repository(remote)
-    legacy = info.get("source_repository") or ""
-    if not remote and isinstance(legacy, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", legacy):
-        repository = github_repository("https://github.com/" + legacy)
     base, commit_path = "", "/commit/"
     if repository:
         base = "https://github.com/" + repository
@@ -174,28 +171,37 @@ def code_repository(root: Path, contents: dict[str, bytes]) -> dict:
         return {}
 
 
-def pin_runtime_images(task, run_dir: Path, *, deadline=None) -> dict:
-    """Record selected Docker content before work starts, including clean runs."""
+def pin_images(task, *, deadline=None) -> None:
+    """Hold on to the exact images the user named, whatever happens to their tags during the run."""
+    from fbv3.triage import _image_ref
+    for name in ("builder_image", "runner_image"):
+        if chosen := getattr(task, name):
+            setattr(task, name, _image_ref(chosen, deadline=deadline).get("id") or chosen)
+
+
+IMAGES = "results/runtime-environment.json"
+IMAGES_FORMAT = "fbv3-runtime-environment-v2"
+_IMAGES_LOCK = threading.Lock()
+
+
+def saved_images(run_dir: Path) -> dict[str, dict]:
+    """The identity of every image this run's targets were built or run in, by the name the run uses."""
+    from fbv3.triage import _read
+    saved = _read(Path(run_dir) / IMAGES)
+    return saved.get("images") or {} if saved.get("format") == IMAGES_FORMAT else {}
+
+
+def record_image(run_dir: Path, image: str, *, deadline=None) -> None:
     import json
     from fbv3.files import atomic_text
     from fbv3.triage import _image_ref
-
-    toolchain = (task.integrate.base_image if "integrate" in task.stages
-                 else task.builder_image or task.integrate.base_image)
-    runner = task.runner_image or task.builder_image or task.integrate.base_image
-    references = dict.fromkeys(filter(None, (task.builder_image, toolchain, runner)))
-    identities = {reference: _image_ref(reference, deadline=deadline) for reference in references}
-    result = {"format": "fbv3-runtime-environment-v1", "complete": all(item.get("id") for item in identities.values()),
-              "toolchain": identities[toolchain],
-              "runner": identities[runner]}
-    if task.builder_image:
-        result["builder"] = identities[task.builder_image]
-        task.builder_image = result["builder"].get("id") or task.builder_image
-    if "integrate" in task.stages:
-        task.integrate.base_image = result["toolchain"].get("id") or task.integrate.base_image
-    task.runner_image = result["runner"].get("id") or runner
-    atomic_text(run_dir / "results/runtime-environment.json", json.dumps(result, indent=2) + "\n")
-    return result
+    with _IMAGES_LOCK:
+        images = saved_images(run_dir)
+        if image and image not in images:
+            images[image] = _image_ref(image, deadline=deadline)
+            path = Path(run_dir) / IMAGES
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_text(path, json.dumps({"format": IMAGES_FORMAT, "images": images}, indent=2) + "\n")
 
 
 @lru_cache(maxsize=1)

@@ -12,16 +12,20 @@ TRACE = "ERROR: AddressSanitizer: heap-buffer-overflow\n    #0 0x123 in parse /s
 
 def saved_report(tmp_path):
     root = tmp_path / "report"
+    image = {"id": "image-id", "reference": "image-id", "requested": "image", "content_sha256": "content"}
     finding = root / "results/findings/f"
     (finding / "reproducer").mkdir(parents=True)
-    (finding / "reproducer/reproduce.sh").write_text("exit 0\n")
+    for script in ("build.sh", "run.sh", "reproduce.sh"):
+        (finding / "reproducer" / script).write_text("exit 0\n")
     (finding / "runtime").mkdir()
     (finding / "runtime/fuzz").write_bytes(b"runtime")
     (finding / "crash_input.bin").write_bytes(b"input")
     (finding / "sanitizer.log").write_text(TRACE)
     triage._json(finding / "triage.json", {"id": "f", "input_sha256": triage.sha256(finding / "crash_input.bin"),
+        "verification_environment": {"runner": image, "toolchain": image},
         "production_review": {"bundle_sha256": triage.bundle_fingerprint(finding / "reproducer")}})
-    triage._json(finding / "build_recipe.json", {"binary": "fuzz"})
+    triage._json(finding / "build_recipe.json", {"binary": "fuzz",
+        "runtime_sha256": triage.bundle_fingerprint(finding / "runtime")})
     environment = root / "results/environment"
     environment.mkdir()
     source = tmp_path / "source"
@@ -29,9 +33,7 @@ def saved_report(tmp_path):
     (source / "parse.c").write_text("/* unchanged source */\n")
     with tarfile.open(environment / "source.tar.gz", "w:gz") as archive:
         archive.add(source, arcname="src")
-    image = {"id": "image-id", "reference": "image-id", "requested": "image", "content_sha256": "content"}
-    triage._json(environment / "manifest.json", {"runner": image, "toolchain": image,
-        "source_sha256": triage.sha256(environment / "source.tar.gz")})
+    triage._json(environment / "manifest.json", {"source_sha256": triage.sha256(environment / "source.tar.gz")})
     triage._json(root / "result.json", {"run_id": "abc", "status": "completed"})
     (root / "report.md").write_text("# Report\n")
     return root, finding, image
@@ -102,10 +104,9 @@ def test_source_extraction_rejects_escape_links(tmp_path):
 
 def test_explicit_same_tag_requires_unchanged_image_content(tmp_path, monkeypatch):
     root, finding, image = saved_report(tmp_path)
-    manifest_path = root / "results/environment/manifest.json"
-    manifest = replay._read(manifest_path)
-    manifest["toolchain"]["reference"] = "image:tag"
-    triage._json(manifest_path, manifest)
+    record = replay._read(finding / "triage.json")
+    record["verification_environment"]["toolchain"]["reference"] = "image:tag"
+    triage._json(finding / "triage.json", record)
     monkeypatch.setattr(triage, "_image_ref", lambda ref: {"id": "replacement", "reference": ref, "content_sha256": "different"})
     with pytest.raises(ConfigError, match="differs from"):
         replay.replay_report(root, image="image:tag", output=tmp_path / "out")
@@ -136,3 +137,12 @@ def test_source_extraction_checks_link_resolution_after_all_links_exist(tmp_path
     with pytest.raises(ConfigError, match="leaves"):
         replay._extract(path, tmp_path / "out")
     assert not (tmp_path / "out").exists()
+
+
+def test_a_finding_without_an_image_says_so(tmp_path):
+    root, finding, _ = saved_report(tmp_path)
+    record = replay._read(finding / "triage.json")
+    del record["verification_environment"]
+    triage._json(finding / "triage.json", record)
+    with pytest.raises(ConfigError, match="does not name the image"):
+        replay.replay_report(root, output=tmp_path / "out")

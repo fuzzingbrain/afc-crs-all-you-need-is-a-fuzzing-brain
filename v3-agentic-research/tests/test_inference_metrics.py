@@ -71,7 +71,7 @@ def test_first_request_context_failure_survives_report_aggregation(tmp_path):
 def test_context_pressure_is_counted_from_events_and_does_not_duplicate_request_usage():
     usage = {'model':'qwen-test','local_completed_requests':2}
     for action in ('reduce_output_budget','drop_oldest_exchange','retry_server_context_overflow',
-                   'retry_truncated_output','repair_truncated_response','repair_missing_submission','unknown'):
+                   'repair_truncated_response','repair_missing_submission','unknown'):
         inference_metrics.observe(usage, {'type':'local.context','action':action})
     for reason in ('length','length','stop'):
         inference_metrics.observe(usage, {'type':'local.response','finish_reason':reason})
@@ -79,7 +79,7 @@ def test_context_pressure_is_counted_from_events_and_does_not_duplicate_request_
     measured, = inference_metrics.summarize([{'backend':'local','usage':usage}])
     assert measured['history_exchanges_dropped'] == 2
     assert measured['context_overflow_retries'] == 1
-    assert measured['output_budget_reductions'] == measured['truncated_response_retries'] == 1
+    assert measured['output_budget_reductions'] == 1
     assert measured['truncated_response_repairs'] == measured['missing_submission_repairs'] == 1
     assert measured['truncated_responses'] == 2
     assert measured['tool_result_original_chars'] == 9000 and measured['tool_result_context_chars'] == 1200

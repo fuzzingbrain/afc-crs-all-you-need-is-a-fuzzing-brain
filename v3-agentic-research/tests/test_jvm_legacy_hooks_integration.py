@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from fbv3.config import JvmConfig
 from fbv3.jvm.evidence import digest, save, vm_options
 from fbv3.sandbox import docker
 from fbv3.source import git_metadata
+from fbv3.jvm.toolchain import IMAGE
 
 pytestmark = pytest.mark.docker
 
@@ -21,8 +21,8 @@ pytestmark = pytest.mark.docker
 ))
 def test_real_upstream_regex_detector_runs_on_legacy_and_modern_bytecode(tmp_path, version, major, name, payload):
     location = os.environ.get("FBV3_TEST_JAZZER_SOURCE")
-    image = os.environ.get("FBV3_TEST_LEGACY_HOOKS_IMAGE", JvmConfig().image)
-    compiler = os.environ.get("FBV3_TEST_LEGACY_HOOKS_COMPILER", JvmConfig().image + "-jdk8")
+    image = os.environ.get("FBV3_TEST_LEGACY_HOOKS_IMAGE", IMAGE)
+    compiler = os.environ.get("FBV3_TEST_LEGACY_HOOKS_COMPILER", IMAGE + "-jdk8")
     if not location or not docker.image_exists(image) or not docker.image_exists(compiler):
         pytest.skip("set pinned Jazzer source and install the selected runtime plus JDK 8")
     source = Path(location).resolve()

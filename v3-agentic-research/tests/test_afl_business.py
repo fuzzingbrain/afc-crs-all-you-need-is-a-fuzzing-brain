@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3.build.builder import build_harness
+from build_helpers import build_harness
 from fbv3.build.afl_context import prepare, selection_hash
 from fbv3.fuzz.fuzzer import Fuzzer, FuzzerSpec, CONTEXT_EVENT
 from fbv3.sandbox import docker
@@ -43,7 +43,7 @@ def test_real_afl_context_worker_replays_and_measures_its_generated_input(tmp_pa
     code = (Path(__file__).parents[1] / "docker/test-zlib-harness.c").read_text()
     builds = {}
     for sanitizer, engine in (("address", "afl"), ("coverage", "libfuzzer")):
-        result = build_harness(builder_image=image, overlay="/src/compress_fuzzer.c", source=code,
+        result = build_harness(builder_image=image, harness_path="/src/compress_fuzzer.c", source=code,
             build_dir=tmp_path / sanitizer, run_id=run_id, engine=engine, sanitizer=sanitizer,
             timeout_s=180, memory_mb=1024, cpus=1)
         assert result.ok, result.feedback()
@@ -58,7 +58,6 @@ def test_real_afl_context_worker_replays_and_measures_its_generated_input(tmp_pa
     for sanitizer, output in builds.items():
         copy_runtime_bundle(output, ws.path("out/" + sanitizer), "compress_fuzzer")
         assert build_evidence.read(ws.path("out/" + sanitizer), "compress_fuzzer")["binary_sha256"] == file_digest(output / "compress_fuzzer")
-    ws.extract_llvm_tools(image)
     ws.path("fuzz/global/corpus").mkdir(parents=True)
     runtimes = record_runtime(ws.root,"compress_fuzzer")["builds"]
     manifest = {"sanitizer_sha256":runtimes["address"]["binary_sha256"],
@@ -70,10 +69,10 @@ def test_real_afl_context_worker_replays_and_measures_its_generated_input(tmp_pa
     events = Store(tmp_path / "run")
     worker = RuntimeGuidance.__new__(RuntimeGuidance)
     worker.ws, worker.store, worker.manifest, worker.afl_target = ws, evidence, manifest, True
-    worker.run = SimpleNamespace(lg=SimpleNamespace(name="zlib", binary="compress_fuzzer"),
+    worker.run = SimpleNamespace(harness=SimpleNamespace(name="zlib", binary="compress_fuzzer"),
         cfg=SimpleNamespace(per_input_timeout_s=2), _monitor=None, store=events)
     worker._left = lambda: 100
-    ws.start(ensure_image(), memory_mb=1024, cpus=1, pids=512)
+    ws.start(image, memory_mb=1024, cpus=1, pids=512)
     try:
         worker.measurement_ws = IsolatedCoverage.from_workspace(ws, memory_mb=768, cpus=1, pids=128)
         # A corpus replay may hold this lock for minutes. Its private LLVM
@@ -126,7 +125,7 @@ def test_real_afl_executes_context_mutation_stage(tmp_path, monkeypatch):
     if selected:
         build = Path(selected).resolve(strict=True)
     else:
-        result = build_harness(builder_image=image, overlay="/src/compress_fuzzer.c",
+        result = build_harness(builder_image=image, harness_path="/src/compress_fuzzer.c",
             source=(Path(__file__).parents[1] / "docker/test-zlib-harness.c").read_text(),
             build_dir=tmp_path / "build", run_id=run_id, engine="afl", timeout_s=180,
             memory_mb=1024, cpus=1)
@@ -174,7 +173,7 @@ def test_real_afl_consumes_late_inputs_and_preserves_its_discovered_corpus(tmp_p
     if selected:
         build = Path(selected).resolve(strict=True)
     else:
-        result = build_harness(builder_image=image, overlay="/src/compress_fuzzer.c",
+        result = build_harness(builder_image=image, harness_path="/src/compress_fuzzer.c",
             source=(Path(__file__).parents[1] / "docker/test-zlib-harness.c").read_text(),
             build_dir=tmp_path / "build", run_id=run_id, engine="afl", timeout_s=180,
             memory_mb=1024, cpus=1)

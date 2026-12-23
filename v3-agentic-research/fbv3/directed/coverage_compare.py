@@ -53,10 +53,10 @@ def change(before, after):
 
 
 class Breakthroughs:
-    """Lightweight history per logic group. A time window alone does not establish causation."""
+    """Lightweight history per harness. A time window alone does not establish causation."""
 
-    def __init__(self, ws, lg, store):
-        self.ws, self.lg, self.store = ws, lg, store
+    def __init__(self, ws, harness, store):
+        self.ws, self.harness, self.store = ws, harness, store
         self.records = []
         self.inputs = {}
         self.branches = frozenset()
@@ -84,7 +84,7 @@ class Breakthroughs:
         rec["before_measured_at"] = self.before_time
         self.records.append(rec)
         self.save()
-        self.store.emit("breaker_submitted", lg=self.lg, **rec)
+        self.store.emit("breaker_submitted", harness=self.harness, **rec)
         return rec
 
     def measured(self, session, before, after, gained):
@@ -97,14 +97,14 @@ class Breakthroughs:
             if rec["new_branches"]:
                 rec["gained"] = True
             self.before_branches = None
-        self.store.emit("breaker_measurement", lg=self.lg, **rec)
+        self.store.emit("breaker_measurement", harness=self.harness, **rec)
         self.save()
 
     def save(self):
         try:
             atomic_text(self.ws.path("coverage/breakthroughs.json"), json.dumps(self.records, indent=2) + "\n")
         except OSError as exc:
-            logger.warning("%s: cannot persist breaker history: %s", self.lg, exc)
+            logger.warning("%s: cannot persist breaker history: %s", self.harness, exc)
 
     def compare(self, binary, project, left, baseline=None):
         results = {}
@@ -115,7 +115,7 @@ class Breakthroughs:
                 self._compare(Path(temp), binary, project, left, baseline, results)
         except (OSError, ValueError, RuntimeError) as exc:
             # An optional replay must not discard a successful final measurement.
-            logger.warning("%s: coverage comparison unavailable: %s", self.lg, exc)
+            logger.warning("%s: coverage comparison unavailable: %s", self.harness, exc)
             results["error"] = str(exc)
         finally:
             if self.records:
@@ -159,7 +159,7 @@ class Breakthroughs:
                 if (retry and meta.get("selected") == meta.get("available")
                         and not individual.get("nonzero_exits") and not individual.get("timeouts")
                         and left() >= 5 * parts):
-                    self.store.emit("comparison_retry", lg=self.lg, reason=message,
+                    self.store.emit("comparison_retry", harness=self.harness, reason=message,
                                     batch=meta.get("batch_replay"))
                     return replay(path, parts, retry=False)
                 raise RuntimeError(message)
@@ -222,7 +222,7 @@ class Breakthroughs:
             rec["reproduced_branches"] = [b for b in branches if (
                 b["name"], b["file"], b["line"], b["column"], b["end_line"], b["end_column"],
                 int(b["side"] == "false")) in hits]
-            self.store.emit("breaker_replay", lg=self.lg, session=rec["session"], reproduced=rec["reproduced"],
+            self.store.emit("breaker_replay", harness=self.harness, session=rec["session"], reproduced=rec["reproduced"],
                             reproduced_branches=rec["reproduced_branches"])
 
 

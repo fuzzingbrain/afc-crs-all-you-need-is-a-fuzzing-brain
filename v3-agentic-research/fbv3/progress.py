@@ -21,8 +21,7 @@ PHASES = {
     "prepare": ("Prepare", "Freeze the selected source and prepare the workspace"),
     "policy": ("Security policy", "Read the project's documented trust boundaries"),
     "threat_model_discovery": ("Choose entries", "Settle the logic groups worth exploring"),
-    "integrate": ("Build", "Build and independently check an instrumented fuzz target"),
-    "harness": ("Review harness", "Check API contracts, entry reachability, and required builds"),
+    "harness": ("Write harnesses", "Research, write, build, test and review one harness per logic group"),
     "directed": ("Explore", "Run fuzzers and investigate reachable functions"),
     "triage": ("Verify findings", "Replay crashes and assess production and security impact"),
     "report": ("Write reports", "Preserve evidence and generate bug reports"),
@@ -30,9 +29,7 @@ PHASES = {
 }
 TOOL_LABELS = {
     "local_inference": "Generating with the local model",
-    "exec": "Inspect source or run a command", "build_project": "Compile the project",
-    "build_harness": "Compile a harness", "smoke_test": "Smoke-test the harness",
-    "run_harness": "Replay a harness input", "run_target": "Replay a target input",
+    "exec": "Inspect source or run a command", "run_target": "Replay a target input",
     "reach_probe": "Check whether an input reaches the target", "coverage_frontier": "Inspect uncovered code",
     "create_seed": "Create a fuzzing input", "create_poc": "Create a reproduction input",
     "read_seed_cov": "Inspect measured input coverage", "submit_context": "Record a source-cited blocker",
@@ -42,16 +39,16 @@ TOOL_LABELS = {
     "verify_reproducer": "Build and test a production reproducer",
 }
 LOCAL_SUBMISSIONS = {"exec": "Preparing a workspace command", "submit_lg": "Preparing a logic group",
-    "build_project": "Preparing the project build", "build_harness": "Writing the fuzz harness",
-    "submit_build": "Preparing the build submission", "submit_harness": "Preparing the harness submission",
-    "submit_report": "Preparing API research", "submit_vh": "Preparing a vulnerability hypothesis",
+    "submit_api_report": "Preparing API research", "submit_harness_code": "Writing the fuzz harness",
+    "submit_base": "Choosing what the project is built on", "submit_recipe": "Preparing the project build", "submit_point_tests": "Recording single-point tests",
+    "submit_adversarial_probing_decision": "Deciding the next step of the harness", "submit_report": "Preparing a report",
+    "submit_vh": "Preparing a vulnerability hypothesis",
     "submit_assessment": "Recording completed and remaining analysis",
     "submit_verdict": "Preparing the hypothesis verdict", "create_poc": "Preparing a reproduction input",
     "submit_triage": "Preparing the bug report", "submit_security_impact": "Preparing the security impact assessment"}
 ROLE_LABELS = {
     "lg_discoverer": "LG discovery", "policy_analyst": "Security policy",
-    "integrator": "Build integration", "researcher": "API research",
-    "harness": "Harness development", "reviewer": "Harness review", "seed": "Corpus preparation",
+    "researcher": "API research", "harness": "Harness development", "builder": "Project build", "seed": "Corpus preparation",
     "mapper": "Exploration planning", "breaker": "Coverage exploration", "finder": "Code analysis",
     "verifier": "Hypothesis verification", "poc": "Reproduction", "fp_seed": "Follow-up fuzzing",
     "triager": "Crash triage", "crash_auditor": "Crash-path review",
@@ -117,38 +114,45 @@ def _event_text(item: dict) -> str:
         return f"{role_label(item.get('role', ''))} ({item.get('backend', '')}): {item.get('subject') or 'started'}"
     if kind == "session":
         return f"{role_label(item.get('role', ''))}: {item.get('status', '')} ({duration(item.get('duration_s', 0))})"
-    if kind == "harness_round":
-        return f"{item.get('target', '')}: round {item.get('round', '?')} · {item.get('verdict', '')}"
+    if kind == "project_image":
+        return "Installing what the project needs failed; the build agent changes the commands"
+    if kind == "harness_build":
+        return f"{item.get('harness', '')} v{item.get('version', '?')}: {item.get('sanitizer', '')} build " + (
+            "ready" if item.get("ok") else "failed")
+    if kind == "harness_smoke":
+        return (f"{item.get('harness', '')} v{item.get('version', '?')}: {item.get('lines_covered', 0)} lines covered, "
+                f"{item.get('crashes', 0)} crash input(s)")
     if kind == "harness":
-        return f"{item.get('target', '')}: {item.get('status', '')}"
+        return f"{item.get('harness', '')}: {item.get('status', '')}" + (
+            f" ({item['stage'].replace('_', ' ')})" if item.get("status") == "pending" and item.get("stage") else "")
     if kind == "crash":
-        return f"Saved {item.get('crash_class', 'crash')} in {item.get('lg', '')}"
+        return f"Saved {item.get('crash_class', 'crash')} in {item.get('harness', '')}"
     if kind == "crash_collection_progress":
         if item.get("phase") == "import":
             return f"{item.get('target', '')}: imported {item.get('imported', 0)}/{item.get('total', 0)} deferred inputs; {item.get('remaining', 0)} remaining"
         return f"{item.get('target', '')}: replayed {item.get('replayed', 0)}/{item.get('total', 0)} saved inputs; {item.get('remaining', 0)} remaining"
     if kind == "coverage_push":
-        return f"{item.get('lg', '')}: " + ("coverage increased" if item.get("gained") else "no new code reached")
+        return f"{item.get('harness', '')}: " + ("coverage increased" if item.get("gained") else "no new code reached")
     if kind == "coverage_continued":
-        return f"{item.get('lg', '')}: retained measured coverage from the previous run"
+        return f"{item.get('harness', '')}: retained measured coverage from the previous run"
     if kind == "corpus_schedule_continued":
-        return f"{item.get('lg', '')}: retained replay order for {item.get('inputs', 0)} inputs"
+        return f"{item.get('harness', '')}: retained replay order for {item.get('inputs', 0)} inputs"
     if kind == "coverage_interleave":
-        return f"{item.get('lg', '')}: coverage agent time limit {int(item.get('budget_s', 0))}s"
+        return f"{item.get('harness', '')}: coverage agent time limit {int(item.get('budget_s', 0))}s"
     if kind == "context_generation":
-        return (f"{item.get('lg', '')}: saved {item.get('contexts_added', 0)} context(s), "
+        return (f"{item.get('harness', '')}: saved {item.get('contexts_added', 0)} context(s), "
                 f"{item.get('mutators_added', 0)} runtime mutator(s), "
                 f"{item.get('exploration_attempts_added', 0)} exploration report(s)")
     if kind == "coverage_push_pending":
-        return f"{item.get('lg', '')}: coverage exploration finished; background measurement pending"
+        return f"{item.get('harness', '')}: coverage exploration finished; background measurement pending"
     if kind == "finder_replaced":
-        return f"{item.get('lg', '')}: prioritizing newly reached {item.get('newly_reached', '')}"
+        return f"{item.get('harness', '')}: prioritizing newly reached {item.get('newly_reached', '')}"
     if kind == "fuzzer_input_limit":
-        return f"{item.get('lg', '')}: enlarged the fuzzer input limit to {item.get('input_limit', '?')} bytes"
+        return f"{item.get('harness', '')}: enlarged the fuzzer input limit to {item.get('input_limit', '?')} bytes"
     if kind in ("triage", "triage_updated"):
         return f"{item.get('finding_id') or item.get('id') or 'Finding'}: {item.get('status', '')}"
     if kind == "triage_queue":
-        return f"{item.get('lg', '')}: reviewing {item.get('total', 0)} crash group(s); first {item.get('first', '')}"
+        return f"{item.get('harness', '')}: reviewing {item.get('total', 0)} crash group(s); first {item.get('first', '')}"
     if kind in ("run_ended", "operation_finished"):
         return f"{item.get('kind') or 'Scan'}: {item.get('status', '')}"
     if kind in ("provider_refusal", "budget_expired", "fuzzer_failed"):
@@ -273,20 +277,20 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
         for finding in finding_rows:
             record = _decode(finding["data"], {})
             findings.append(_finding(root, {**record, "id": finding["id"], "status": finding["status"]}))
-        harnesses = rows("SELECT target,status,binary,rounds FROM harnesses ORDER BY updated_at")
-        targets = context.get("logic_groups") or []
-        current_targets = [_decode(value, {}) for key, value in metadata.items() if key.startswith("progress:lg:")]
-        by_name = {item.get("lg"): item for item in targets if isinstance(item, dict)}
-        by_name.update({item.get("lg"): item for item in current_targets if item.get("lg")})
+        harnesses = rows("SELECT name AS harness,status,stage,reason,adversarial_probing_rounds FROM harnesses ORDER BY updated_at")
+        targets = context.get("harness_runs") or []
+        current_targets = [_decode(value, {}) for key, value in metadata.items() if key.startswith("progress:harness:")]
+        by_name = {item.get("harness"): item for item in targets if isinstance(item, dict)}
+        by_name.update({item.get("harness"): item for item in current_targets if item.get("harness")})
         targets = []
         for name, item in by_name.items():
             measured = item.get("coverage_final") or item.get("coverage_current") or {}
             coverage = measured or item.get("coverage_initial") or {}
-            samples = rows("SELECT t,edges,features,exec_s,corpus,functions_covered FROM coverage WHERE lg=? ORDER BY t DESC LIMIT 60", (name,))
+            samples = rows("SELECT t,edges,features,exec_s,corpus,functions_covered FROM coverage WHERE harness=? ORDER BY t DESC LIMIT 60", (name,))
             latest = samples[0] if samples else {}
             # The cheap sampler may still be enumerating a large corpus after
             # LLVM has completed a newer export. Use that measured result
-            # directly; older runs without it retain their sampler fallback.
+            # directly, and the sampler until there is one.
             covered = measured.get("functions_covered")
             if covered is None:
                 covered = latest.get("functions_covered")
@@ -297,7 +301,6 @@ def snapshot(directory: Path, *, now: float | None = None) -> dict:
                 "functions_covered": covered,
                 "functions_total": coverage.get("functions_total"), "corpus": latest.get("corpus", item.get("corpus_inputs")),
                 "branches_covered": coverage.get("branches_covered"), "branches_total": coverage.get("branches_total"),
-                "expanded_functions_measured":coverage.get("expanded_functions_measured"),
                 "expanded_branches_covered":coverage.get("expanded_branches_covered"),
                 "expanded_branches_total":coverage.get("expanded_branches_total"),
                 "exec_s": latest.get("exec_s"), "edges": latest.get("edges"),
@@ -351,8 +354,9 @@ def session_activity(session: dict) -> str:
     work = session.get("activity") or {}
     if work.get("state") != "running":
         return "Reasoning"
-    label = LABELS.get(work.get("command_kind")) or TOOL_LABELS.get(work.get("tool"),
-        str(work.get("tool") or "Working").replace("_", " "))
+    tool = work.get("tool")
+    label = (LABELS.get(work.get("command_kind")) or TOOL_LABELS.get(tool) or LOCAL_SUBMISSIONS.get(tool)
+             or str(tool or "Working").replace("_", " "))
     if work.get("tool") == "local_inference" and work.get("pending_tool") in LOCAL_SUBMISSIONS:
         label = LOCAL_SUBMISSIONS[work["pending_tool"]]
     if work.get("elapsed_seconds") is not None:
@@ -460,7 +464,7 @@ def render(value: dict) -> str:
                      for t in value["targets"] if exploration_text(t))
         lines.extend("Expanded branches " + _clean(t["name"]) + ": "
                      + f"{metric(t.get('expanded_branches_covered'))}/{metric(t.get('expanded_branches_total'))} taken."
-                     for t in value["targets"] if t.get("expanded_functions_measured") and t.get("expanded_branches_total"))
+                     for t in value["targets"] if t.get("expanded_branches_total"))
         if any(t.get("reused") for t in value["targets"]):
             lines.append("Analysed includes completed work reused from the compatible saved runtime.")
     if value["findings"]:
@@ -499,7 +503,7 @@ def render_html(value: dict) -> str:
         + (f'<br><small>{text(t["reused"])} reused</small>' if t.get("reused") else '') + '</td>'
         f'<td>{text(t.get("functions_covered"))} / {text(t.get("functions_total"))}</td><td>{text(t.get("branches_covered"))} / {text(t.get("branches_total"))}'
         + (f'<br><small>Expanded: {text(t.get("expanded_branches_covered"))} / {text(t.get("expanded_branches_total"))}</small>'
-           if t.get("expanded_functions_measured") and t.get("expanded_branches_total") else '')
+           if t.get("expanded_branches_total") else '')
         + f'</td><td>{text(t.get("corpus"))}</td><td>{text(t.get("exec_s"))}</td></tr>' for t in value["targets"])
     trends = ''.join(chart(target) for target in value["targets"])
     events = ''.join('<li><time>' + text(time.strftime('%H:%M:%S', time.localtime(e["at"]))) + '</time><span>' + text(e["text"]) + '</span></li>' for e in reversed(value["events"]))

@@ -46,7 +46,7 @@ SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior /src/dav1d/src/decode.c:
 def monitor(tmp_path, **kw) -> tuple[CrashMonitor, Store]:
     store = Store(tmp_path / "run")
     store.start_run("t", {})
-    m = CrashMonitor(lg="assimp_fuzzer", store=store, image="img", build_out=tmp_path / "out",
+    m = CrashMonitor(harness="assimp_fuzzer", version=1, store=store, image="img", build_out=tmp_path / "out",
                      binary="assimp_fuzzer", harness_names=["assimp_fuzzer"],
                      save_dir=tmp_path / "crashes", **kw)
     m.save_dir.mkdir(parents=True, exist_ok=True)

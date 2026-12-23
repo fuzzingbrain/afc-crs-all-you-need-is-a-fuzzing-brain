@@ -1,6 +1,6 @@
 """One supervised Claude, Codex, or local-model agent process.
 
-A session runs one role (harness generator, reviewer, seed agent, VH finder,
+A session runs one role (harness writer, build agent, seed agent, VH finder,
 ...) against one workspace. It
 
 * writes ``ctx.json`` (what the MCP tool server needs), the system prompt and
@@ -15,6 +15,10 @@ A session runs one role (harness generator, reviewer, seed agent, VH finder,
   Codex by counting turns and stopping the process);
 * returns what happened; what the agent *submitted* is in ``out/``, written
   by the tool server, and the caller reads it from there.
+
+A session belongs to a ``Conversation`` when its caller wants to continue the
+chat later. Each continuation is a new session with its own directory, tools
+and submissions; only the chat history and the working directory carry over.
 
 The CLIs' own shells would run on the host, so they are not given one: Claude
 runs ``--restricted`` with read-only navigation plus our tools, Codex runs
@@ -78,6 +82,24 @@ STATUSES = ("completed", "max_turns", "timeout", "rate_limited", "content_filter
 
 
 @dataclass
+class Conversation:
+    """A saved chat that later sessions continue. Its backend never changes."""
+
+    backend: str = ""
+    model: str = ""
+    history_id: str = ""  # the backend's own id for the saved chat; empty until its first session ran
+    work_dir: str = ""  # the CLIs find a saved chat by its working directory
+    sessions: list[str] = field(default_factory=list)
+
+    @property
+    def started(self) -> bool:
+        return bool(self.history_id)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
 class SessionResult:
     session_id: str
     role: str
@@ -124,6 +146,8 @@ class Session:
     stop_event: threading.Event | None = field(default=None, repr=False)
     on_spawn: Callable[[int], None] | None = field(default=None, repr=False)
     session_id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    conversation: Conversation | None = None
+    _history_id: str = field(default="", init=False, repr=False)
 
     # -- files ----------------------------------------------------------------
 
@@ -131,9 +155,15 @@ class Session:
     def dir(self) -> Path:
         return (Path(self.session_root) / f"{self.role}-{self.session_id[:12]}").resolve()
 
+    @property
+    def work_dir(self) -> Path:
+        if self.conversation is not None and self.conversation.started:
+            return Path(self.conversation.work_dir)
+        return self.dir / "work"
+
     def budgeted_task(self) -> str:
-        local = (f"Local model limits: {self.local_config.get('context_tokens', 16384)} context tokens; "
-                 f"{self.local_config.get('max_output_tokens', 4096)} output tokens per turn. "
+        local = (f"Local model limits: {self.local_config.get('context_tokens')} context tokens; "
+                 f"{self.local_config.get('max_output_tokens')} output tokens per turn. "
                  "Keep source reads bounded, combine related inspection commands, and reuse source already read. "
                  "A shortened tool response includes full_tool_result_path; read selected fields or lines from that file with exec when needed. "
                  "Your complete prior tool calls and their results are in ../mcp_calls.jsonl relative to the current work directory; retrieve only relevant evidence if earlier context was dropped. "
@@ -160,7 +190,8 @@ class Session:
             "session_id": self.session_id,
             "session_dir": str(d),
             "session_timeout_s": self.timeout_s,
-            **({"local_model": self.local_config, "model": self.model, "max_turns": self.max_turns}
+            **({"local_model": self.local_config, "model": self.model, "max_turns": self.max_turns,
+                "history": self.conversation.history_id if self.conversation else ""}
                if self.backend == "local" else {}),
             "session_deadline": min(float(self.ctx.get("session_deadline") or float("inf")), time.monotonic() + self.timeout_s),
         }
@@ -184,8 +215,8 @@ class Session:
             "--append-system-prompt", self.system_prompt,
             "--allowedTools", ",".join(allowed),
             "--permission-mode", "acceptEdits",
-            "--add-dir", str(self.dir / "work"),
-            "--no-session-persistence",
+            "--add-dir", str(self.work_dir),
+            *self._claude_history(),
             "--disable-slash-commands",
             "--output-format", "stream-json", "--verbose",
             "--max-turns", str(self.max_turns),
@@ -194,12 +225,21 @@ class Session:
             argv += ["--model", self.model]
         return argv
 
+    def _claude_history(self) -> list[str]:
+        if self.conversation is None:
+            return ["--no-session-persistence"]
+        if self.conversation.started:
+            return ["--resume", self.conversation.history_id]
+        return ["--session-id", str(uuid.UUID(self.session_id))]
+
     def codex_argv(self, ctx_path: Path) -> list[str]:
+        resuming = self.conversation is not None and self.conversation.started
         argv = [
             "codex", "exec",
-            "--cd", str(self.dir / "work"),
-            "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
+            "--cd", str(self.work_dir),
             "--sandbox", "read-only",
+            *(["resume"] if resuming else []),
+            "--skip-git-repo-check", *([] if self.conversation else ["--ephemeral"]), "--ignore-user-config",
             "--json",
             "-c", "daybreak=" + str(self.daybreak).lower(),
             "-c", f"mcp_servers.fb.command={json.dumps(str(self.tool_python))}",
@@ -210,6 +250,8 @@ class Session:
         ]
         if self.model:
             argv += ["-c", f"model={json.dumps(self.model)}"]
+        if resuming:
+            argv.append(self.conversation.history_id)
         argv.append(f"{self.system_prompt}\n\n---\n\n{self.budgeted_task()}")
         return argv
 
@@ -226,21 +268,35 @@ class Session:
         else:
             raise ValueError(f"unknown backend {self.backend!r}")
         atomic_text(self.dir / "cmd.json", json.dumps(
-            {"backend": self.backend, "argv": argv, "cwd": str(self.dir / "work"),
+            {"backend": self.backend, "argv": argv, "cwd": str(self.work_dir),
              "env_removed": [name for name in auth.API_ENV_VARS
                              if self.backend != "local" or name != auth.LOCAL_API_KEY_ENV]}, indent=2) + "\n")
         started = time.monotonic()
         result = self._spawn(argv)
         result.duration_s = round(time.monotonic() - started, 2)
         result.session_dir = str(self.dir)
+        self._keep_history()
         atomic_text(self.dir / "result.json", json.dumps(result.to_dict(), indent=2) + "\n")
         return result
+
+    def _keep_history(self) -> None:
+        """Point the conversation at the chat this session left behind, if it left one."""
+        chat = self.conversation
+        if chat is None:
+            return
+        chat.sessions.append(self.session_id)
+        saved = str(self.dir / "messages.json") if self.backend == "local" else self._history_id
+        if self.backend == "local" and not Path(saved).is_file():
+            return
+        if saved:
+            chat.work_dir = str(self.work_dir)
+            chat.backend, chat.model, chat.history_id = self.backend, self.model, saved
 
     def _spawn(self, argv: list[str]) -> SessionResult:
         res = SessionResult(self.session_id, self.role, self.backend, "error")
         try:
             proc = subprocess.Popen(
-                argv, cwd=str(self.dir / "work"), env=auth.agent_env(self.backend),
+                argv, cwd=str(self.work_dir), env=auth.agent_env(self.backend),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                 text=True, bufsize=1, start_new_session=True,
             )
@@ -257,7 +313,7 @@ class Session:
             if proc.poll() is None:
                 _kill_group(proc)
                 proc.wait(timeout=10)
-            if self.ctx.get("run_id") and set(self.tools) & {"build_harness", "build_project", "verify_reproducer", "reach_probe"}:
+            if self.ctx.get("run_id") and set(self.tools) & {"verify_reproducer", "reach_probe"}:
                 try:
                     from fbv3.sandbox.docker import kill_session_containers
                     kill_session_containers(self.ctx["run_id"], self.session_id)
@@ -311,8 +367,6 @@ class Session:
         errors: list[str] = []
         auth_error = ""
         hit_max_turns = False
-        local_response_usage = False
-        local_context_retry_events = False
         with (self.dir / "trajectory.jsonl").open("w", encoding="utf-8") as log:
             assert proc.stdout is not None
             for line in proc.stdout:
@@ -322,6 +376,8 @@ class Session:
                 if ev is None:
                     continue
                 kind = ev.get("type")
+                if self.backend == "claude" and kind == "assistant" or self.backend == "codex" and kind == "thread.started":
+                    self._history_id = str(ev.get("session_id") or ev.get("thread_id") or "") or self._history_id
                 if self.backend == "claude":
                     if kind == "system" and ev.get("subtype") == "init":
                         res.auth_source = str(ev.get("apiKeySource", ""))
@@ -359,27 +415,21 @@ class Session:
                         observe(res.usage, ev)
                         u = ev.get("usage") or {}
                         for k, v in u.items():
-                            if isinstance(v, (int, float)) and not (k == "local_context_overflow_retries" and local_context_retry_events):
+                            if isinstance(v, (int, float)):
                                 res.usage[k] = res.usage.get(k, 0) + v
-                        local_response_usage = local_response_usage or bool(u)
                     elif self.backend == "local" and kind in ("local.context", "local.tool_result"):
                         from fbv3.runtime.inference_metrics import observe
                         observe(res.usage, ev)
-                        if kind == "local.context" and ev.get("action") == "retry_server_context_overflow":
-                            local_context_retry_events = True
                     elif self.backend == "local" and kind == "local.submission":
                         res.final_text = f"FBv3 accepted {ev.get('tool')}: {ev.get('artifact')}"
                     elif kind == "turn.completed":
                         res.turns += 1
-                        # Older local workers only reported at turn completion.
-                        # Current workers report every response, including a
-                        # discarded truncated response followed by a retry.
-                        u = {} if self.backend == "local" and local_response_usage else ev.get("usage") or {}
+                        # The local worker reports usage with every response,
+                        # including a discarded truncated one.
+                        u = {} if self.backend == "local" else ev.get("usage") or {}
                         for k, v in u.items():
-                            if isinstance(v, (int, float)) and not (self.backend == "local" and
-                                    k == "local_context_overflow_retries" and local_context_retry_events):
+                            if isinstance(v, (int, float)):
                                 res.usage[k] = res.usage.get(k, 0) + v
-                        local_response_usage = False
                         if res.turns >= self.max_turns and not (self.backend == "local" and ev.get("final")):
                             hit_max_turns = True
                             stop("max_turns")

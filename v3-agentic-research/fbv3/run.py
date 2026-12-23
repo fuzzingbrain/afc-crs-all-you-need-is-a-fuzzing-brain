@@ -1,9 +1,9 @@
 """One FBv3 run: preflight, then the stages, then the result.
 
-    discovery -> harness -> directed
+    threat_model_discovery -> harness -> directed, with triage beside the last two
 
 Everything a run produces lives under one directory: the store
-(``fbv3.sqlite`` + ``events.jsonl``), one workspace per logic group, every
+(``fbv3.sqlite`` + ``events.jsonl``), one workspace per harness, every
 agent session's prompts / trajectory / tool calls, and ``result.json``.
 
 A run always leaves a ``result.json`` behind -- on success, on a crash, and on
@@ -23,11 +23,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fbv3 import exploration, report
-from fbv3.budget import BudgetExpired, pool_timeout, remaining_timeout
+from fbv3.budget import BudgetExpired, StageIncomplete, pool_timeout, remaining_timeout
 from fbv3.config import ConfigError, Prebuilt, Task
-from fbv3.directed.loop import DirectedRun, LogicGroup
-from fbv3.harness.integrate import IntegrateStage
-from fbv3.harness.pipeline import HarnessStage, required_builds
+from fbv3.directed.loop import DirectedRun
 from fbv3.runtime import auth
 from fbv3.runtime.pool import AgentPool
 from fbv3.sandbox import docker, image
@@ -36,13 +34,11 @@ from fbv3.store import Store
 
 logger = logging.getLogger(__name__)
 
+CLOSING_SECONDS = 20  # after the last fuzzer: stop its container, write the summary and the report
+
 
 class PreflightError(RuntimeError):
     pass
-
-
-class StageIncomplete(RuntimeError):
-    """A required stage has no validated output for the next stage."""
 
 
 @dataclass
@@ -53,6 +49,10 @@ class Preflight:
     def text(self) -> str:
         return "\n".join(f"  [{'ok ' if good else 'FAIL'}] {name}: {detail}"
                          for name, good, detail in self.checks)
+
+
+def needs_agents(task: Task) -> bool:
+    return not (task.stages == ("directed",) and task.directed.mode == "baseline" and not task.triage.enabled)
 
 
 def preflight(task: Task, *, build_image: bool = True, deadline: float | None = None,
@@ -100,7 +100,7 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
             def coverage_ok(p=target):
                 if not p.coverage_out or not (Path(p.coverage_out) / p.binary).is_file():
                     raise PreflightError(f"{p.name} needs a coverage build for {task.directed.mode} mode; "
-                                         "provide --coverage-build, restart the source integration with "
+                                         "provide --coverage-build, build it again with "
                                          "resume --restart, or explicitly select --mode baseline")
                 return str(Path(p.coverage_out) / p.binary)
             check(f"{target.name} coverage", coverage_ok)
@@ -111,7 +111,7 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
         check("Git repository", lambda: check_repository(task.repository_url, task.revision, deadline=deadline))
         for path, url in sorted(task.repository_submodules.items()):
             check("Git submodule " + path, lambda url=url: check_repository(url, deadline=deadline))
-    if task.source_dir and {"threat_model_discovery", "integrate", "policy"} & set(task.stages):
+    if task.source_dir and {"threat_model_discovery", "harness", "policy"} & set(task.stages):
         def tree_ok() -> str:
             p = Path(task.source_dir)
             if not p.is_dir():
@@ -123,33 +123,33 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
                 suffixes = ((".java", ".kt", ".scala") if task.language in ("java", "jvm") else
                             (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"))
                 n += sum(Path(name).suffix.lower() in suffixes for name in files)
-            if n == 0 and "integrate" in task.stages:
+            if n == 0 and "harness" in task.stages:
                 raise PreflightError(f"{p} holds no {task.language} source files")
             label = "JVM" if task.language in ("java", "jvm") else "C/C++"
             return f"{p} ({n} {label} source/header files)"
 
         check("source tree", tree_ok)
-    if not triage_only and task.integrate.initial_build and "integrate" in task.stages:
-        from fbv3.harness.integrate import read_initial_build
-        check("integration draft", lambda: (read_initial_build(Path(task.integrate.initial_build)) and task.integrate.initial_build))
+    if task.runner_image and not task.prebuilt and not triage_only:
+        def no_runner():
+            raise PreflightError("--runner-image is for a --prebuilt target; a written harness runs in the image it was built in")
+        check("runner image", no_runner)
+    # Only images the user named have to be there; the run prepares every other one itself.
     images = [("builder image", task.builder_image), ("runner image", task.runner_image)]
-    if "integrate" in task.stages:
-        images.append(("toolchain image", task.integrate.base_image))
-    elif "directed" in task.stages:
-        toolchain = task.builder_image or task.integrate.base_image
-        if toolchain not in {tag for _, tag in images}:
-            images.append(("triage toolchain image" if task.triage.enabled else "coverage toolchain image", toolchain))
+    for target in [] if triage_only else task.prebuilt:
+        images += [(f"image of {target.name}", target.image), (f"build image of {target.name}", target.build_image)]
     for name, tag in images:
         if not tag:
             continue
         check(name, lambda t=tag: f"{t} present" if docker.image_exists(t, timeout=remaining_timeout(60, deadline))
               else (_ for _ in ()).throw(PreflightError(f"{t} is not pulled: docker pull {t}")))
+    if "harness" in task.stages and not triage_only:
+        from fbv3.harness.environment import check_bases
+        check("build environment", lambda: check_bases(task))
     if build_image:
         check("workspace image", lambda: image.ensure_image(timeout_s=remaining_timeout(3600, deadline)))
     # A prebuilt baseline replay needs no reasoning session. This is also a
     # useful installation test before the user connects a subscription.
-    needs_agents = not (task.stages == ("directed",) and task.directed.mode == "baseline" and not task.triage.enabled)
-    if needs_agents:
+    if needs_agents(task):
         with console_activity("Checking model backends"):
             for backend, good, detail in _backends(task, deadline=deadline):
                 checks.append(("local model" if backend == "local" else f"{backend} login", good, detail))
@@ -221,6 +221,8 @@ def _check_prebuilt(p: Prebuilt) -> str:
         raise PreflightError(f"source_dir {p.source_dir} does not exist")
     if p.build_recipe and not Path(p.build_recipe).is_file():
         raise PreflightError(f"build recipe {p.build_recipe} does not exist")
+    if p.install_script and not Path(p.install_script).is_file():
+        raise PreflightError(f"install script {p.install_script} does not exist")
     missing = [s for s in p.harness_sources if not Path(s).is_file()]
     if missing:
         raise PreflightError(f"harness source(s) not found: {missing}")
@@ -253,7 +255,7 @@ class Runner:
         self.shared: Workspace | None = None
         self._t0 = time.monotonic()
         self._deadline = deadline
-        self._groups: list[dict] = []
+        self._harness_runs: list[dict] = []
         self._stages: list[str] = []
         self._handlers = {}
         self._budget_expired = threading.Event()
@@ -290,57 +292,62 @@ class Runner:
             self.shared.extract_source(self.task.builder_image)
         return self.shared.path("src")
 
-    def _ws_image_for(self, ws_image: str) -> str:
-        """Agents work in the image their commands have to run in.
+    @property
+    def _java(self) -> bool:
+        return self.task.language in ("java", "jvm")
 
-        A plain source tree is explored and built in the toolchain image, which
-        has clang and the OSS-Fuzz conventions; otherwise the small analysis
-        image is enough.
-        """
-        if "integrate" in self.task.stages:
-            return self.task.integrate.base_image
-        return ws_image
+    def _toolchain(self):
+        if self._java:
+            from fbv3.jvm.harness import JavaToolchain
+            return JavaToolchain
+        from fbv3.harness.native import NativeToolchain
+        return NativeToolchain
 
-    def _logic_groups(self, harnesses) -> list[LogicGroup]:
-        groups: list[LogicGroup] = []
-        want = self.task.directed.sanitizer
-        for h in harnesses:
-            if not h.usable:
-                continue
-            missing = set((*required_builds(self.task), want)) - h.builds.keys()
-            if missing:
-                raise StageIncomplete(f"{h.target} is missing required builds: {', '.join(sorted(missing))}")
-            san = want
-            recipe = Path(h.source_path).parent / "build.sh" if h.source_path else None
-            if recipe is None or not recipe.is_file():
-                recipe = self.run_dir / "shared/builds/integrate/build.sh"
-            groups.append(LogicGroup(
-                name=h.target, binary=h.binary, asan_out=Path(h.builds[san]),
-                coverage_out=Path(h.builds["coverage"]) if "coverage" in h.builds else None,
-                build_recipe=recipe if recipe.is_file() else None,
-                harness_sources=[Path(h.source_path)] if h.source_path else [],
-                corpus_dirs=[Path(path) for path in getattr(h, "corpus_dirs", ())],
-                description=getattr(h, "description", "") or h.notes,
-                entries=tuple(getattr(h, "entries", ())), sanitizer=san))
-        for p in self.task.prebuilt:
-            if self.task.directed.mode != "baseline" and not p.coverage_out:
-                raise StageIncomplete(f"{p.name} needs a coverage build; provide --coverage-build, "
+    def _directed_run(self):
+        if self._java:
+            from fbv3.jvm.directed import JavaDirectedRun
+            return JavaDirectedRun
+        return DirectedRun
+
+    def _usable(self, written) -> list:
+        """The harnesses the directed stage works on: the accepted ones and the user's own targets."""
+        from fbv3.harness.prebuilt import adopt
+        harnesses = [h for h in written if h.usable]
+        for prebuilt in self.task.prebuilt:
+            if self.task.directed.mode != "baseline" and not prebuilt.coverage_out:
+                raise StageIncomplete(f"{prebuilt.name} needs a coverage build; provide --coverage-build, "
                                       "resume --restart, or explicitly select --mode baseline")
-            groups.append(LogicGroup(
-                name=p.name, binary=p.binary, asan_out=Path(p.asan_out),
-                coverage_out=Path(p.coverage_out) if p.coverage_out else None,
-                build_recipe=Path(p.build_recipe) if p.build_recipe else None,
-                harness_sources=[Path(s) for s in p.harness_sources],
-                harness_root=Path(p.harness_root) if p.harness_root else None,
-                corpus_dirs=[Path(s) for s in p.corpus_dirs],
-                description=p.description, entries=tuple(p.entries), sanitizer=p.sanitizer))
-        return groups
+            with self.store.working("prebuilt", f"Keep the builds of {prebuilt.name}", target=prebuilt.name):
+                from fbv3.harness.environment import EnvironmentUnavailable
+                try:
+                    runs_in, built_in = self._prebuilt_images(prebuilt)
+                except (EnvironmentUnavailable, ConfigError) as exc:
+                    raise StageIncomplete(f"no image for {prebuilt.name}: {exc}") from exc
+                harness = adopt(prebuilt, self.shared.path(f"final/{prebuilt.name}"), image=runs_in, build_image=built_in)
+            self.store.save_harness(harness)
+            harnesses.append(harness)
+        return harnesses
+
+    def _prebuilt_images(self, prebuilt) -> tuple[str, str]:
+        """Where a target the user built runs, and the image with its compiler and the tools for work on it."""
+        from fbv3.harness.environment import add_tools, default_image, image_id
+        from fbv3.provenance import record_image
+        task, limits = self.task, {"deadline": self.pool.deadline, "stopped": self.stop}
+        saved = Path(prebuilt.asan_out).parent / "jvm-runtime.json"
+        packaged = json.loads(saved.read_text())["image"] if self._java and saved.is_file() else ""
+        runs_in = image_id(prebuilt.image or task.runner_image or packaged or task.builder_image or default_image(task, **limits))
+        built_in = image_id(prebuilt.build_image or ("" if prebuilt.image else task.builder_image) or runs_in)
+        if not prebuilt.image and needs_agents(task):  # the image of a saved run has the tools
+            built_in = add_tools(task, built_in, directory=self.shared.path("builds/environments"), **limits)
+        for image_name in (runs_in, built_in):
+            record_image(self.run_dir, image_name, deadline=self.pool.deadline)
+        return runs_in, built_in
 
     # -- the run -----------------------------------------------------------------------
 
     def _save_context(self) -> None:
         self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_context',?)",
-            (json.dumps({"stages": self._stages, "logic_groups": self._groups}),))
+            (json.dumps({"stages": self._stages, "harness_runs": self._harness_runs}),))
 
     def _start_stage(self, name: str) -> None:
         if name not in self._stages:
@@ -358,31 +365,25 @@ class Runner:
         self.store.emit("language_selected", **decision)
         logger.info("harness language: %s (%s)", decision["language"], decision["reason"].replace("_", " "))
 
-    def _harness_deadline(self, integration) -> float | None:
-        if self.pool.deadline is None or "directed" not in self.task.stages or not (integration and integration.usable):
-            return self.pool.deadline
-        from fbv3.harness.pipeline import improvement_deadline
-        return improvement_deadline(self.task, self.store, self.pool.deadline)
-
     def _exploration_deadline(self) -> float | None:
-        """Leave a shared drain window for the concurrent report worker."""
+        """Leave time for the concurrent report worker, and to stop the engines and close the run."""
         end = self.pool.deadline
         if end is None:
             return None
         remaining = max(0.0, end - time.monotonic())
-        reserve = self.task.triage.reserve_seconds if self.task.triage.enabled else 0
+        reserve = max(CLOSING_SECONDS, self.task.triage.reserve_seconds if self.task.triage.enabled else 0)
         return end - min(reserve, remaining / 2)
 
-    def _run_parallel_groups(self, groups, *, src, ws_image, llvm) -> str:
-        """Only the coordinator mutates the run summary. Each worker owns one LG."""
+    def _explore(self, harnesses, *, src) -> str:
+        """Only the coordinator mutates the run summary. Each worker owns one harness."""
         task = self.task
-        width = min(task.directed.lg_parallelism, len(groups))
-        waves = (len(groups) + width - 1) // width
+        width = min(task.directed.parallelism, len(harnesses))
+        waves = (len(harnesses) + width - 1) // width
         end = self._exploration_deadline()
-        self.store.emit("directed_plan", groups=len(groups), parallelism=width, waves=waves)
-        logger.info("directed: %d LGs, up to %d in parallel, %d batch(es)", len(groups), width, waves)
+        self.store.emit("directed_plan", harnesses=len(harnesses), parallelism=width, waves=waves)
+        logger.info("directed: %d harnesses, up to %d in parallel, %d batch(es)", len(harnesses), width, waves)
 
-        # Reserve one replacement atomically. Two idle LGs must never retire
+        # Reserve one replacement atomically. Two idle harnesses must never retire
         # for the same last waiting target.
         lock = threading.Lock()
         next_index = width
@@ -393,7 +394,7 @@ class Runner:
             with lock:
                 if index in reserved:
                     return True
-                if next_index == len(groups) or self.stop.is_set():
+                if next_index == len(harnesses) or self.stop.is_set():
                     return False
                 reserved[index] = next_index
                 next_index += 1
@@ -402,11 +403,11 @@ class Runner:
         running = {}
 
         def release_idle_time():
-            # Once the last LG has a slot nobody waits for a share any more.
+            # Once the last harness has a slot nobody waits for a share any more.
             if end is None:
                 return
             with lock:
-                if next_index < len(groups):
+                if next_index < len(harnesses):
                     return
                 active = list(running.values())
             for run in active:
@@ -415,12 +416,11 @@ class Runner:
         def explore(index, deadline):
             if self.stop.is_set():
                 raise StageIncomplete("stopped before starting exploration")
-            lg = groups[index]
-            run = DirectedRun(
-                task, lg, self.store, self.pool, run_id=self.run_id,
-                lg_root=self.run_dir / "lg" / lg.name, ws_image=ws_image,
-                runner_image=task.runner_image or task.builder_image, src_dir=src,
-                llvm_dir=llvm, deadline=deadline, stop=self.stop,
+            harness = harnesses[index]
+            run = self._directed_run()(
+                task, harness, self.store, self.pool, run_id=self.run_id,
+                run_root=self.run_dir / "harnesses" / harness.name, src_dir=src,
+                deadline=deadline, stop=self.stop,
                 reserve_successor=lambda: reserve(index))
             running[index] = run
             try:
@@ -430,27 +430,24 @@ class Runner:
                 running.pop(index, None)
 
         errors, incomplete = [], []
-        self._groups = [{"lg": lg.name, "binary": lg.binary, "mode": task.directed.mode,
-                         "entries": list(lg.entries), "description": lg.description, "sanitizer": lg.sanitizer,
-                         "root": str(self.run_dir / "lg" / lg.name), "stage_status": "queued"} for lg in groups]
+        self._harness_runs = [{"harness": harness.name, "binary": harness.binary, "mode": task.directed.mode,
+                         "entries": list(harness.entries), "description": harness.description, "sanitizer": harness.sanitizer,
+                         "root": str(self.run_dir / "harnesses" / harness.name), "stage_status": "queued"} for harness in harnesses]
         pending = {}
-        from fbv3.triage_worker import TriageWorker
-        with TriageWorker(task, self.store, self.pool, groups, run_id=self.run_id,
-                          run_dir=self.run_dir, source=src) as triage_worker, \
-                ThreadPoolExecutor(max_workers=width, thread_name_prefix="fbv3-lg") as workers:
+        with ThreadPoolExecutor(max_workers=width, thread_name_prefix="fbv3-directed") as workers:
             def launch(index, now):
                 if self.stop.is_set() or (end is not None and now >= end):
-                    incomplete.append(f"{groups[index].name}: no exploration time left")
+                    incomplete.append(f"{harnesses[index].name}: no exploration time left")
                     return
-                # A slot starts its next LG immediately. Unused time is shared
+                # A slot starts its next harness immediately. Unused time is shared
                 # across the remaining turns, including this one.
                 turns = waves - index // width
                 seconds = exploration.share_seconds(end, now, turns, task.directed.duration_seconds)
-                self._groups[index]["stage_status"] = "running"
+                self._harness_runs[index]["stage_status"] = "running"
                 self._save_context()
-                self.store.emit("directed_budget", lg=groups[index].name, turns_left=turns,
+                self.store.emit("directed_budget", harness=harnesses[index].name, turns_left=turns,
                                 parallelism=width, available_seconds=round(seconds, 2))
-                logger.info("directed: %s starts with %.0fs available", groups[index].name, seconds)
+                logger.info("directed: %s starts with %.0fs available", harnesses[index].name, seconds)
                 pending[workers.submit(explore, index, now + seconds)] = index
 
             initial = time.monotonic()
@@ -460,7 +457,7 @@ class Runner:
                 done, _ = wait(pending, return_when=FIRST_COMPLETED)
                 for future in done:
                     index = pending.pop(future)
-                    name = groups[index].name
+                    name = harnesses[index].name
                     try:
                         result = future.result()
                     except Exception as exc:
@@ -470,9 +467,9 @@ class Runner:
                         else:
                             errors.append(message)
                             logger.exception("directed worker failed for %s", name)
-                        self._groups[index].update(stage_status="incomplete", stage_incomplete_reason=message)
+                        self._harness_runs[index].update(stage_status="incomplete", stage_incomplete_reason=message)
                     else:
-                        self._groups[index] = result
+                        self._harness_runs[index] = result
                         if result.get("fuzzer_errors"):
                             failure = result["fuzzer_errors"][0]
                             incomplete.append(f"{name}: {failure['reason']} (exit {failure['exit_code']}); log: {failure['log']}")
@@ -482,13 +479,10 @@ class Runner:
                     if not self.stop.is_set() and reserve(index):
                         with lock:
                             successor = reserved.pop(index)
-                        self.store.emit("lg_handoff", lg=name, successor=groups[successor].name)
+                        self.store.emit("harness_handoff", harness=name, successor=harnesses[successor].name)
                         launch(successor, time.monotonic())
                     release_idle_time()
 
-        if triage_worker.attempted:
-            self._start_stage("triage")
-        incomplete.extend(triage_worker.incomplete)
         if errors:
             raise RuntimeError(" | ".join(errors))
         return " | ".join(incomplete)
@@ -498,7 +492,6 @@ class Runner:
         from fbv3.locks import file_lock
         with environment("small" if selected() == "small" else self.task.resource_profile):
             with file_lock(self.run_dir / ".fbv3-edit.lock", "scan"):
-                self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('scan_lock_version','1')")
                 return self._run()
 
     def _run(self) -> dict:
@@ -545,8 +538,8 @@ class Runner:
             provenance = self.run_dir / "results/tool.json"
             provenance.parent.mkdir(parents=True, exist_ok=True)
             provenance.write_text(json.dumps(runtime_info(), indent=2) + "\n")
-            from fbv3.provenance import pin_runtime_images
-            pin_runtime_images(task, self.run_dir, deadline=self.pool.deadline)
+            from fbv3.provenance import pin_images
+            pin_images(task, deadline=self.pool.deadline)
             self.store._x("UPDATE runs SET task=? WHERE id=?", (json.dumps(task.to_dict()), self.run_id))
             with self.store.working("workspace", "Prepare the analysis container image"):
                 ws_image = image.ensure_image(self.run_dir / "logs" / "ws_image_build.log",
@@ -559,6 +552,12 @@ class Runner:
                                         deadline=self.pool.deadline, stopped=self.stop)
             if auto_language:
                 self._resolve_language(src)
+                if "harness" in task.stages:
+                    from fbv3.harness.environment import check_bases
+                    try:
+                        check_bases(task)
+                    except ConfigError as exc:
+                        raise StageIncomplete(str(exc)) from exc
             from fbv3.display import cli_command
             for item in source_info.get("missing_submodules") or []:
                 selected_submodules = {**task.repository_submodules}
@@ -570,26 +569,11 @@ class Runner:
                     "--budget", 20) if task.repository_url and item.get("repository_url") else ""
                 logger.warning("source submodule %s is not checked out%s", item["path"],
                     "; select it with " + command if command else "; initialize it in a local checkout if it is required")
-            # llvm-cov and llvm-symbolizer must match the clang that built the
-            # targets, and they come out of that image. An integrated tree has
-            # no project image, so they come from the toolchain image instead:
-            # without them the directed stage loses its function index, both
-            # from coverage and from the symbol fallback, and says so only in a
-            # warning while appearing to run normally.
-            tools_image = (task.integrate.base_image if "integrate" in task.stages
-                           else task.builder_image or (task.integrate.base_image if "directed" in task.stages else ""))
-            llvm = self.shared.extract_llvm_tools(tools_image) if tools_image else None
             harnesses = []
-            integration = None
-            needs_container = bool({"policy", "threat_model_discovery", "integrate", "harness"} & set(task.stages))
-            if needs_container:
-                # The exploration container matches the build: an agent told the
-                # build may fetch must be able to try that while exploring.
-                self.shared.start(self._ws_image_for(ws_image), memory_mb=task.limits.ws_memory_mb,
-                                  cpus=task.limits.ws_cpus, pids=task.limits.ws_pids,
-                                  network=("integrate" in task.stages
-                                           and task.integrate.allow_network))
-                targets = []
+            if {"policy", "threat_model_discovery", "harness"} & set(task.stages):
+                # Agents read the project and write in the workspace image, without network.
+                self.shared.start(ws_image, memory_mb=task.limits.ws_memory_mb,
+                                  cpus=task.limits.ws_cpus, pids=task.limits.ws_pids)
                 if "policy" in task.stages and not self.stop.is_set():
                     from fbv3 import policy_stage
                     self._start_stage("policy")
@@ -603,59 +587,42 @@ class Runner:
                     found = threat_model_discovery.run(task, self.store, self.pool, self.shared,
                                                        run_id=self.run_id, run_dir=self.run_dir)
                     self.store._x("UPDATE runs SET task=? WHERE id=?", (json.dumps(task.to_dict()), self.run_id))
-                    targets = found["targets"]
+                    harnesses = found["harnesses"]
                     if found["status"] != "completed":
                         status, end_reason = "incomplete", found["end_reason"] or "threat_model_discovery did not finish"
-                    if not targets:
+                    if not harnesses:
                         raise StageIncomplete("threat_model_discovery found no LG. See results/threat_model/lgs.json")
-                collect_first = ("integrate" in task.stages and "harness" in task.stages
-                                 and bool(targets) and not task.integrate.initial_build)
-                if "integrate" in task.stages and not self.stop.is_set():
-                    self._start_stage("integrate")
-                if "integrate" in task.stages and not self.stop.is_set() and not collect_first:
-                    integration = IntegrateStage(task, self.store, self.pool, self.shared,
-                                                 run_id=self.run_id, run_dir=self.run_dir).run(targets[0])
-                    if not integration.usable:
-                        status = "incomplete"
-                        end_reason = "the source tree could not be made to build a fuzz target"
-                        logger.error("%s", end_reason)
-                        integration = None
-                    else:
-                        logger.info("integrated: %s via %s", integration.binary,
-                                    integration.harness_path)
-                        harnesses = [integration]
-                        # Reuse the proven first build as the draft for its selected entry.
-                        if targets and not targets[0].overlay:
-                            targets[0].overlay = integration.harness_path
-                            targets[0].binary = targets[0].binary or integration.binary
-                stage = HarnessStage(task, self.store, self.pool, self.shared,
-                                     run_id=self.run_id, run_dir=self.run_dir,
-                                     integration=integration)
-                if "harness" in task.stages and targets and not self.stop.is_set() and (
-                        collect_first or integration is not None or task.builder_image):
+            # Triage runs from the first harness that can crash until directed ends.
+            from fbv3.triage_worker import TriageWorker
+            with TriageWorker(task, self.store, self.pool, run_id=self.run_id, run_dir=self.run_dir,
+                              source=src) as triage_worker:
+                if "harness" in task.stages and harnesses and not self.stop.is_set():
+                    from fbv3.harness.run import write_harnesses
                     self._start_stage("harness")
-                    improved = stage.run(targets, deadline=self._harness_deadline(integration))
-                    if not improved or any(not h.usable for h in improved):
-                        reason = "were deferred" if any(h.status == "deferred" for h in improved) else "failed"
-                        status, end_reason = "incomplete", "one or more harness targets " + reason
-                    harnesses = [h for h in improved if h.usable] or harnesses
-                    for h in harnesses:
-                        logger.info("harness %s: %s (%s)", h.target, h.status, h.binary or "no binary")
+                    toolchain = self._toolchain()(task, self.store, self.shared, run_id=self.run_id, run_dir=self.run_dir,
+                                                deadline=self.pool.deadline, stopped=self.stop)
+                    write_harnesses(task, self.store, self.pool, self.shared, harnesses, toolchain, run_id=self.run_id)
+                    if any(not h.usable for h in harnesses):
+                        reason = "were deferred" if any(h.status == "deferred" for h in harnesses) else "failed"
+                        status, end_reason = "incomplete", "one or more harnesses " + reason
                 self.shared.stop()
-            if "directed" in task.stages and not self.stop.is_set():
-                self._start_stage("directed")
-                groups = self._logic_groups(harnesses)
-                from fbv3.continuation import import_pending
-                continued = import_pending(task, self.store, groups, deadline=self.pool.deadline, stopped=self.stop)
-                if continued:
-                    logger.info("continued %d unfinished hypothesis(es) for independent verification", continued)
-                if not groups:
-                    status = "incomplete"
-                    end_reason = "no usable fuzz target for the directed stage"
-                else:
-                    reason = self._run_parallel_groups(groups, src=src, ws_image=ws_image, llvm=llvm)
-                    if reason:
-                        status, end_reason = "incomplete", " | ".join(filter(None, (end_reason, reason)))
+                if "directed" in task.stages and not self.stop.is_set():
+                    self._start_stage("directed")
+                    harnesses = self._usable(harnesses)
+                    from fbv3.continuation import import_pending
+                    continued = import_pending(task, self.store, harnesses, deadline=self.pool.deadline, stopped=self.stop)
+                    if continued:
+                        logger.info("continued %d unfinished hypothesis(es) for independent verification", continued)
+                    if not harnesses:
+                        status, end_reason = "incomplete", end_reason or "no usable harness for the directed stage"
+                    else:
+                        reason = self._explore(harnesses, src=src)
+                        if reason:
+                            status, end_reason = "incomplete", " | ".join(filter(None, (end_reason, reason)))
+            if triage_worker.attempted:
+                self._start_stage("triage")
+            if triage_worker.incomplete:
+                status, end_reason = "incomplete", " | ".join(filter(None, (end_reason, *triage_worker.incomplete)))
             if self.stop.is_set():
                 status, end_reason = "cancelled", end_reason or "stopped by a signal"
         except (BudgetExpired, StageIncomplete) as exc:
@@ -694,9 +661,9 @@ class Runner:
         self._save_context()
         self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('finalization_state','pending')")
         self.store.end_run(status, end_reason, error)
-        if any(group.get("stage_status") == "running" for group in self._groups):
+        if any(group.get("stage_status") == "running" for group in self._harness_runs):
             from fbv3.recovery import _recover_target_progress
-            self._groups = _recover_target_progress(self.store, self.run_dir, self.store.run())
+            self._harness_runs = _recover_target_progress(self.store, self.run_dir, self.store.run())
         from fbv3.finding_updates import recover as recover_updates, refresh_metadata
         try:
             recover_updates(self.store, self.run_dir)
@@ -711,7 +678,7 @@ class Runner:
                     or any((self.run_dir / "results/raw-crashes").glob("*/*.bin"))):
                 from fbv3.triage import preserve_environment
                 preserve_environment(self.task, self.run_dir, self.run_dir / "shared/src")
-            package_pending(self.task, self.store, self.run_dir, self.run_dir / "shared/src", logic_groups=self._groups)
+            package_pending(self.task, self.store, self.run_dir, self.run_dir / "shared/src")
         except Exception as exc:  # noqa: BLE001 -- a partial package must not hide the run result
             logger.warning("pending crash packaging failed: %s", exc)
             packaging_error = f"pending crash packaging failed: {exc}"
@@ -724,7 +691,7 @@ class Runner:
             logger.warning("crash report packaging failed: %s", exc)
             packaging_error = (packaging_error + "; " if packaging_error else "") + f"crash report packaging failed: {exc}"
         summary = report.summarize(self.store, status=status, end_reason=end_reason, stages=self._stages,
-                                   logic_groups=self._groups, elapsed_s=time.monotonic() - self._t0)
+                                   harness_runs=self._harness_runs, elapsed_s=time.monotonic() - self._t0)
         summary["error"] = error
         summary["packaged"] = pocs
         summary["run_dir"] = str(self.run_dir)

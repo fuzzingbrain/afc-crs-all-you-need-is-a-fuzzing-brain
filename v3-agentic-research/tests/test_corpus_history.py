@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="coverage scheduling exe
 
 def previous(tmp_path, *, interrupted=False):
     root = tmp_path / "previous"
-    group = root / "lg/parser"
+    group = root / "harnesses/parser"
     binary = group / "out/coverage/fuzz"
     binary.parent.mkdir(parents=True)
     binary.write_bytes(b"the same instrumented executable")
@@ -37,7 +37,7 @@ def previous(tmp_path, *, interrupted=False):
 
 def test_continued_import_preserves_only_acknowledged_replay_order(tmp_path):
     root, group, corpus, key, identity, completed = previous(tmp_path)
-    current = tmp_path / "continued/lg/parser"
+    current = tmp_path / "continued/harnesses/parser"
     shutil.copytree(group / "out", current / "out")
     metadata = stage(group, current / "coverage", run_root=root, key=key, identity=identity)
     assert metadata["schedule_generation"] == 1
@@ -53,12 +53,12 @@ def test_continued_import_preserves_only_acknowledged_replay_order(tmp_path):
     assert history.publish() == 0, "an already active scheduler must not be overwritten"
 
 
-@pytest.mark.parametrize("change", ["binary", "input", "interrupted", "legacy"])
+@pytest.mark.parametrize("change", ["binary", "input", "interrupted", "format"])
 def test_changed_or_unconfirmed_history_is_not_carried_forward(tmp_path, change):
     root, group, corpus, key, identity, completed = previous(tmp_path, interrupted=change == "interrupted")
-    current = tmp_path / "continued/lg/parser"
+    current = tmp_path / "continued/harnesses/parser"
     shutil.copytree(group / "out", current / "out")
-    if change == "legacy":
+    if change == "format":
         path = group / "coverage" / ("selection-" + key + ".json")
         state = json.loads(path.read_text())
         state.pop("format")

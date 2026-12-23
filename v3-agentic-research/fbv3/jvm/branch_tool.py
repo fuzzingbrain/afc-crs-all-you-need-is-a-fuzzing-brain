@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from fbv3.jvm.branch_details import SOURCE, VALIDATED_SOURCES, compile_command
+from fbv3.jvm.branch_details import SOURCE, VALIDATED_SOURCE, compile_command
 from fbv3.jvm.evidence import bundle_manifest, save
 from fbv3.locks import file_lock
 
@@ -51,7 +51,7 @@ def ensure(cfg: dict, run, deadline: float) -> tuple[Path | None, dict]:
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
         return None, {"status": "unavailable", "reason": "precise branch analysis requires an immutable runtime image"}
     source_sha = hashlib.sha256(SOURCE.encode()).hexdigest()
-    if source_sha not in VALIDATED_SOURCES:
+    if source_sha != VALIDATED_SOURCE:
         raise ValueError("JVM branch decoder needs an independent execution control before deployment")
     identity = hashlib.sha256(json.dumps([1, image, source_sha]).encode()).hexdigest()
     parent = Path(cfg["source"]).parent / "jvm-analysis-tools"
@@ -61,7 +61,7 @@ def ensure(cfg: dict, run, deadline: float) -> tuple[Path | None, dict]:
         try:
             saved = json.loads((destination / "manifest.json").read_text())
             if all(saved.get(k) == v for k, v in expected.items()):
-                if saved.get("status") == "unavailable" and not validated_engine(saved.get("engine_files")):
+                if saved.get("status") == "unavailable":
                     return None, saved
                 if (not destination.is_symlink() and validated_engine(saved.get("engine_files")) and saved.get("classes")
                         and hashlib.sha256((destination / "Fbv3BranchDetails.java").read_bytes()).hexdigest() == source_sha

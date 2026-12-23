@@ -190,60 +190,6 @@ def test_interrupted_terminal_submission_preserves_the_last_complete_result(ctx,
     assert not list(target.parent.glob(".fbv3-write-*"))
 
 
-def test_integration_draft_survives_an_interrupted_build(ctx, monkeypatch):
-    from fbv3.build import workspace_build
-    server.CTX.update(builds_dir=str(ctx["ws"] / "builds"), source_dir=str(ctx["ws"] / "src"), base_image="builder")
-    def interrupted(**kwargs):
-        assert out(ctx, "build_attempt.json")["status"] == "building"
-        raise subprocess.TimeoutExpired("build", 1)
-    monkeypatch.setattr(workspace_build, "build_workspace", interrupted)
-    result = server.build_project("make", "fuzz/h.c", "void f() {}", "fuzz")
-    assert not result["ok"] and "TimeoutExpired" in result["error"]
-    draft = out(ctx, "build_attempt.json")
-    assert draft["build_sh"] == "make" and draft["harness_code"] == "void f() {}"
-    assert not (ctx["session"] / "out/last_build.json").exists()
-
-
-def test_integrated_harness_repair_keeps_its_recipe_before_building(ctx, monkeypatch):
-    from fbv3.build import workspace_build
-    from fbv3.harness.integrate import read_initial_build
-    server.CTX.update(builds_dir=str(ctx["ws"] / "builds"), source_dir=str(ctx["ws"] / "src"),
-        base_image="builder", build_sh="make corrected target", harness_path="fuzz/h.c",
-        expected_binary="fuzz")
-    def interrupted(**kwargs):
-        assert out(ctx, "build_attempt.json")["harness_code"] == "void repaired(void) {}"
-        raise subprocess.TimeoutExpired("build", 1)
-    monkeypatch.setattr(workspace_build, "build_workspace", interrupted)
-    result = server.build_harness("void repaired(void) {}")
-    assert not result["ok"] and "TimeoutExpired" in result["error"]
-    draft = read_initial_build(ctx["session"] / "out/build_attempt.json")
-    assert draft["build_sh"] == "make corrected target" and draft["harness_path"] == "fuzz/h.c"
-
-
-def test_integrator_can_smoke_test_and_replay_its_actual_build(ctx, monkeypatch):
-    from fbv3 import prompts
-    from fbv3.build import workspace_build
-    from fbv3.build.builder import BuildResult
-    server.CTX.update(builds_dir=str(ctx["ws"] / "builds"), source_dir=str(ctx["ws"] / "src"),
-                      base_image="builder", probe_memory_mb=256, smoke_rss_limit_mb=128)
-    def build(**kwargs):
-        directory = Path(kwargs["build_dir"]) / "out"
-        directory.mkdir(parents=True)
-        (directory / "fuzz").write_bytes(b"saved binary")
-        return BuildResult(True, "address", str(directory), binary="fuzz", binaries=["fuzz"])
-    monkeypatch.setattr(workspace_build, "build_workspace", build)
-    built = server.build_project("make", "fuzz/h.c", "void f() {}", "fuzz")
-    assert built["ok"] and built["binary_container"].startswith("/ws/builds/")
-    ctx["state"]["run_output"] = "#2 INITED cov: 100 ft: 120 exec/s: 5000\n"
-    result = server.smoke_test(seconds=5)
-    assert result["verdict"] == "ok" and result["rss_limit_mb"] == 128
-    assert out(ctx, "last_smoke.json")["build"] == out(ctx, "last_build.json")["n"]
-    (ctx["ws"] / "logs/input").write_bytes(b"input")
-    assert server.run_harness(input_path="/ws/logs/input")["ok"]
-    assert built["binary_container"] in str(ctx["state"]["commands"][-1])
-    assert {"smoke_test", "run_harness"} <= set(prompts.ROLE_TOOLS["integrator"])
-
-
 def test_a_tool_that_raises_answers_the_agent_and_is_logged(ctx):
     server.CTX.pop("pocs_dir")
     res = server.create_poc("def generate(v):\n    return b'A'\n")
@@ -428,6 +374,12 @@ def test_run_target_does_not_call_the_memory_cap_a_crash(ctx):
     ctx["state"].update(run_code=137, run_output="INFO: Seed: 1\n")
     res = server.run_target(generator_code="def generate(n):\n    return b'A'\n")
     assert res["crashed"] is False and "note" not in res
+
+
+def test_run_target_says_when_the_target_hung(ctx):
+    ctx["state"].update(run_code=70, run_output="==1== ERROR: libFuzzer: timeout after 50 seconds\n    #0 0x1 in spin /src/a.c:3:1\n")
+    res = server.run_target(generator_code="def generate(n):\n    return b'A'\n")
+    assert res["hung"] is True and res["crashed"] is False and "no clean run" in res["note"]
 
 
 def test_run_target_needs_an_input(ctx):
@@ -686,21 +638,9 @@ def test_submit_poc_records_the_outcome(ctx):
 # -- harness tools -----------------------------------------------------------------------------
 
 
-def test_submit_review_requires_a_known_verdict(ctx):
-    assert not server.submit_review("maybe", [], "f")["ok"]
-    server.submit_review("request_fix", [{"principle": "P2", "blocking": True}], "fix the init order")
-    assert out(ctx, "review.json")["violations"][0]["principle"] == "P2"
-
-
 def test_submit_report_rejects_a_stub(ctx):
     assert not server.submit_report("too short")["ok"]
     assert server.submit_report("y" * 250)["ok"]
-
-
-def test_the_harness_tools_need_a_build_first(ctx):
-    assert "build_harness first" in server.smoke_test()["error"]
-    assert "build_harness first" in server.run_harness(input_path="/ws/x")["error"]
-    assert "no successful build" in server.submit_harness()["error"]
 
 
 def test_exec_caps_its_output(ctx, monkeypatch):
@@ -749,13 +689,6 @@ def test_a_probe_that_times_out_does_not_claim_the_target_is_unreached(ctx, monk
     res = server.reach_probe("Assimp::FBX::Converter", input_path="/ws/sessions/finder-abc/work/in.bin")
     assert res["reached"] is False and res["timed_out"] is True
     assert "says nothing about whether" in res["note"]
-
-
-def test_the_probe_and_run_timeouts_come_from_the_session(ctx):
-    server.CTX.update({"probe_timeout_s": 300, "run_timeout_s": 90})
-    (ctx["session"] / "work" / "in.bin").write_bytes(b"x")
-    server.reach_probe("f", input_path="/ws/sessions/finder-abc/work/in.bin")
-    assert any(a[0] == "gdb" for a in ctx["state"]["commands"])
 
 
 def test_an_input_that_crashed_is_kept_for_the_orchestrator(ctx):
@@ -964,7 +897,8 @@ def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch)
 
     bundle = ctx["session"] / "work" / "reproducer"
     bundle.mkdir()
-    (bundle / "reproduce.sh").write_text("exit 0\n")
+    for script in ("build.sh", "run.sh"):
+        (bundle / script).write_text("exit 0\n")
     server.CTX.update(repro_image="image", repro_source=str(ctx["ws"] / "src"),
                       repro_input=str(bundle / "input.bin"), repro_expected={})
     (bundle / "input.bin").write_bytes(b"input")
@@ -983,8 +917,8 @@ def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch)
     server.CTX["repro_deadline"] = 105.5
     result = server.verify_reproducer("reproducer")
     assert result["ok"] and len(result["reproduction_id"]) == 32
-    (bundle / "reproduce.sh").write_text("changed\n")
-    assert (seen[0] / "reproduce.sh").read_text() == "exit 0\n"
+    (bundle / "run.sh").write_text("changed\n")
+    assert (seen[0] / "run.sh").read_text() == "exit 0\n"
     assert not server.verify_reproducer("../../other-session")["ok"]
     server.CTX["repro_deadline"] = 99.0
     result = server.verify_reproducer("reproducer")

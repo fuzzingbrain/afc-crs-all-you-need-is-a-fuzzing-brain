@@ -48,34 +48,9 @@ def _settings(task: dict, kind: str) -> dict:
     return value
 
 
-def _retained_source(root: Path, task: dict) -> Path:
-    return root / ("source" if task.get("language") in ("java", "jvm") else "shared/src")
-
-
 def _accepted_harness(run: dict) -> bool:
-    """A JVM uses one retained runtime and independently measured JaCoCo data."""
-    summary, task, root = run["summary"], run["task"], run["root"]
-    jvm = task.get("language") in ("java", "jvm")
-    required = {"address"} if jvm else {"address", "coverage"}
-    if not any(item.get("status") == "accepted" and set(item.get("builds", [])) >= required
-               for item in summary.get("harnesses", [])):
-        return False
-    if not jvm:
-        return True
-    from fbv3.jvm.recovery import accepted_campaign
-    from fbv3.jvm.evidence import digest
-    try:
-        accepted = accepted_campaign(root)
-        if not accepted:
-            return False
-        campaign, runtime, _ = accepted
-        measured = read(root / "results/jvm.json")
-        return (read(root / "results/jvm/review.json").get("approved") is True
-                and {**measured["runtime"], "source_sha256": measured["source_sha256"]} == runtime
-                and all(digest(campaign / ("coverage-" + label + ".xml")) == measured[label]["xml_sha256"]
-                        for label in ("before", "after")))
-    except (ConfigError, OSError, ValueError, KeyError, TypeError):
-        return False
+    return any(item.get("status") == "accepted" and set(item.get("builds", [])) >= {"address", "coverage"}
+               for item in run["summary"].get("harnesses", []))
 
 
 def _run(spec: dict, base: Path, kind: str) -> dict:
@@ -208,7 +183,7 @@ def evaluate(path: Path, *, deadline: float | None = None) -> dict:
             check(backend + ":published_reports", not report.pending_refresh(run["root"]) and all(
                 (run["root"] / name).is_file() for name in ("report.md", "report.html", "summary.html", "results.sarif")))
             from fbv3.provenance import source_fingerprint
-            source = _retained_source(run["root"], task)
+            source = run["root"] / "shared/src"
             source_key = ("source", str(source))
             if source_key not in digest_cache:
                 digest_cache[source_key] = source_fingerprint(source, deadline=deadline) if source.is_dir() else ""
@@ -216,11 +191,9 @@ def evaluate(path: Path, *, deadline: float | None = None) -> dict:
             if kind == "discovery":
                 check(backend + ":fresh_discovery", not task.get("parent_run_id") and not task.get("prebuilt")
                       and not (task.get("directed") or {}).get("corpus_dirs")
-                      and not (task.get("integrate") or {}).get("initial_build")
-                      and not any((task.get("jvm") or {}).get(key) for key in ("initial_build", "initial_runtime"))
                       and run["operation"] is None)
                 check(backend + ":all_stages", set(summary.get("stages", [])) >=
-                      {"threat_model_discovery", "integrate", "harness", "directed", "triage"})
+                      {"threat_model_discovery", "harness", "directed", "triage"})
                 entries = set(case.get("public_entries") or [])
                 selected = (summary.get("threat_model") or {}).get("lgs") or []
                 check(backend + ":public_entry", bool(entries) and bool(selected) and all(
@@ -228,7 +201,7 @@ def evaluate(path: Path, *, deadline: float | None = None) -> dict:
                 check(backend + ":accepted_harness", _accepted_harness(run))
                 check(backend + ":measured_analysis", any(item.get("functions_analysed", 0) > 0 and
                     (item.get("coverage_final") or {}).get("functions_covered", 0) > 0
-                    for item in summary.get("logic_groups", [])))
+                    for item in summary.get("harness_runs", [])))
             if backend == "local":
                 identities = set()
                 metadata_complete = True
@@ -251,7 +224,7 @@ def evaluate(path: Path, *, deadline: float | None = None) -> dict:
                 local_identities.update(identities)
             row["runs"][backend] = {"path": str(run["root"]), "run_id": summary.get("run_id"),
                 "code_sha256": run["tool"].get("code_sha256"), "elapsed_minutes": summary.get("elapsed_minutes"),
-                "functions_analysed": sum(item.get("functions_analysed", 0) for item in summary.get("logic_groups", []))}
+                "functions_analysed": sum(item.get("functions_analysed", 0) for item in summary.get("harness_runs", []))}
         expectations = case.get("expectations")
         if not isinstance(expectations, list):
             raise ConfigError(f"{cid}: expectations must be a reviewed list")

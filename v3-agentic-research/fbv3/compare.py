@@ -59,9 +59,9 @@ def _load(path: Path, stack: ExitStack, *, deadline: float | None = None) -> tup
         raise ConfigError(f"inconsistent project identities in {original}")
     from fbv3.source import repository_identity
     info = {"name": summary.get("name") or summary.get("run_id") or root.name,
-            "growth": {item["lg"]: item["coverage_comparison"]
-                       for item in summary.get("logic_groups", [])
-                       if item.get("lg") and (item.get("coverage_comparison") or {}).get("baseline")},
+            "growth": {item["harness"]: item["coverage_comparison"]
+                       for item in summary.get("harness_runs", [])
+                       if item.get("harness") and (item.get("coverage_comparison") or {}).get("baseline")},
             "path": str(original), "run_id": summary.get("run_id", ""),
             "project": next(iter(projects), ""), "status": summary.get("status", ""),
             "source_commit": source_info.get("source_commit") or environment.get("source_commit", ""),
@@ -71,10 +71,10 @@ def _load(path: Path, stack: ExitStack, *, deadline: float | None = None) -> tup
             "source_sha256": environment.get("source_sha256", ""),
             "elapsed_minutes": summary.get("elapsed_minutes", 0),
             "findings": len(findings), "reportable": sum(report.is_reportable(item) for item in findings),
-            "coverage": {item["lg"]: {"indexed": (item.get("function_index") or {}).get("functions", 0),
+            "coverage": {item["harness"]: {"indexed": (item.get("function_index") or {}).get("functions", 0),
                 "covered": (item.get("coverage_final") or item.get("coverage_initial") or {}).get("functions_covered", 0),
                 "analysed": item.get("functions_analysed", 0), "seeds": item.get("seeds", 0)}
-                for item in summary.get("logic_groups", []) if item.get("lg")}}
+                for item in summary.get("harness_runs", []) if item.get("harness")}}
     return info, findings
 
 
@@ -184,7 +184,7 @@ def growth_table(result: dict) -> str:
         return (seconds if seconds is not None else "-", f'{entry["before"]}→{entry["after"]}',
                 f"{pct:+.2f}%" if pct is not None else "n/a")
 
-    headers = ("LG", "Metric", "A sec", "A P→D", "A gain", "B sec", "B P→D", "B gain")
+    headers = ("harness", "Metric", "A sec", "A P→D", "A gain", "B sec", "B P→D", "B gain")
     rows = []
     for target in sorted(result["coverage"]):
         for key, label in (("", "Functions"), ("branches", "Branches"), ("regions", "Regions")):

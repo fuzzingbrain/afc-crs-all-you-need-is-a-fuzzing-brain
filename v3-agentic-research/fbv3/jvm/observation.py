@@ -6,7 +6,6 @@ import json
 import math
 import re
 import shlex
-import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -14,7 +13,7 @@ from pathlib import Path
 from fbv3.budget import remaining_timeout
 from fbv3.files import atomic_bytes, atomic_text
 from fbv3.jvm.evidence import bundle_manifest, contains_class, digest, read_input, save
-from fbv3.jvm.launch import quoted, resolve_analysis_class_path, resolve_class_path
+from fbv3.jvm.launch import environment, quoted
 
 FORMAT = "fbv3-jvm-api-observation-v1"
 MAIN_CLASS = "fbv3.observe.Observation"
@@ -24,11 +23,11 @@ MAX_LOG_BYTES = 16 * 1024 * 1024
 
 def checked(directory, runtime_sha256, image):
     """Revalidate a completed observation before delivering its evidence."""
-    from fbv3.jvm.seeding import _read
+    from fbv3.jvm.evidence import read_saved
     directory = Path(directory)
     if directory.is_symlink() or (directory / "classes").is_symlink():
         raise ValueError("saved Java API observation contains a directory symlink")
-    value = json.loads(_read(directory, directory / "witness.json", 1024 * 1024))
+    value = json.loads(read_saved(directory, directory / "witness.json", 1024 * 1024))
     if not isinstance(value, dict) or not isinstance(value.get("error"), str):
         raise ValueError("saved Java API observation has invalid witness fields")
     executed = type(value.get("exit_code")) is int
@@ -46,7 +45,7 @@ def checked(directory, runtime_sha256, image):
             or len(value["classes"]) > 128):
         raise ValueError("saved Java API observation identity changed")
     for name, limit in names.items():
-        if hashlib.sha256(_read(directory, directory / name, limit)).hexdigest() != value["files"][name]:
+        if hashlib.sha256(read_saved(directory, directory / name, limit)).hexdigest() != value["files"][name]:
             raise ValueError("saved Java API observation file changed: " + name)
     if value["files"]["input"] != value.get("input_sha256"):
         raise ValueError("saved Java API observation input changed")
@@ -66,7 +65,7 @@ def checked(directory, runtime_sha256, image):
                 or any(part in ("", ".", "..") for part in name.split("/"))
                 or executed and not re.fullmatch(r"fbv3/observe/Observation(?:\$[^/]+)?\.class", name)):
             raise ValueError("saved Java API observation class escaped its namespace")
-        raw = _read(directory, directory / "classes" / name, 8 * 1024 * 1024)
+        raw = read_saved(directory, directory / "classes" / name, 8 * 1024 * 1024)
         total += len(raw)
         if total > 8 * 1024 * 1024 or hashlib.sha256(raw).hexdigest() != sha:
             raise ValueError("saved Java API observation class changed")
@@ -75,58 +74,11 @@ def checked(directory, runtime_sha256, image):
     return value
 
 
-def publish(campaign, destination, runtime):
-    """Export only hash-checked observations belonging to the accepted runtime."""
-    from fbv3.jvm.seeding import _read
-    identity = hashlib.sha256(json.dumps(runtime, sort_keys=True).encode()).hexdigest()
-    destination = Path(destination)
-    results, errors = [], []
-    for source in sorted((Path(campaign) / "api-observations").glob("*")):
-        if source.is_symlink() or not re.fullmatch(r"[0-9a-f]{32}", source.name) or not (source / "witness.json").is_file():
-            continue
-        try:
-            value = checked(source, identity, runtime["image"])
-            witness = _read(source, source / "witness.json", 1024 * 1024)
-            final = destination / source.name
-            if final.exists():
-                checked(final, identity, runtime["image"])
-                if _read(final, final / "witness.json", 1024 * 1024) != witness:
-                    raise ValueError("previously published Java API observation changed")
-            else:
-                destination.mkdir(parents=True, exist_ok=True)
-                with tempfile.TemporaryDirectory(prefix=".observation-", dir=destination) as temporary:
-                    staged = Path(temporary) / source.name
-                    for name in [*value["files"], *("classes/" + name for name in value["classes"])]:
-                        atomic_bytes(staged / name, _read(source, source / name, MAX_LOG_BYTES))
-                    atomic_bytes(staged / "witness.json", witness)
-                    checked(staged, identity, runtime["image"])
-                    staged.replace(final)
-            results.append({"id": source.name, "witness_sha256": hashlib.sha256(witness).hexdigest(),
-                "input_sha256": value["input_sha256"], "exit_code": value["exit_code"],
-                "execution_complete": value["execution_complete"], "error": value["error"]})
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            errors.append({"id": source.name, "error": str(exc)})
-    if results or errors:
-        save(destination.parent / "api-observations.json", {"format": FORMAT,
-            "runtime_sha256": identity, "observations": results, "errors": errors})
-    return results
-
-
-def launcher(recipe, class_path, memory_mb, cpus):
+def launcher(recipe, binary, class_path, memory_mb, cpus):
     cp = ":".join([*("/out/" + name for name in class_path), "/observer/classes"])
     heap = max(64, min(512, int(memory_mb * .5)))
-    lines = ["#!/bin/bash", "set -euo pipefail", "here=/out", 'export FBV3_JVM_RUNTIME="$here"']
-    for name, value in sorted(recipe.get("runtime_env", {}).items()):
-        lines.append("export " + name + "=" + quoted(value))
-    if recipe.get("runtime_setup_sh") or recipe.get("workdir_files"):
-        lines += ['work="$(mktemp -d /tmp/fbv3-jvm-observe.XXXXXXXX)"', 'trap \'rm -rf -- "$work"\' EXIT',
-                  'export FBV3_JVM_WORKDIR="$work"']
-        for name in recipe.get("workdir_files", []):
-            lines += ['mkdir -p -- "$work"/' + shlex.quote(name.rpartition("/")[0] or "."),
-                      'cp -a -- "$here"/' + shlex.quote(name) + ' "$work"/' + shlex.quote(name)]
-        lines.append('cd -- "$work"')
-        if recipe.get("runtime_setup_sh"):
-            lines.append('bash "$here/fbv3-jvm-setup.sh"')
+    prepared, _ = environment(recipe, binary)
+    lines = ["#!/bin/bash", "set -euo pipefail", "here=/out", *prepared]
     lines.append("java " + " ".join(quoted(arg) for arg in recipe.get("jvm_args", []))
         + f" -Xms16m -Xmx{heap}m -XX:ActiveProcessorCount={max(1, math.ceil(cpus))} -cp "
         + shlex.quote(cp) + " " + MAIN_CLASS + " /input")
@@ -135,7 +87,7 @@ def launcher(recipe, class_path, memory_mb, cpus):
 
 def execute(ctx, java_source, input_path, timeout):
     """Compile one helper; never promote its output into Jazzer crash evidence."""
-    from fbv3.jvm.seeding import _read
+    from fbv3.jvm.evidence import read_saved
     from fbv3.sandbox import docker
     if not isinstance(java_source, str) or not 1 <= len(java_source.encode("utf-8")) <= MAX_SOURCE_BYTES:
         raise ValueError("provide at most 64 KiB of Java source for fbv3.observe.Observation")
@@ -153,9 +105,8 @@ def execute(ctx, java_source, input_path, timeout):
         part.mkdir(parents=True)
     atomic_bytes(root / "input", data)
     atomic_text(root / "source/Observation.java", java_source)
-    class_path = resolve_analysis_class_path(cfg["recipe"], build)
-    runtime_class_path = resolve_class_path(cfg["recipe"], build)
-    script = launcher(cfg["recipe"], runtime_class_path, cfg["memory_mb"], cfg["cpus"])
+    class_path = cfg["recipe"]["class_path"]
+    script = launcher(cfg["recipe"], cfg["binary"], class_path, cfg["memory_mb"], cfg["cpus"])
     atomic_text(root / "run.sh", script)
 
     def run(args, mounts):
@@ -181,7 +132,7 @@ def execute(ctx, java_source, input_path, timeout):
           or sum((root / "classes" / name).stat().st_size for name in files) > 8 * 1024 * 1024):
         error = "Java observation must compile only fbv3.observe.Observation and its nested classes"
     elif any(contains_class(build / entry, name.removesuffix(".class").replace("/", "."))
-             for name in files for entry in runtime_class_path):
+             for name in files for entry in class_path):
         error = "Java observation classes collide with the pinned target runtime"
     result, output, stderr = None, b"", b""
     if not error:
@@ -194,8 +145,8 @@ def execute(ctx, java_source, input_path, timeout):
             if not (root / "output" / name).exists() and not (root / "output" / name).is_symlink():
                 atomic_bytes(root / "output" / name, b"")
                 error = "Java observation did not create its output streams: " + (result.stdout + result.stderr).decode(errors="replace")[-1000:]
-        output = _read(root, root / "output/stdout.log", MAX_LOG_BYTES)
-        stderr = _read(root, root / "output/stderr.log", MAX_LOG_BYTES)
+        output = read_saved(root, root / "output/stdout.log", MAX_LOG_BYTES)
+        stderr = read_saved(root, root / "output/stderr.log", MAX_LOG_BYTES)
         atomic_bytes(root / "container.log", result.stdout + result.stderr)
     if bundle_manifest(build) != cfg["runtime_files"]:
         raise ValueError("JVM runtime changed during API observation")
@@ -209,7 +160,7 @@ def execute(ctx, java_source, input_path, timeout):
         names += ["output/stdout.log", "output/stderr.log", "container.log"]
     witness = {"format": FORMAT, "runtime_sha256": cfg["runtime_sha256"], "image": cfg["image"],
         "session_id": ctx.get("session_id", ""), "role": ctx.get("role", ""),
-        "input_sha256": input_sha, "class_path": runtime_class_path,
+        "input_sha256": input_sha, "class_path": class_path,
         "compile_class_path": class_path, "main_class": MAIN_CLASS,
         "compile_exit_code": compiled.returncode, "exit_code": result.returncode if result is not None else None,
         "execution_complete": result is not None and result.returncode != 124, "error": error,

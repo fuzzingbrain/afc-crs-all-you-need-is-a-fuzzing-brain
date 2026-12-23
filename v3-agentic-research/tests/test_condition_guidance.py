@@ -1,9 +1,9 @@
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from context_runtime import MEASURED, RUNTIME
 from fbv3.directed.conditions import ConditionQueue, canonical, identifier, reconcile
 from fbv3.directed.context import ContextStore
 from fbv3.fuzz.coverage import FunctionRow, write_index
@@ -37,21 +37,10 @@ def test_condition_tool_schema_requires_predicate_and_source_location_by_kind():
             adapter.validate_python(item)
 
 
-def test_jvm_condition_coordinates_remove_only_the_indexed_workspace_prefix():
-    server = SimpleNamespace(CTX={"language": "jvm", "project": "okio", "jvm": {"project": "okio"}})
-    function = {"file": "okio/okio/src/ByteString.kt", "line": 310, "end_line": 318}
-    assert api.within(server, {"file": "okio/src/ByteString.kt", "line": 315}, function)
-    assert api.within(server, {"file": "okio/src/ByteString.kt", "line": 315},
-                      {**function, "file": "/src/okio/okio/src/ByteString.kt"})
-    assert not api.within(server, {"file": "src/ByteString.kt", "line": 315}, function)
-    assert not api.within(server, {"file": "okio/src/ByteString.kt", "line": 319}, function)
-
-
-def test_native_condition_coordinates_do_not_alias_different_project_paths():
-    server = SimpleNamespace(CTX={"language": "c", "project": "parser"})
+def test_condition_coordinates_do_not_alias_different_paths():
     function = {"file": "/src/parser/parser.c", "line": 1, "end_line": 8}
-    assert api.within(server, {"file": "parser/parser.c", "line": 4}, function)
-    assert not api.within(server, {"file": "parser.c", "line": 4}, function)
+    assert api.within({"file": "parser/parser.c", "line": 4}, function)
+    assert not api.within({"file": "parser.c", "line": 4}, function)
 
 
 def test_condition_callsite_preserves_the_complete_native_function_identity(monkeypatch):
@@ -78,11 +67,11 @@ def measurement(taken):
         "regions": [[4, 1, 7, 1, 1, 0, 0, 0]], "branches": [[5, 1, 5, 16, int(taken), int(not taken), 0, 0, 4]]}]}]}
     raw = json.dumps(value).encode()
     import hashlib
-    return {"export": raw, "evidence": {**summarize(value), "export_sha256": hashlib.sha256(raw).hexdigest()}}
+    return {"export": raw, "evidence": {**MEASURED, **summarize(value), "export_sha256": hashlib.sha256(raw).hexdigest()}}
 
 
 def setup(tmp_path):
-    manifest = {"source": "original"}
+    manifest = {**RUNTIME, "source": "original"}
     store = ContextStore(tmp_path, identifier(manifest))
     store.initialize(manifest)
     (tmp_path / "src").mkdir()

@@ -7,7 +7,7 @@
       "builder_image": "gcr.io/oss-fuzz/zlib-c1",
       "stages": ["harness", "directed"],
       "lgs": [{"entry_functions": ["compress2"], "description": "..."}],
-      "harness": {"max_rounds": 4},
+      "harness": {"max_adversarial_probing_rounds": 5},
       "directed": {"duration_seconds": 1800},
       "agents": {"roles": {"poc": {"backend": "claude"}}}
     }
@@ -15,16 +15,16 @@
 Stages:
   threat_model_discovery  the entries worth exploring: ``lgs`` as written, or
              lg_discovery picks them one agent session at a time
-  harness    agentic harness generation (AGF): research -> write+build ->
-             review against the harness principles -> fix, per target
-  directed   directed seed generation (FBv2-lite): seed agent, fuzzers, LG
+  harness    one Harness per LG: research -> write -> build together, then
+             Adversarial Probing rounds until the review accepts it
+  directed   directed seed generation: seed agent, fuzzers, harness
              mapper, VH finder/verifier, PoC, false-positive seeds
 
 ``prebuilt`` lists fuzz targets that already exist (the directed stage runs on
 them without the harness stage).
 
 Unknown keys are errors, so a typo cannot silently fall back to a default.
-Native LGs share the run-wide agent session limit.
+Native harnesses share the run-wide agent session limit.
 """
 
 from __future__ import annotations
@@ -58,10 +58,8 @@ def map_task_paths(data: dict, convert) -> dict:
     fields_in(result, ("source_dir", "output", "parent_run_dir"))
     prebuilt_items = result.get("prebuilt")
     for prebuilt in prebuilt_items if isinstance(prebuilt_items, (list, tuple)) else []:
-        fields_in(prebuilt, ("asan_out", "coverage_out", "source_dir", "build_recipe", "harness_root"), ("harness_sources", "corpus_dirs"))
+        fields_in(prebuilt, ("asan_out", "coverage_out", "source_dir", "build_recipe", "install_script", "harness_root"), ("harness_sources", "corpus_dirs"))
     fields_in(result.get("directed"), arrays=("corpus_dirs",))
-    fields_in(result.get("integrate"), ("initial_build",))
-    fields_in(result.get("jvm"), ("initial_build", "initial_runtime"))
     fields_in(result.get("lg_discovery"), ("known_lgs",))
     fields_in(result.get("triage"), ("policy_dir", "security_proxy"))
     return result
@@ -78,15 +76,14 @@ BACKENDS = (*SUBSCRIPTION_BACKENDS, "local")
 ROLES = (
     "lg_discoverer",  # chooses one logic group per session
     "policy_analyst",  # extracts cited upstream contracts for human review
-    "integrator",  # writes build.sh for a plain source tree
-    "researcher", "harness", "reviewer",  # harness generation
+    "researcher", "harness", "builder",  # API research; one conversation per harness; build recipes
     "seed", "mapper", "breaker", "finder", "verifier", "poc", "fp_seed",  # directed
     "triager",  # root cause, harness validity, production reproduction
     "crash_auditor",  # four-principles audit of the specific crash path
     "production_reviewer",  # independent review of the submitted reproduction
     "security_reviewer",  # attacker control, production impact, and feasibility
 )
-STAGES = ("policy", "threat_model_discovery", "integrate", "harness", "directed")
+STAGES = ("policy", "threat_model_discovery", "harness", "directed")
 SANITIZERS = ("address", "memory", "undefined")
 ENGINES = ("libfuzzer", "afl")
 LANGUAGES = ("auto", "c", "c++", "java", "jvm")
@@ -106,26 +103,20 @@ class RoleConfig:
 
 def _default_roles() -> dict[str, RoleConfig]:
     # The ChatGPT plan's content filter refuses the roles that reproduce or
-    # trigger a bug (verifier, PoC, the frontier "breaker", fp seeds) -- AGF's
-    # directed_seed measured this -- so those default to Claude; the analysis
+    # trigger a bug (verifier, PoC, the frontier "breaker", fp seeds),
+    # as measured, so those default to Claude; the analysis
     # roles default to Codex. Any role falls back to the other backend on a
     # rate limit or startup error when ``agents.fallback`` is on.
     #
-    # The seed role is on Claude because codex lost it in three runs for three
-    # to a service-side gate that is neither a content flag nor a rate limit.
-    # That gate turned out NOT to be role-specific, though: a later run lost
-    # its mapper to the same message while the researcher had succeeded on
-    # codex minutes earlier in that very run. It is intermittent, and the
-    # failover in AgentPool -- a session that dies before its first turn moves
-    # to the other backend -- is what actually handles it. This default only
-    # saves the seed role one wasted attempt.
+    # The seed role is on Claude because an intermittent service-side gate on
+    # codex often ends it before its first turn. AgentPool moves such a session
+    # to the other backend anyway; the default saves that wasted attempt.
     return {
         "lg_discoverer": RoleConfig("codex", timeout_s=600, max_turns=60),
         "policy_analyst": RoleConfig("codex", timeout_s=900, max_turns=60),
-        "integrator": RoleConfig("claude", timeout_s=3600, max_turns=120),
         "researcher": RoleConfig("codex", timeout_s=1200, max_turns=60),
         "harness": RoleConfig("claude", timeout_s=1800, max_turns=80),
-        "reviewer": RoleConfig("claude", timeout_s=1500, max_turns=60),
+        "builder": RoleConfig("claude", timeout_s=1800, max_turns=80),
         "seed": RoleConfig("claude", timeout_s=900, max_turns=40),
         "mapper": RoleConfig("codex", timeout_s=1200, max_turns=60),
         "breaker": RoleConfig("claude", timeout_s=1200, max_turns=60),
@@ -147,8 +138,8 @@ class LocalModelConfig:
     family: str = "auto"
     reasoning_format: str = "auto"
     chat_template_kwargs: dict = field(default_factory=dict)
-    max_output_tokens: int = 4096
-    context_tokens: int = 16384
+    max_output_tokens: int = 8192
+    context_tokens: int = 0  # 0: as much as the server provides
     reasoning_effort: str = "low"
     sampling: dict[str, int | float] = field(default_factory=dict)
     concurrency: int = 1  # maximum concurrent local agent sessions; 0 disables the pool limit
@@ -167,24 +158,6 @@ class AgentsConfig:
 
 
 @dataclass
-class Target:
-    """One harness to generate: an API entry point (or a logic group of them)."""
-
-    function: str
-    description: str = ""
-    entries: tuple[str, ...] = ()  # more entry points of the same logic group
-    overlay: str = ""  # existing build-target source to replace (/src/...); agent picks if empty
-    binary: str = ""  # the fuzz target that source builds; derived when empty
-    name: str = ""  # slug; derived from function when empty
-
-    def slug(self) -> str:
-        import re
-
-        base = self.name or self.function
-        return re.sub(r"[^A-Za-z0-9_.-]+", "_", base).strip("_")[:60] or "target"
-
-
-@dataclass
 class Prebuilt:
     """A fuzz target that already exists, for the directed stage alone."""
 
@@ -197,32 +170,12 @@ class Prebuilt:
     corpus_dirs: tuple[str, ...] = ()
     description: str = ""
     entries: tuple[str, ...] = ()
-    engine: str = "libfuzzer"
     sanitizer: str = "address"
     build_recipe: str = ""  # exact generated build.sh, when available
+    install_script: str = ""  # the install.sh that installed what the build needs, when there was one
+    image: str = ""  # where it runs, when a saved run knows; otherwise see runner_image
+    build_image: str = ""  # where it was built, if that is another image
     harness_root: str = ""  # optional common source root; preserved across continuation
-
-
-@dataclass
-class IntegrateConfig:
-    """Teaching a plain source tree to build a fuzz target.
-
-    The agent writes ``build.sh`` (reusing the project's own OSS-Fuzz
-    integration when the tree has one) and the first harness; ``compile`` in
-    the base image runs it, which is what supplies the sanitizer flags and the
-    fuzzing engine.
-    """
-
-    base_image: str = "gcr.io/oss-fuzz-base/base-builder:ubuntu-24-04"
-    initial_build: str = ""  # saved build-attempt JSON to recompile and re-audit
-    max_rounds: int = 4
-    # Coverage guards per function. Instrumented projects measure ~19-20; a
-    # build that instrumented only the harness collapses below one.
-    min_guards_per_function: float = 3.0
-    allow_network: bool = False  # a build that fetches dependencies is not reproducible
-    build_timeout_s: int = 3600
-    build_memory_mb: int = 8192
-    build_cpus: float = 4.0
 
 
 @dataclass
@@ -234,24 +187,21 @@ class ThreatModelDiscoveryConfig:
 class LgDiscoveryConfig:
     max_lgs: int = 2  # n: the most new LGs one run chooses
     timeout_s: int = 300  # each round's session window
-    known_lgs: str = ""  # instead of the project cache: an lgs.jsonl, a run's lgs.json or an AGF JSONL
+    known_lgs: str = ""  # instead of the project cache: an lgs.jsonl or a run's lgs.json
 
 
 @dataclass
 class HarnessConfig:
-    max_per_build: int = 8
-    max_build_retries: int = 5
-    parallelism: int = 10  # targets whose harnesses are researched and written at the same time
+    max_rounds_before_adversarial_probing: int = 5  # versions written before one builds
+    max_adversarial_probing_rounds: int = 5  # test, seed, smoke and review rounds of one harness
+    max_retries_per_build: int = 5  # missing or wrong recipes and infrastructure failures, counted per build
+    max_per_build: int = 8  # harnesses one build command compiles
+    parallelism: int = 10  # harnesses researched, written and tested at the same time
     smoke_parallelism: int = 10  # smoke fuzzes that run at the same time, each in its own container
     smoke_memory_mb: int = 0  # total memory the running smokes may be capped at; 0: half of what the host can give
-    max_rounds: int = 5  # generate -> review rounds per target
-    research: bool = True  # API research before generation
-    review: bool = True  # agentic review against the principles
+    smoke_seconds: int = 180  # the mandatory fuzz run of every Adversarial Probing round
     sanitizers: tuple[str, ...] = ("address",)  # builds a finished harness gets
-    smoke_seconds: int = 180  # fuzz run used by the reachability gate
-    min_edges: int = 20  # below this the harness is "dead" (P4)
-    min_exec_s: int = 10  # at or below this the harness is "slow"
-    build_timeout_s: int = 1800
+    build_timeout_s: int = 3600
     build_memory_mb: int = 8192
     build_cpus: float = 4.0
 
@@ -259,12 +209,12 @@ class HarnessConfig:
 @dataclass
 class DirectedConfig:
     duration_seconds: int = 1800
-    lg_parallelism: int = 10  # independent native LG workers
-    lg_stagnation_s: int = 900  # hand off after measured stagnation, 0 disables
+    parallelism: int = 10  # independent native harness workers
+    stagnation_s: int = 900  # hand off after measured stagnation, 0 disables
     reuse_completed_analysis: bool = True  # unchanged resumed binaries only
     planning_mode: str = "auto"  # auto | model | coverage
     corpus_dirs: tuple[str, ...] = ()  # user-supplied seed directories
-    mode: str = "directed"  # directed | legacy (seed agent + fuzz) | baseline (fuzz only)
+    mode: str = "directed"  # directed | baseline (fuzz only)
     # Which of the harness's builds to fuzz. The others are still produced (the
     # coverage one is needed for the function index), but only this one is run,
     # so asking for "undefined" here is what makes a UBSan run a UBSan run.
@@ -291,7 +241,7 @@ class DirectedConfig:
     breaker_stagnant_rounds: int = 2  # pause after this many measured no-gain pushes; 0 disables
     breaker_finder_interval: int = 12  # completed analyses between bounded plateau exploration; 0 disables
     breaker_slice_s: int = 120  # agent-session ceiling when exploration interrupts a nonempty finder queue
-    # Concurrent sessions per role, per LG.
+    # Concurrent sessions per role, per harness.
     finder_slots: int = 1
     verifier_slots: int = 1
     poc_slots: int = 1
@@ -312,7 +262,6 @@ class TriageConfig:
     reserve_seconds: int = 600  # replay, production, and security review share (0: disabled)
     max_rounds: int = 3
     replay_attempts: int = 3
-    reuse_completed_replays: bool = True  # identical JVM continuations only
     reproduce_timeout_s: int = 600
     memory_mb: int = 4096
     cpus: float = 2.0
@@ -335,12 +284,6 @@ class LimitsConfig:
 
 @dataclass
 class JvmConfig:
-    image: str = "fbv3-jazzer:0.30.0-fbv3-coverage2-faults1-unsafe1-legacy1-utf8"
-    build_image: str = ""  # optional existing image with the project's required JDK/build tools
-    initial_build: str = ""
-    initial_runtime: str = ""
-    reuse_completed_review: bool = True  # identical runtime, implementation and reviewed contract only
-    review_history_limit: int = 32  # checked ancestors; keep long continuation chains bounded
     max_crashes: int = 20
 
 
@@ -351,19 +294,18 @@ class Task:
     resource_profile: str = "standard"
     parent_run_id: str = ""  # previous run whose builds/corpus this run continues
     parent_run_dir: str = ""  # saved run containing unfinished hypotheses
-    builder_image: str = ""  # OSS-Fuzz project image (has /src and build.sh)
-    runner_image: str = "gcr.io/oss-fuzz-base/base-runner:latest"
+    builder_image: str = ""  # an image of the project (has /src and build.sh); empty: the build agent chooses the base
+    runner_image: str = ""  # where prebuilt targets run; empty: builder_image, or the default image of the language
     language: str = "c"
     engine: str = "libfuzzer"
     output: str = ""  # run directory; default runs/<name>-<stamp>
-    source_dir: str = ""  # a plain source tree, for the integrate stage
+    source_dir: str = ""  # a plain source tree
     repository_url: str = ""  # selected HTTPS Git repository, fetched into the run
     revision: str = ""  # branch, tag, or commit; empty selects the remote HEAD
     repository_submodules: dict[str, str] = field(default_factory=dict)  # explicitly selected path -> HTTPS URL
     stages: tuple[str, ...] = ("harness", "directed")
     lgs: list[dict] = field(default_factory=list)  # entries worth exploring, as written; see LG_FIELDS
     prebuilt: list[Prebuilt] = field(default_factory=list)
-    integrate: IntegrateConfig = field(default_factory=IntegrateConfig)
     jvm: JvmConfig = field(default_factory=JvmConfig)
     threat_model_discovery: ThreatModelDiscoveryConfig = field(default_factory=ThreatModelDiscoveryConfig)
     lg_discovery: LgDiscoveryConfig = field(default_factory=LgDiscoveryConfig)
@@ -387,7 +329,7 @@ class Task:
             raise ConfigError("task must be a JSON object")
         data = dict(data)
         sub = {
-            "integrate": IntegrateConfig, "jvm": JvmConfig, "threat_model_discovery": ThreatModelDiscoveryConfig,
+            "jvm": JvmConfig, "threat_model_discovery": ThreatModelDiscoveryConfig,
             "lg_discovery": LgDiscoveryConfig, "harness": HarnessConfig,
             "directed": DirectedConfig, "triage": TriageConfig, "limits": LimitsConfig,
         }
@@ -432,8 +374,8 @@ class Task:
         for p in self.prebuilt:
             _path_component(p.name, "prebuilt[].name")
             _path_component(p.binary, "prebuilt[].binary")
-            if p.engine not in ENGINES or p.sanitizer not in SANITIZERS:
-                raise ConfigError("prebuilt engine or sanitizer is unsupported")
+            if p.sanitizer not in SANITIZERS:
+                raise ConfigError("prebuilt sanitizer is unsupported")
         bad = [s for s in self.stages if s not in STAGES]
         if bad:
             raise ConfigError(f"unknown stages {bad}; known {STAGES}")
@@ -445,8 +387,6 @@ class Task:
             raise ConfigError("Jazzer uses libfuzzer; JVM targets do not support AFL")
         if self.jvm.max_crashes < 1:
             raise ConfigError("jvm.max_crashes must be positive")
-        if not 1 <= self.jvm.review_history_limit <= 128:
-            raise ConfigError("jvm.review_history_limit must be between 1 and 128")
         if self.engine not in ENGINES:
             raise ConfigError(f"engine must be one of {ENGINES}")
         if self.repository_url:
@@ -459,51 +399,46 @@ class Task:
             if not self.repository_url or self.source_dir:
                 raise ConfigError("repository_submodules requires an HTTPS repository checkout")
             validate_submodules(self.repository_submodules)
-        if "integrate" in self.stages and not (self.source_dir or self.repository_url):
-            raise ConfigError("the integrate stage needs source_dir or repository_url")
         if {"policy", "threat_model_discovery"} & set(self.stages) and not (self.source_dir or self.repository_url or self.builder_image or any(p.source_dir for p in self.prebuilt)):
             raise ConfigError("the policy/threat_model_discovery stage needs source_dir or builder_image")
-        if "harness" in self.stages and not self.builder_image and "integrate" not in self.stages:
-            raise ConfigError("the harness stage needs builder_image (an OSS-Fuzz project image), "
-                              "or the integrate stage to build the tree")
-        if {"integrate", "harness"} & set(self.stages) and not self.lgs and "threat_model_discovery" not in self.stages:
-            raise ConfigError("the integrate and harness stages need lgs, or the threat_model_discovery stage to find them")
+        if "harness" in self.stages and not (self.source_dir or self.repository_url or self.builder_image):
+            raise ConfigError("the harness stage needs source_dir, repository_url or builder_image")
+        if "harness" in self.stages and not self.lgs and "threat_model_discovery" not in self.stages:
+            raise ConfigError("the harness stage needs lgs, or the threat_model_discovery stage to find them")
         if self.threat_model_discovery.method != "lg_discovery":
             raise ConfigError("threat_model_discovery.method must be lg_discovery")
-        if "directed" in self.stages and not self.prebuilt and not (
-                {"harness", "integrate"} & set(self.stages)):
-            raise ConfigError("the directed stage needs a fuzz target: the integrate or harness stage "
+        if "directed" in self.stages and not self.prebuilt and "harness" not in self.stages:
+            raise ConfigError("the directed stage needs a fuzz target: the harness stage "
                               "to produce one, or prebuilt")
-        if self.harness.max_per_build < 1 or self.harness.max_build_retries < 0:
-            raise ConfigError("harness.max_per_build must be positive and max_build_retries nonnegative")
+        if self.harness.max_retries_per_build < 0:
+            raise ConfigError("harness.max_retries_per_build must be nonnegative")
         for s in self.harness.sanitizers:
             if s not in SANITIZERS:
                 raise ConfigError(f"harness.sanitizers: {s!r} not in {SANITIZERS}")
         if self.directed.sanitizer not in SANITIZERS:
             raise ConfigError(f"directed.sanitizer must be one of {SANITIZERS}")
-        if "harness" in self.stages or "integrate" in self.stages:
+        if "harness" in self.stages:
             if self.directed.sanitizer not in self.harness.sanitizers:
                 raise ConfigError(
                     f"directed.sanitizer is {self.directed.sanitizer!r} but harness.sanitizers is "
                     f"{list(self.harness.sanitizers)}, so that build is never made; add it there")
-        if self.directed.mode not in ("directed", "legacy", "baseline"):
-            raise ConfigError("directed.mode must be directed, legacy or baseline")
+        if self.directed.mode not in ("directed", "baseline"):
+            raise ConfigError("directed.mode must be directed or baseline")
         if self.directed.planning_mode not in ("auto", "model", "coverage"):
             raise ConfigError("directed.planning_mode must be auto, model or coverage")
         if self.directed.duration_seconds <= 0:
             raise ConfigError("directed.duration_seconds must be positive")
         if not 0 < self.directed.context_wall_share <= 1:
             raise ConfigError("directed.context_wall_share must be greater than 0 and at most 1")
-        for section, names in (("integrate", ("max_rounds", "build_timeout_s", "build_memory_mb", "build_cpus")),
-            ("lg_discovery", ("max_lgs", "timeout_s")),
-            ("harness", ("max_rounds", "parallelism", "smoke_parallelism", "build_timeout_s", "build_memory_mb", "build_cpus")),
-            ("directed", ("lg_parallelism", "coverage_interval_s", "context_interval_s", "context_slice_s", "context_seed_batch", "context_mutator_batch",
+        for section, names in (("lg_discovery", ("max_lgs", "timeout_s")),
+            ("harness", ("max_rounds_before_adversarial_probing", "max_adversarial_probing_rounds", "max_per_build", "parallelism", "smoke_parallelism", "smoke_seconds", "build_timeout_s", "build_memory_mb", "build_cpus")),
+            ("directed", ("parallelism", "coverage_interval_s", "context_interval_s", "context_slice_s", "context_seed_batch", "context_mutator_batch",
                           "rss_limit_mb", "per_input_timeout_s", "fuzzer_memory_mb", "fuzzer_cpus")),
             ("limits", ("ws_memory_mb", "ws_cpus", "ws_pids"))):
             for name in names:
                 if getattr(getattr(self, section), name) <= 0:
                     raise ConfigError(f"{section}.{name} must be positive")
-        for name in ("lg_stagnation_s", "phase1_max_functions", "max_functions", "grace_seconds", "max_poc_attempts",
+        for name in ("stagnation_s", "phase1_max_functions", "max_functions", "grace_seconds", "max_poc_attempts",
                      "breaker_max_rounds", "breaker_stagnant_rounds", "breaker_finder_interval", "breaker_slice_s", "finder_slots", "verifier_slots", "poc_slots", "fp_seed_slots",
                      "global_fork", "stop_on_crashes", "libfuzzer_max_len"):
             if getattr(self.directed, name) < 0:
@@ -515,8 +450,7 @@ class Task:
                 raise ConfigError(f"directed.{name} must be between 0 and 1")
         if self.triage.max_rounds < 1 or self.triage.reproduce_timeout_s <= 0 or self.triage.memory_mb <= 0 or self.triage.cpus <= 0:
             raise ConfigError("triage time and resource limits must be positive")
-        for section, memory, cpus in (("integrate", "build_memory_mb", "build_cpus"),
-            ("harness", "build_memory_mb", "build_cpus"), ("directed", "fuzzer_memory_mb", "fuzzer_cpus"),
+        for section, memory, cpus in (("harness", "build_memory_mb", "build_cpus"), ("directed", "fuzzer_memory_mb", "fuzzer_cpus"),
             ("triage", "memory_mb", "cpus"), ("limits", "ws_memory_mb", "ws_cpus")):
             item = getattr(self, section)
             if getattr(item, memory) < 6 or getattr(item, cpus) < 0.01:
@@ -535,9 +469,9 @@ class Task:
         validate_url(self.agents.local.base_url)
         if self.agents.local.concurrency < 0:
             raise ConfigError("agents.local.concurrency must be nonnegative (0 means unlimited)")
-        if self.agents.local.max_output_tokens < 1 or self.agents.local.context_tokens < 1024:
-            raise ConfigError("local model token limits must be positive (context at least 1024)")
-        if self.agents.local.max_output_tokens >= self.agents.local.context_tokens:
+        if self.agents.local.max_output_tokens < 1 or 0 != self.agents.local.context_tokens < 1024:
+            raise ConfigError("local model token limits must be positive (context at least 1024, or 0 for the server's)")
+        if 0 != self.agents.local.context_tokens <= self.agents.local.max_output_tokens:
             raise ConfigError("agents.local.max_output_tokens must be below context_tokens")
         from fbv3.runtime.local_models import validate_options
         validate_options(asdict(self.agents.local))
@@ -557,7 +491,7 @@ class Task:
         for role in self.agents.alternate:
             if role not in ROLES:
                 raise ConfigError(f"agents.alternate: unknown role {role!r}")
-        names = [p.name for p in self.prebuilt]  # LG directories are made unique by threat_model_discovery
+        names = [p.name for p in self.prebuilt]  # harness directories are made unique by threat_model_discovery
         if len(names) != len(set(names)):
             raise ConfigError(f"prebuilt names must be unique: {names}")
 

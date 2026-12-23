@@ -54,14 +54,3 @@ def test_qualified_cpp_overload_family_can_be_reached_by_one_overload():
     rows.append(FunctionRow("other::xml_document::load(int)", "/src/other.cpp", 1, 2, 1))
     assert not check_entry(rows, "load")["passed"]
     assert check_entry(rows, "pugi::xml_document::load")["passed"]
-
-
-def test_one_off_preserves_existing_corpus(tmp_path):
-    from fbv3.harness.integrate import _OneOff
-    corpus = tmp_path / "corpus"
-    corpus.mkdir()
-    (corpus / "seed").write_bytes(b"valid input")
-    probe = _OneOff("image", tmp_path, corpus_dir=corpus)
-    probe.cleanup()
-    assert (corpus / "seed").read_bytes() == b"valid input"
-    assert not probe.prof.exists()

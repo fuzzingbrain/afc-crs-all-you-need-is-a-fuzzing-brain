@@ -1,15 +1,11 @@
-"""The principle checks and the reachability verdict: AGF's gate, made to bite.
-
-In AGF P3/P4 were never enforced and P5 was inconsistent between the checker
-and the generator prompt; these tests pin all of that down.
+"""The principle checks and the reachability verdict: what a harness source may not do.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from fbv3.harness import smoke
-from fbv3.harness.principles import PRINCIPLES, classify_reachability, principles_text, static_findings
+from fbv3.harness.principles import PRINCIPLES, principles_text, static_findings
 
 GOOD = """
 #include <stdint.h>
@@ -74,7 +70,7 @@ def test_msan_requires_output_checks_only_for_an_msan_build():
 
 
 def test_an_unguarded_msan_include_breaks_other_builds():
-    """The AGF inconsistency: the checker wanted the include, the prompt forbade it."""
+    """The include has to be guarded."""
     bad = GOOD.replace('#include "zlib.h"', '#include <sanitizer/msan_interface.h>\n#include "zlib.h"')
     assert of(static_findings(bad, ("memory",)), "P5", "error")
     good = bad.replace('#include <sanitizer/msan_interface.h>',
@@ -129,10 +125,9 @@ def test_a_bound_that_is_not_an_early_return_is_not_a_filter():
 
 
 def test_a_filter_copied_from_the_project_is_still_the_agents_to_remove():
-    # In integrate mode the agent writes build.sh plus a first harness, and it
-    # may copy the project's own -- assimp's drops every input over 1MB "to
-    # prevent OOMs and timeouts". Copied or written, it submitted the file and
-    # the gate's feedback round is where it deletes the guard.
+    # A session may start from the project's own fuzzer -- assimp's drops every
+    # input over 1MB "to prevent OOMs and timeouts". Copied or written, the
+    # guard has to go before the submission counts.
     upstream = "// Limit input size to 1MB to prevent OOMs and timeouts\n" + GOOD
     assert of(static_findings(upstream), "P6", "error")
 
@@ -162,170 +157,6 @@ def test_the_prompt_text_matches_the_task_sanitizers():
             assert title in text
 
 
-def test_reachability_verdicts():
-    ok = classify_reachability({"edges": 500, "exec_s": 9000}, min_edges=20, min_exec_s=10,
-                               crashed=False, ran=True)
-    assert ok.verdict == "ok"
-    dead = classify_reachability({"edges": 3, "exec_s": 9000}, min_edges=20, min_exec_s=10,
-                                 crashed=False, ran=True)
-    assert dead.verdict == "dead" and "3 edges" in dead.detail
-    slow = classify_reachability({"edges": 500, "exec_s": 4}, min_edges=20, min_exec_s=10,
-                                 crashed=False, ran=True)
-    assert slow.verdict == "slow"
-    assert classify_reachability({}, min_edges=20, min_exec_s=10, crashed=False, ran=False).verdict == "no_run"
-    assert classify_reachability({"edges": 500}, min_edges=20, min_exec_s=10, crashed=True,
-                                 ran=True).verdict == "crash"
-
-
-LIBFUZZER_OUT = """\
-INFO: Running with entropic power schedule (0xFF, 100).
-#2	INITED cov: 21 ft: 22 corp: 1/1b exec/s: 0 rss: 33Mb
-#512	NEW    cov: 118 ft: 140 corp: 9/23b lim: 8 exec/s: 25600 rss: 35Mb
-stat::number_of_executed_units: 262144
-"""
-
-
-def test_smoke_parses_libfuzzer_counters_and_judges():
-    out = smoke.judge(LIBFUZZER_OUT, seconds=10, min_edges=20, min_exec_s=10, harness_names=["fuzz"])
-    assert out["stats"]["edges"] == 118 and out["stats"]["features"] == 140
-    assert out["stats"]["exec_s"] == 25600
-    assert out["verdict"] == "ok"
-
-
-def test_smoke_reads_fork_mode_counters_without_a_colon():
-    out = smoke.judge(LIBFUZZER_OUT.replace("exec/s: 25600", "exec/s 25600"), seconds=10, min_edges=20,
-                      min_exec_s=10, harness_names=[])
-    assert out["stats"]["exec_s"] == 25600
-
-
-def test_smoke_falls_back_to_total_executions_for_the_rate():
-    text = "INITED cov: 300 ft: 310 corp: 1/1b rss: 33Mb\nstat::number_of_executed_units: 1000\n"
-    out = smoke.judge(text, seconds=10, min_edges=20, min_exec_s=10, harness_names=[])
-    assert out["stats"]["exec_s"] == 100 and out["verdict"] == "ok"
-
-
-def test_smoke_reports_a_crash_with_its_signature():
-    text = LIBFUZZER_OUT + """
-==1==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x602000000078
-    #0 0x4a1b2c in inflate /src/zlib/inflate.c:1234:5
-    #1 0x4a2000 in LLVMFuzzerTestOneInput /src/fuzz.c:10:3
-"""
-    out = smoke.judge(text, seconds=10, min_edges=20, min_exec_s=10, harness_names=["fuzz"])
-    assert out["verdict"] == "crash"
-    assert "inflate" in out["detail"] and out["signature"]
-
-
-def test_smoke_memory_exhaustion_is_never_an_interesting_crash():
-    for code, diagnostic in ((71, "ERROR: libFuzzer: out-of-memory (used: 401Mb; limit: 384Mb)"),
-                             (77, "ERROR: AddressSanitizer: out of memory: allocator is trying to allocate 0x100000000 bytes")):
-        text = LIBFUZZER_OUT + "\n" + smoke.EXIT_MARK + str(code) + "\n" + diagnostic
-        result = smoke.smoke(lambda *args: (0, text), binary="/out/fuzz", work_dir="/ws/logs",
-                             seconds=5, min_edges=20, min_exec_s=10, harness_names=[])
-        assert result["verdict"] == "resource_limit" and not result["signature"]
-        assert result["exit_code"] == code and result["stats"]["edges"] == 118
-        assert diagnostic in result["output_tail"]
-    real = LIBFUZZER_OUT + "\nERROR: AddressSanitizer: heap-buffer-overflow\n    #0 0x123 in parse /src/a.c:7:1\n"
-    real += "ERROR: libFuzzer: out-of-memory\n"
-    assert smoke.judge(real, seconds=5, min_edges=20, min_exec_s=10, harness_names=[])["verdict"] == "crash"
-
-
-def test_smoke_detects_a_target_that_never_ran():
-    out = smoke.judge("/out/fuzz: error while loading shared libraries: libz.so.1", seconds=10,
-                      min_edges=20, min_exec_s=10, harness_names=[])
-    assert out["verdict"] == "no_run"
-
-
-def test_the_smoke_script_bounds_the_run():
-    script = smoke.script("/ws/builds/b1/out/fuzz", "/ws/logs/smoke-x", 30)
-    assert "-max_total_time=30" in script and "timeout 60 " in script
-    assert "-detect_leaks=0" in script  # no leak challenges: a leak is not the bug we want
-
-
-def test_smoke_preserves_fuzzer_exit_status_despite_trailing_log_commands(tmp_path):
-    import os
-    import shutil
-    import subprocess
-    import pytest
-    if not shutil.which("bash") or not shutil.which("timeout") or os.name == "nt":
-        pytest.skip("requires a POSIX shell and timeout")
-    binary = tmp_path / "fuzzer"
-    binary.write_text('#!/bin/sh\nprintf "#2 INITED cov: 100 ft: 101 exec/s: 200\\n"\nexit 137\n')
-    binary.chmod(0o755)
-    def run(script, timeout):
-        proc = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=timeout)
-        return proc.returncode, proc.stdout + proc.stderr
-    result = smoke.smoke(run, binary=str(binary), work_dir=str(tmp_path), seconds=5,
-                         min_edges=20, min_exec_s=10, harness_names=[])
-    assert result["verdict"] == "infra" and result["exit_code"] == 137
-    assert "resource limit" in result["infra"]
-
-
-def test_complete_sanitizer_fault_survives_interrupted_smoke_collection():
-    trace = LIBFUZZER_OUT + "\nERROR: AddressSanitizer: heap-buffer-overflow\n    #0 0x123 in parse /src/a.c:7:1\n"
-    result = smoke.smoke(lambda *args: (124, trace), binary="/out/fuzz", work_dir="/ws/logs",
-                         seconds=5, min_edges=20, min_exec_s=10, harness_names=[])
-    assert result["verdict"] == "crash" and result["signature"]
-
-
-def test_smoke_paths_survive_shell_metacharacters_and_unicode(tmp_path):
-    import os
-    import shutil
-    import subprocess
-    import pytest
-    if not shutil.which("bash") or not shutil.which("timeout") or os.name == "nt":
-        pytest.skip("requires a POSIX shell and timeout")
-    binary = tmp_path / "fuzz '$(touch INJECTED)' 中文"
-    binary.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$FBV3_TEST_ARGV"\nprintf "#2 INITED cov: 5 ft: 6\\n"\n')
-    binary.chmod(0o755)
-    corpus = tmp_path / "corpus '$(touch INJECTED)' 中文"
-    captured = tmp_path / "arguments.txt"
-    result = subprocess.run(["bash", "-c", smoke.script(str(binary), str(corpus), 5)], cwd=tmp_path,
-        env={**os.environ, "FBV3_TEST_ARGV": str(captured)}, capture_output=True, text=True, timeout=15)
-    assert result.returncode == 0 and "cov: 5 ft: 6" in result.stdout
-    args = captured.read_text().splitlines()
-    assert args[0] == str(corpus) and "-artifact_prefix=" + str(corpus) + "/" in args
-    assert not (tmp_path / "INJECTED").exists()
-
-
-def test_smoke_replays_bounded_initial_seeds_without_modifying_them(tmp_path):
-    import os
-    import shutil
-    import subprocess
-    import pytest
-    if not shutil.which("bash") or not shutil.which("timeout") or os.name == "nt":
-        pytest.skip("requires a POSIX shell and timeout")
-    seeds = tmp_path / "seeds '$(touch INJECTED)'"
-    seeds.mkdir()
-    (seeds / "00-valid").write_bytes(b'{"op":"replace"}')
-    (seeds / "01-link").symlink_to(seeds / "00-valid")
-    with (seeds / "02-large").open("wb") as stream:
-        stream.truncate(8388609)
-    for i in range(70):
-        (seeds / f"seed-{i:02}").write_bytes(bytes([i]))
-    binary = tmp_path / "fuzzer"
-    binary.write_text('#!/bin/sh\ntest -f "$1/initial-0" || exit 99\nprintf "#2 INITED cov: 100 ft: 101 exec/s: 200\\n"\n')
-    binary.chmod(0o755)
-    corpus = tmp_path / "smoke corpus"
-    completed = subprocess.run(["bash", "-c", smoke.script(str(binary), str(corpus), 5, str(seeds))],
-                               cwd=tmp_path, capture_output=True, text=True, timeout=15)
-    assert completed.returncode == 0 and smoke.EXIT_MARK + "0" in completed.stdout
-    copied = list(corpus.iterdir())
-    assert len(copied) == 64 and all(p.is_file() and not p.is_symlink() for p in copied)
-    assert (corpus / "initial-0").read_bytes() == b'{"op":"replace"}'
-    assert (seeds / "02-large").stat().st_size == 8388609
-    assert not (tmp_path / "INJECTED").exists()
-
-
-def test_docker_failing_is_not_a_verdict_on_the_harness():
-    for text in ("Error: No such container: fbv3-ws-abc",
-                 "Cannot connect to the Docker daemon at unix:///var/run/docker.sock",
-                 "Error response from daemon: container abc is not running"):
-        out = smoke.judge(text, seconds=10, min_edges=20, min_exec_s=10, harness_names=[])
-        assert out["verdict"] == "no_run"  # judge alone cannot tell
-        assert smoke.infra_failure(text)   # but this can
-    assert not smoke.infra_failure(LIBFUZZER_OUT)
-
-
 def test_p4_covers_the_peer_a_protocol_library_needs():
     """Code that only runs against a peer is reachable: loopback and in-process
     transports work, only the outward network is closed."""
@@ -335,37 +166,7 @@ def test_p4_covers_the_peer_a_protocol_library_needs():
     assert "could not be reproduced" in text
 
 
-DEEP_TRACE_TAIL = """\
-#254 0x1 in skip_array_like /src/toml11/skip.hpp:187:13
-#255 0x1 in skip_array_like /src/toml11/skip.hpp:187:13
-#256 0x1 in skip_array_like /src/toml11/skip.hpp:187:13
-
-SUMMARY: AddressSanitizer: stack-overflow /src/toml11/location_fwd.hpp:40:5 in location
-==211==ABORTING
-stat::number_of_executed_units: 53797
-"""
-
-
-def test_a_crash_is_recognised_from_the_summary_line_alone():
-    """A 256-frame trace pushes the ERROR line out of any bounded tail; toml11's
-    recursion did that and a real crash was read as a harness that covered nothing."""
-    out = smoke.judge(DEEP_TRACE_TAIL, seconds=30, min_edges=20, min_exec_s=10,
-                      harness_names=["parse_fuzzer"])
-    assert out["verdict"] == "crash"
-    assert "stack-overflow" in out["detail"]
-
-
-def test_the_smoke_script_keeps_the_counters_out_of_the_trail():
-    s = smoke.script("/out/fuzz", "/ws/logs/smoke-a", 30)
-    assert "cov: [0-9]+" in s and "grep -a" in s      # counters first, whatever follows
-    assert "grep -aE 'ERROR: |SUMMARY: '" in s        # and the report lines
-    assert smoke.TAIL_MARK in s and "tail -c 30000" in s
-
-
-def test_counters_grepped_ahead_of_a_trace_are_still_parsed():
-    text = ("#512 NEW cov: 318 ft: 402 corp: 9/23b exec/s: 4138 rss: 35Mb\n"
-            "SUMMARY: AddressSanitizer: stack-overflow /src/a.hpp:40:5 in location\n"
-            + smoke.TAIL_MARK + "\n" + DEEP_TRACE_TAIL)
-    out = smoke.judge(text, seconds=30, min_edges=20, min_exec_s=10, harness_names=["fuzz"])
-    assert out["stats"]["edges"] == 318 and out["stats"]["exec_s"] == 4138
-    assert out["verdict"] == "crash"  # a crash, not "dead"
+def test_code_rules_do_not_read_comments():
+    assert static_findings("// v2: removed the abort() call\n/* int\nmain() */\n" + GOOD) == static_findings(GOOD)
+    found = of(static_findings(GOOD.replace("return 0;", "/* no\n leak */ abort();", 1)), "P1", "warning")
+    assert found and found[0].line == GOOD[:GOOD.index("return 0;")].count("\n") + 2

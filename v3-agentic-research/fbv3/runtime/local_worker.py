@@ -17,13 +17,13 @@ from fbv3.runtime.local_api import LocalAPIError, request_json, resolve_model, s
 from fbv3.runtime.session import security_refusal  # noqa: E402
 
 TERMINAL_SUBMISSIONS = {
-    "batch_generator": ("submit_candidate", "candidate.json"),
-    "batch_builder": ("submit_recipe", "recipe.json"),
+    "harness_writer": ("submit_harness_code", "harness_code.json"),
+    "harness_tester": ("submit_point_tests", "point_tests.json"),
+    "harness_adversarial_probing_review": ("submit_adversarial_probing_decision", "adversarial_probing_decision.json"),
+    "builder_base": ("submit_base", "recipe.json"),
+    "builder": ("submit_recipe", "recipe.json"),
     "lg_discoverer": ("submit_lg", "lg.json"),
-    "integrator": ("submit_build", "build.json"),
-    "researcher": ("submit_report", "report.md"),
-    "harness": ("submit_harness", "harness.json"),
-    "reviewer": ("submit_review", "review.json"),
+    "researcher": ("submit_api_report", "api_report.json"),
     "finder": ("submit_assessment", "finder_assessment.json"),
     "verifier": ("submit_verdict", "verdict.json"),
     "poc": ("submit_poc", "poc_result.json"),
@@ -33,9 +33,8 @@ TERMINAL_SUBMISSIONS = {
     "security_reviewer": ("submit_security_impact", "security_impact.json"),
     "policy_analyst": ("submit_policy_candidates", "policy_candidates.json"),
 }
+TASK = "task"  # the ``name`` of every message that carries a session's task
 JVM_SUBMISSIONS = {
-    "integrator": ("submit_jvm_build", "jvm-build.json"),
-    "reviewer": ("submit_jvm_review", "jvm-review.json"),
     "finder": ("submit_jvm_assessment", "finder_assessment.json"),
     "poc": ("submit_report", "report.md"),
     "seed": ("submit_report", "report.md"),
@@ -54,9 +53,9 @@ def terminal_submission(role: str, language: str = "", condition_kind: str = "")
 
 
 def terminal_submission_tools(role: str, language: str = "", condition_kind: str = "") -> set[str]:
+    if role == "builder":  # it may ask for another base instead of submitting a recipe
+        return {"submit_recipe", "submit_base"}
     expected = terminal_submission(role, language, condition_kind)
-    if role == "integrator" and language in ("java", "jvm"):
-        return {"submit_jvm_build", "submit_jvm_build_file"}
     return {expected[0]} if expected else set()
 
 
@@ -166,24 +165,46 @@ def parse_tool_arguments(value: str) -> dict:
     return result
 
 
-def compact(messages: list[dict], context: int, output: int) -> list[dict]:
-    """Drop whole old tool exchanges while retaining the task and latest exchange."""
-    limit = max(1024, (context - output) * 3)
-    while len(json.dumps(messages, ensure_ascii=False)) > limit:
-        boundaries = [i for i in range(2, len(messages)) if messages[i]["role"] == "assistant"]
-        if len(boundaries) < 2:
-            break
-        messages = messages[:2] + messages[boundaries[1]:]
+def load_history(path: Path) -> list[dict]:
+    """A saved chat, with any tool call its last session never answered closed."""
+    messages = json.loads(path.read_text())
+    answered = {m.get("tool_call_id") for m in messages if m["role"] == "tool"}
+    last = next((m for m in reversed(messages) if m["role"] == "assistant"), {})
+    for call in last.get("tool_calls") or []:
+        if call["id"] not in answered:
+            messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["function"]["name"],
+                             "content": json.dumps({"ok": False, "error": "the session ended before this call ran"})})
     return messages
 
 
-def drop_oldest_exchange(messages: list[dict]) -> list[dict] | None:
+def without_oldest_exchange(messages: list[dict]) -> list[dict] | None:
+    """Keep the system prompt, the first and the current task, and the latest exchange.
+
+    A continued chat has one task per session; the current one is the last. A task is
+    marked by ``name`` so that it is never confused with the worker's own reminders.
+    """
     boundaries = [i for i in range(2, len(messages)) if messages[i]["role"] == "assistant"]
-    return messages[:2] + messages[boundaries[1]:] if len(boundaries) >= 2 else None
+    if len(boundaries) < 2:
+        return None
+    current = max((i for i, m in enumerate(messages) if m.get("name") == TASK), default=0)
+    kept = [messages[current]] if 2 <= current < boundaries[1] else []
+    return messages[:2] + kept + messages[boundaries[1]:]
+
+
+def compact(messages: list[dict], context: int, output: int) -> list[dict]:
+    """Drop whole old tool exchanges while retaining the tasks and latest exchange."""
+    limit = max(1024, (context - output) * 3)
+    while len(json.dumps(messages, ensure_ascii=False)) > limit:
+        reduced = without_oldest_exchange(messages)
+        if reduced is None:
+            break
+        messages = reduced
+    return messages
 
 
 def fit_messages(base: str, payload: dict, context: int, output: int, timeout: float,
-                 tokenizer_available: bool | None, preserve_history: bool = True) -> tuple[list[dict], bool, int]:
+                 tokenizer_available: bool | None) -> tuple[list[dict], bool, int]:
+    """Make room for a full reply: the oldest exchanges go before the reply is cut short."""
     messages = payload["messages"]
     deadline = time.monotonic() + timeout
     if tokenizer_available is not False:
@@ -202,13 +223,9 @@ def fit_messages(base: str, payload: dict, context: int, output: int, timeout: f
                 break
             if tokens + output + 64 <= context:
                 return messages, True, output
-            available = context - tokens - 64
-            if preserve_history and available >= min(output, 2048):
-                event("local.context", action="reduce_output_budget", input_tokens=tokens,
-                      max_output_tokens=available, context_tokens=context)
-                return messages, True, available
-            reduced = drop_oldest_exchange(messages)
+            reduced = without_oldest_exchange(messages)
             if reduced is None:
+                available = context - tokens - 64
                 if available >= min(output, 1024):
                     event("local.context", action="reduce_output_budget", input_tokens=tokens,
                           max_output_tokens=available, context_tokens=context)
@@ -222,7 +239,7 @@ def fit_messages(base: str, payload: dict, context: int, output: int, timeout: f
 
 def complete_with_context_recovery(base: str, payload: dict, deadline: float, on_progress=None):
     """Recover a server-confirmed overflow without replaying any tool call."""
-    rejected_seconds, retries = 0.0, 0
+    rejected_seconds = 0.0
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -230,8 +247,7 @@ def complete_with_context_recovery(base: str, payload: dict, deadline: float, on
         try:
             started = time.monotonic()
             message, finish, usage = complete(base, payload, remaining, on_progress)
-            if retries:
-                usage["local_context_overflow_retries"] = retries
+            if rejected_seconds:
                 for key in ("local_request_seconds", "local_output_seconds", "local_first_token_seconds"):
                     if key in usage:
                         usage[key] += rejected_seconds
@@ -240,8 +256,7 @@ def complete_with_context_recovery(base: str, payload: dict, deadline: float, on
             if not exc.context_overflow:
                 raise
             rejected_seconds += time.monotonic() - started
-            retries += 1
-            reduced = drop_oldest_exchange(payload["messages"])
+            reduced = without_oldest_exchange(payload["messages"])
             if reduced is None:
                 raise RuntimeError("local server rejected the remaining task and latest tool exchange as too large; "
                     "increase the server context and agents.local.context_tokens, or reduce agents.local.max_output_tokens") from exc
@@ -269,8 +284,12 @@ async def run(ctx_path: Path) -> int:
     event("local.model", model=model, base_url=cfg["base_url"], **identity)
     transport = StdioTransport(sys.executable, [str(Path(__file__).resolve().parents[1] / "tools/server.py"), "--ctx", str(ctx_path)],
                                env=scrubbed_env(), cwd=str(root / "work"))
-    messages = [{"role": "system", "content": (root / "system.md").read_text()},
-                {"role": "user", "content": (root / "prompt.md").read_text()}]
+    task = {"role": "user", "name": TASK, "content": (root / "prompt.md").read_text()}
+    history = load_history(Path(ctx["history"])) if ctx.get("history") else []
+    messages = [{"role": "system", "content": (root / "system.md").read_text()}, *history[1:], task]
+
+    def save():
+        atomic_text(root / "messages.json", json.dumps(messages, ensure_ascii=False) + "\n")
     tokenizer_available = None
     truncated_repairs = 0
     missing_submission_repairs = 0
@@ -292,6 +311,7 @@ async def run(ctx_path: Path) -> int:
         reserve = (min(6, ctx["max_turns"] // 2) if ctx["role"] == "triager" else
                    min(4, ctx["max_turns"] // 4)) if submission_tools & allowed else 0
         for turn in range(ctx["max_turns"]):
+            save()
             left = deadline - time.monotonic()
             if left <= 0:
                 raise TimeoutError("local model session deadline reached")
@@ -330,26 +350,10 @@ async def run(ctx_path: Path) -> int:
                 atomic_text(activity_path, json.dumps(data) + "\n")
                 atomic_text(root / "activity.json", json.dumps(data) + "\n")
             try:
-                usage = {}
-                for attempt in range(2):
-                    message, finish, used = await asyncio.to_thread(complete_with_context_recovery,
-                                                                  cfg["base_url"], payload, deadline, progress)
-                    messages = payload["messages"]
-                    event("local.response", message=message, finish_reason=finish, usage=used)
-                    for key, value in used.items():
-                        usage[key] = usage.get(key, 0) + value if isinstance(value, (int, float)) else value
-                    refused = finish == "content_filter" or message.get("refusal") or security_refusal(message.get("content") or "")
-                    if finish != "length" or refused or attempt or output_budget >= cfg["max_output_tokens"]:
-                        break
-                    retry_messages, tokenizer_available, retry_output = await asyncio.to_thread(
-                        fit_messages, cfg["base_url"], payload, cfg["context_tokens"], cfg["max_output_tokens"],
-                        max(0.1, deadline-time.monotonic()), tokenizer_available, False)
-                    if retry_output <= output_budget:
-                        break
-                    messages, output_budget = retry_messages, retry_output
-                    payload.update(messages=messages, max_tokens=output_budget)
-                    event("local.context", action="retry_truncated_output", max_output_tokens=output_budget)
-                    progress({"output_chunks": 0, "pending_tool": ""})
+                message, finish, usage = await asyncio.to_thread(complete_with_context_recovery,
+                                                                 cfg["base_url"], payload, deadline, progress)
+                messages = payload["messages"]
+                event("local.response", message=message, finish_reason=finish, usage=usage)
             finally:
                 activity_path.unlink(missing_ok=True)
                 atomic_text(root / "activity.json", json.dumps({**activity, "state": "completed"}) + "\n")
@@ -363,19 +367,15 @@ async def run(ctx_path: Path) -> int:
                     raise RuntimeError("local model repeatedly exceeded max_output_tokens; increase agents.local.max_output_tokens")
                 truncated_repairs += 1
                 names = ", ".join(dict.fromkeys(call["function"]["name"] for call in calls))
-                file_hint = ("Write the complete submit_jvm_build arguments as a JSON file under /ws/coverage "
-                    "in smaller exec calls, then call submit_jvm_build_file with its recipe_file path. "
-                    "You can also put Java/shell sources in files and use harness_code_file/build_sh_file. "
-                    if ctx.get("language") in ("java", "jvm") and "submit_jvm_build" in names and not closing else "")
                 messages.append({"role": "user", "content":
                     "Your last response exceeded the output limit and was discarded. No tools from that response were executed. "
                     + (f"Regenerate the {names} call. " if names else "Regenerate the response. ")
-                    + file_hint
-                    + "Use concise evidence and source citations. Send each JSON field once and omit unnecessary optional fields. "
+                    + "Use concise evidence and source citations. When the tool accepts parts, send a smaller part. Send each JSON field once and omit unnecessary optional fields. "
                     "Keep every required check; do not replace missing evidence with a positive verdict."})
                 event("local.context", action="repair_truncated_response", attempt=truncated_repairs)
                 event("turn.completed", usage=usage)
                 continue
+            truncated_repairs = 0
             messages.append(message)
             if not calls:
                 event("item.completed", item={"type": "agent_message", "text": text})
@@ -391,6 +391,7 @@ async def run(ctx_path: Path) -> int:
                           attempt=missing_submission_repairs)
                     event("turn.completed", usage=usage)
                     continue
+                save()
                 event("turn.completed", usage=usage, final=True)
                 return 0
             for call in calls:
@@ -427,10 +428,12 @@ async def run(ctx_path: Path) -> int:
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": name, "content": content})
                 event("item.completed", item={"type": "mcp_tool_call", "server": "fb", "tool": name})
                 if submitted:
+                    save()
                     event("local.submission", tool=name, artifact=required[1])
                     event("turn.completed", usage=usage, final=True)
                     return 0
             event("turn.completed", usage=usage)
+        save()
     return 0
 
 

@@ -55,7 +55,7 @@ def test_real_nonsecurity_event_is_replayed_and_resolved_without_false_impact():
     shutil.copytree(source, run, symlinks=True)
     assert_git_source(run / "shared/src", case["source_commit"])
     finding = run / "results/findings" / case["finding"]
-    binary = run / "lg" / case["group"] / "out/address" / case["binary"]
+    binary = run / "harnesses" / case["group"] / "out/address" / case["binary"]
     assert digest(binary) == case["binary_sha256"]
     assert digest(finding / "crash_input.bin") == case["input_sha256"]
     initial = json.loads((finding / "triage.json").read_text())

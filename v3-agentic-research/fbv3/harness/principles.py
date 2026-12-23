@@ -1,20 +1,12 @@
-"""The harness quality principles, in one place.
+"""The requirements besides P1 and P2, and the static check on submitted source.
 
-The generator's prompt, the reviewer's prompt and the deterministic gate all
-read them from here, so they cannot drift apart (in AGF the checker required
-an MSan include the generator prompt forbade, and P3/P4 were never enforced).
-
-    P1  The harness's own logic is correct.
-    P2  The target's API is used the way its protocol requires.
     P3  Only the public API is exercised.
-    P4  The right entry point is driven, with the setup it needs, and the
-        input actually reaches the target logic.
+    P4  The right entry point is driven, with the setup it needs.
     P5  Under MemorySanitizer, the target's outputs are checked for
         initialisation (only when the task builds with ``memory``).
     P6  No input is filtered out to keep the library from faulting.
 
-``static_findings`` checks what can be checked without an agent; the
-reviewer agent checks the rest, dynamically where it can (it runs inputs).
+P1 and P2 are lists of their own, in ``checks``.
 """
 
 from __future__ import annotations
@@ -22,25 +14,14 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass
 
+from fbv3.harness.checks import variant
+
+JAVA = {
+    "P3": "The harness calls public classes and methods of exported packages. No reflection into private members, no "
+          "class placed in the library's own package to get package access, no internal packages.",
+}
+
 PRINCIPLES = {
-    "P1": (
-        "Harness logic is correct",
-        "The harness itself has no bugs: no undefined behaviour or memory errors of its own (unaligned or "
-        "out-of-bounds reads of the input, missing NUL termination before string APIs, integer truncation of "
-        "sizes), no leaks of what it allocates, no state that leaks across iterations (static buffers, "
-        "globals not reset), no exit()/abort() on ordinary inputs, and it does not collapse the input space "
-        "(e.g. ignoring most of the input, or rejecting almost everything). Prefer small iteration-local "
-        "scratch storage with checked growth when more capacity is needed. Repeated large heap allocations "
-        "can exhaust ASan's quarantine/RSS allowance even without a leak; reduce harness allocation churn "
-        "without limiting target inputs or disabling sanitizer checks.",
-    ),
-    "P2": (
-        "Target API protocol is followed",
-        "Calls follow the library's documented protocol: initialisation before use and in the right order, "
-        "objects created are actually used (no create-and-discard), cleanup in the right order, parameter "
-        "constraints respected (sizes, flags, ownership, NUL-terminated vs length-delimited), return values "
-        "checked before outputs are used. A harness that calls nothing that consumes the input is a no-op.",
-    ),
     "P3": (
         "Only the public API is used",
         "The harness includes public headers and calls public functions. No internal or private headers "
@@ -81,16 +62,17 @@ PRINCIPLES = {
 }
 
 
-def principles_text(sanitizers: tuple[str, ...] | list[str]) -> str:
-    """The principles that apply to this task, as prompt text."""
-    keys = ["P1", "P2", "P3", "P4"] + (["P5"] if "memory" in sanitizers else []) + ["P6"]
-    return "\n".join(f"- {k} — {PRINCIPLES[k][0]}: {PRINCIPLES[k][1]}" for k in keys)
+def principles_text(sanitizers, language: str = "c") -> str:
+    """The requirements that apply to this task, as prompt text."""
+    java = variant(language) == "java"
+    keys = ["P3", "P4"] + (["P5"] if "memory" in sanitizers and not java else []) + ["P6"]
+    return "\n".join(f"- {k} {PRINCIPLES[k][0]}: {(JAVA if java else {}).get(k) or PRINCIPLES[k][1]}" for k in keys)
 
 
 @dataclass
 class Finding:
     principle: str
-    severity: str  # error (gate fails) | warning (reviewer decides)
+    severity: str  # error (the submission is rejected) | warning (its writer decides)
     message: str
     line: int = 0
 
@@ -129,12 +111,20 @@ _SIZE_CAP = re.compile(
 _INTERNAL_HEADER = re.compile(r"(^|/)(internal|private|priv)(/|$)|_(int|internal|priv|private)\.h$|\.c$", re.I)
 
 
+def _code(source: str) -> str:
+    """The source with its comments blanked out; every offset and line stays."""
+    return _COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), source)
+
+
 def _line_of(source: str, pos: int) -> int:
     return source.count("\n", 0, pos) + 1
 
 
 def static_findings(source: str, sanitizers: tuple[str, ...] | list[str] = ("address",),
                     language: str = "c") -> list[Finding]:
+    filters, source = _filter_findings(source), _code(source)
+    if variant(language) == "java":
+        return _java_findings(source) + filters
     out: list[Finding] = []
     if not re.search(r"\bLLVMFuzzerTestOneInput\s*\(", source):
         out.append(Finding("P1", "error", "the harness does not define LLVMFuzzerTestOneInput"))
@@ -152,11 +142,22 @@ def static_findings(source: str, sanitizers: tuple[str, ...] | list[str] = ("add
         if _INTERNAL_HEADER.search(hdr) or hdr.startswith("../"):
             out.append(Finding("P3", "warning", f"#include of a non-public header {hdr!r}",
                                _line_of(source, m.start())))
+    out += filters
     msan_include = re.search(r"#\s*include\s*<sanitizer/msan_interface\.h>", source)
     if "memory" in sanitizers:
         if "__msan_check_mem_is_initialized" not in source:
             out.append(Finding("P5", "error", "an MSan build is requested but no output is checked with "
                                "__msan_check_mem_is_initialized"))
+    if msan_include and not _guarded(source, msan_include.start()):
+        out.append(Finding("P5", "error", "<sanitizer/msan_interface.h> is included without a "
+                           "__has_feature(memory_sanitizer) guard; non-MSan builds may break",
+                           _line_of(source, msan_include.start())))
+    return out
+
+
+def _filter_findings(source: str) -> list[Finding]:
+    """P6, for every language: inputs screened out so that the library does not fault."""
+    out: list[Finding] = []
     for m in _COMMENT.finditer(source):
         a = _AVOIDING.search(m.group(0))
         if a:
@@ -170,6 +171,7 @@ def static_findings(source: str, sanitizers: tuple[str, ...] | list[str] = ("add
                        "that accepted input still reaches the library without a defensive filter")
             out.append(Finding("P6", "error" if filtering else "warning", message,
                                _line_of(source, m.start())))
+    source = _code(source)
     for m in _SIZE_CAP.finditer(source):
         if "return" not in source[m.end():m.end() + 80]:
             continue
@@ -177,10 +179,29 @@ def static_findings(source: str, sanitizers: tuple[str, ...] | list[str] = ("add
                            "parsed; the fuzzer's longer inputs are then wasted, and a bug that needs one "
                            "cannot be found. Bound the harness's own buffers instead, or let the engine's "
                            "-max_len decide", _line_of(source, m.start())))
-    if msan_include and not _guarded(source, msan_include.start()):
-        out.append(Finding("P5", "error", "<sanitizer/msan_interface.h> is included without a "
-                           "__has_feature(memory_sanitizer) guard; non-MSan builds may break",
-                           _line_of(source, msan_include.start())))
+    return out
+
+
+_JAVA_ENTRY = re.compile(r"\bpublic\s+static\s+void\s+fuzzerTestOneInput\s*\(\s*(?:final\s+)?"
+                         r"(?:byte\s*\[\s*\]|(?:com\.code_intelligence\.jazzer\.api\.)?FuzzedDataProvider)\s+\w+")
+
+
+def _java_findings(source: str) -> list[Finding]:
+    out: list[Finding] = []
+    if not _JAVA_ENTRY.search(source):
+        out.append(Finding("P1", "error", "the harness does not define "
+                           "public static void fuzzerTestOneInput(byte[] data)"))
+    m = re.search(r"\bpublic\s+static\s+void\s+main\s*\(", source)
+    if m:
+        out.append(Finding("P1", "error", "the harness defines main(); Jazzer provides it", _line_of(source, m.start())))
+    for m in re.finditer(r"\b(?:System\.exit|Runtime\.getRuntime\(\)\.halt)\s*\(", source):
+        out.append(Finding("P1", "error", "the harness ends the fuzzer's JVM", _line_of(source, m.start())))
+    for m in re.finditer(r"\bcatch\s*\(\s*(?:final\s+)?(?:java\.lang\.)?(Throwable|Exception|RuntimeException|Error)\s+(\w+)\s*\)"
+                         r"\s*\{(?!\s*throw\b)", source):
+        out.append(Finding("P2", "error", f"catch ({m.group(1)}) hides real errors; catch only the exceptions the API "
+                           "documents", _line_of(source, m.start())))
+    for m in re.finditer(r"\.setAccessible\s*\(\s*true\s*\)", source):
+        out.append(Finding("P3", "error", "reflection into a non-public member", _line_of(source, m.start())))
     return out
 
 
@@ -188,30 +209,3 @@ def _guarded(source: str, pos: int) -> bool:
     before = source[:pos]
     opened = len(re.findall(r"__has_feature\s*\(\s*memory_sanitizer\s*\)", before))
     return opened > 0
-
-
-@dataclass
-class Reachability:
-    verdict: str  # ok | dead | slow | crash | no_run
-    edges: int = 0
-    exec_s: int = 0
-    detail: str = ""
-
-    def to_dict(self) -> dict:
-        return asdict(self)
-
-
-def classify_reachability(stats: dict, *, min_edges: int, min_exec_s: int, crashed: bool,
-                          ran: bool, detail: str = "") -> Reachability:
-    """The P4 gate on a smoke fuzz run."""
-    edges, exec_s = int(stats.get("edges", 0)), int(stats.get("exec_s", 0))
-    if not ran:
-        return Reachability("no_run", edges, exec_s, detail or "the fuzz target did not run")
-    if crashed:
-        return Reachability("crash", edges, exec_s, detail)
-    if edges < min_edges:
-        return Reachability("dead", edges, exec_s, f"only {edges} edges covered (< {min_edges}): "
-                            "the input barely reaches the target")
-    if exec_s and exec_s <= min_exec_s:
-        return Reachability("slow", edges, exec_s, f"{exec_s} exec/s (<= {min_exec_s})")
-    return Reachability("ok", edges, exec_s, detail)

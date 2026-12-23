@@ -188,27 +188,6 @@ def inspect(source: Path, *, deadline: float | None = None, stopped=None) -> dic
         "wrappers": wrappers, "errors": errors}
 
 
-def prompt_inventory(value: dict, *, targeted: bool = False) -> dict:
-    """Keep discovery prompts bounded while retaining the complete inventory."""
-    result = dict(value)
-    omitted = {}
-    limits = (("modules", 40), ("jdk_requirements", 20), ("source_encoding_requirements", 20), ("build_versions", 20), ("wrappers", 20), ("entry_candidates", 20),
-              ("native_source_examples", 10), ("native_entry_candidates", 20), ("errors", 5)) if targeted else (
-        ("modules", 80), ("jdk_requirements", 40), ("source_encoding_requirements", 40), ("build_versions", 40), ("wrappers", 40), ("entry_candidates", 120),
-        ("native_source_examples", 40), ("native_entry_candidates", 60), ("errors", 10))
-    for key, limit in limits:
-        rows = value.get(key, [])
-        if key == "entry_candidates":
-            priority = {"jazzer": 0, "junit_fuzz": 1, "spring": 2, "main": 3}
-            rows = sorted(rows, key=lambda row: priority.get(row.get("kind"), 4))
-        result[key] = rows[:limit]
-        if len(rows) > limit:
-            omitted[key] = len(rows) - limit
-    result["omitted"] = omitted
-    result["complete_inventory"] = "/ws/jvm-project.json"
-    return result
-
-
 def command(args):
     value = inspect(Path(args.source))
     if args.json:

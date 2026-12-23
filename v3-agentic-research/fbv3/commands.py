@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from fbv3 import report
-from fbv3.config import ConfigError, IntegrateConfig
+from fbv3.config import ConfigError
 
 
 def _effective_engine_resources(info: dict) -> tuple[int, float]:
@@ -79,18 +79,24 @@ def doctor(args) -> int:
     check("container limits", lambda: "%s MiB, %s CPU" % docker.effective_limits(4096, 2.0),
           "Set positive FBV3_DOCKER_MEMORY_MB and FBV3_DOCKER_CPUS ceilings.")
     is_jvm = getattr(args, "language", "native") == "jvm"
-    from fbv3.config import JvmConfig
-    base = args.image or (JvmConfig().image if is_jvm else IntegrateConfig().base_image)
-    check("toolchain", lambda: present(base), "Run setup --language jvm." if is_jvm else f"docker pull {base}")
+    from fbv3.harness.environment import CLANG_IMAGE, pull
+    from fbv3.jvm import toolchain as java
+    base = args.image or (java.IMAGE if is_jvm else CLANG_IMAGE)
     if args.smoke:
         if is_jvm:
-            from fbv3.jvm.toolchain import smoke as smoke_toolchain
+            smoke_toolchain = java.smoke
         else:
             from fbv3.installation import smoke_toolchain
-        check("toolchain smoke test", lambda: smoke_toolchain(base),
+        def smoke():
+            if not args.image:
+                java.ensure_image() if is_jvm else pull(base)
+            return smoke_toolchain(base)
+        check("toolchain smoke test", smoke,
               "Check the selected toolchain image, workspace mount permissions, and Docker resource allocation.")
-    if not is_jvm:
-        check("workspace", lambda: present(image.TAG), "Built automatically by `fbv3 check` or `fbv3 scan`.", False)
+    else:
+        check("toolchain", lambda: present(base),
+              f"docker pull {base}" if args.image else "Prepared automatically when a scan first needs it.", bool(args.image))
+    check("workspace", lambda: present(image.TAG), "Run `fbv3 setup`; `fbv3 check` and `fbv3 scan` also build it.", False)
     login_ok = False
     if getattr(args, "backend", None) == "local":
         from fbv3.config import LocalModelConfig
@@ -307,7 +313,7 @@ def add_commands(sub) -> None:
     add_cancel(sub)
     p = sub.add_parser("recover", help="finish an interrupted run after its orchestrator has exited")
     p.add_argument("run_dir")
-    p.add_argument("--force", action="store_true", help="recover an older or moved run after manually confirming its unverifiable processes have stopped")
+    p.add_argument("--force", action="store_true", help="recover a moved run after manually confirming its unverifiable processes have stopped")
     p.add_argument("--refresh-reports", action="store_true", help="also regenerate a finished run's reports with current metadata handling")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=recover_command)

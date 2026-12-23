@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import logging
@@ -135,8 +136,7 @@ def _exact_source_location(frame) -> tuple | None:
 
 def same_fault(expected: dict, output: str, exit_code: int, harness_names=(), *, allow_unlocated=False) -> bool:
     """A different crash in the reproducer does not verify the submitted defect."""
-    actual = compute_signature(output, harness_names=harness_names, exit_code=exit_code,
-                               jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
+    actual = compute_signature(output, harness_names=harness_names, exit_code=exit_code)
     if not actual.crash_class:
         return False
     frames = expected.get("top_frames") or []
@@ -222,7 +222,7 @@ def current_verification(record: dict) -> bool:
 
 def evidence_packaged(record: dict) -> bool:
     value = record.get("evidence_packaging")
-    return "evidence_packaging" not in record or isinstance(value, dict) and value.get("complete") is True
+    return isinstance(value, dict) and value.get("complete") is True
 
 
 def verification_checks(record: dict) -> dict[str, bool]:
@@ -329,7 +329,7 @@ def reconcile_duplicates(store, run_dir: Path) -> None:
                 rec["status"], rec["duplicate_of"] = "duplicate", prior["id"]
                 rec["reason"] = f"Independently reproduced; the same fault is recorded as {prior['id']}."
                 write_finding(Path(run_dir) / "results/findings" / rec["id"], rec, crash, environment)
-                store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
+                store.set_triage(rec["id"], rec["harness"], rec["status"], rec)
                 break
         else:
             if rec["status"] == "duplicate":
@@ -339,16 +339,15 @@ def reconcile_duplicates(store, run_dir: Path) -> None:
                     rec.pop("duplicate_of", None)
                     rec["reason"] = "Independently reproduced; no confirmed canonical report remains."
                     write_finding(Path(run_dir) / "results/findings" / rec["id"], rec, crash, environment)
-                    store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
+                    store.set_triage(rec["id"], rec["harness"], rec["status"], rec)
             canonical.append(rec)
 
 
 def snapshot_bundle(source: Path, destination: Path) -> None:
     """Preserve submitted source files without importing files outside the bundle."""
     source = source.resolve(strict=True)
-    script = source / "reproduce.sh"
-    if not script.is_file() and not all((source / name).is_file() for name in ("build.sh", "run.sh")):
-        raise ValueError("bundle_dir must contain build.sh and run.sh, or a legacy reproduce.sh")
+    if not all((source / name).is_file() for name in ("build.sh", "run.sh")):
+        raise ValueError("bundle_dir must contain build.sh and run.sh")
     for path in source.rglob("*"):
         if path.is_symlink() and not path.resolve().is_relative_to(source):
             raise ValueError(f"reproducer symlink leaves bundle: {path.name}")
@@ -397,7 +396,7 @@ def retain_reproduction_attempts(session_out: Path, destination: Path, record: d
         bundle = attempt / "bundle"
         if not bundle.is_dir() or not bundle.resolve().is_relative_to(attempt.resolve()):
             continue
-        if not (bundle / "reproduce.sh").is_file() and not all((bundle / name).is_file() for name in ("build.sh", "run.sh")):
+        if not all((bundle / name).is_file() for name in ("build.sh", "run.sh")):
             continue
         saved = destination / "reproduction_attempts" / rid
         if saved.parent.is_symlink() or saved.is_symlink():
@@ -425,10 +424,9 @@ def retain_reproduction_attempts(session_out: Path, destination: Path, record: d
 
 
 def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
-    """Complete a split build/run package with the exact original input.
+    """Complete a build/run package with the exact original input.
 
-    Existing one-script packages retain their tested behavior. New packages
-    generate the input before building; a wrong generated input fails early.
+    The package generates the input before building; a wrong generated input fails early.
     """
     if not all((bundle / name).is_file() for name in ("build.sh", "run.sh")):
         return False
@@ -463,7 +461,7 @@ def prepare_reproducer_bundle(bundle: Path, artifact: Path) -> bool:
         'printf "run\\n" > "$FBV3_OUTPUT/.fbv3-phase"\n' + run_command)
     script.chmod(0o755)
     generator.chmod(generator.stat().st_mode | 0o111)
-    _json(bundle / ".fbv3-reproducer.json", {"format": "fbv3-reproducer-v1", "phase_tracking": True})
+    _json(bundle / ".fbv3-reproducer.json", {"format": "fbv3-reproducer-v1"})
     return True
 
 
@@ -497,8 +495,7 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
     (out / "stdout.log").write_bytes(proc.stdout)
     (out / "stderr.log").write_bytes(proc.stderr)
     (out / "output.log").write_text(output)
-    sig = compute_signature(output, exit_code=proc.returncode,
-                            jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
+    sig = compute_signature(output, exit_code=proc.returncode)
     phase = ""
     try:
         if phase_file.is_file() and not phase_file.is_symlink():
@@ -512,11 +509,8 @@ def run_reproducer(*, image: str, source: Path, artifact: Path, bundle: Path,
     observation = observe_oracle(work, oracle, phase=phase, exit_code=proc.returncode) if oracle else None
     if observation is not None:
         matched = observation["matched"]
-    metadata = bundle / ".fbv3-reproducer.json"
-    schema = _read(metadata) if metadata.is_file() and not metadata.is_symlink() else {}
-    phase_tracking = schema.get("format") == "fbv3-reproducer-v1" and schema.get("phase_tracking") is True
     incomplete = ("standalone reproducer did not finish its " + phase + " phase" if phase in ("input", "build") else
-                  "standalone reproducer did not reach its execution phase" if phase_tracking and phase != "run" else
+                  "standalone reproducer did not reach its execution phase" if phase != "run" else
                   failure_reason(output, proc.returncode) if not matched else "")
     result = {"matched": matched and not incomplete, "phase": phase, "incomplete_reason": incomplete,
               "exit_code": proc.returncode, "crash_class": sig.crash_class,
@@ -557,16 +551,13 @@ def resolve_image(saved: dict, fallback: str, *, allow_change: bool = False, dea
     """Use a locally available exact image, preserving any explicit replacement."""
     refs = list(dict.fromkeys(filter(None, [saved.get("reference"), saved.get("id"),
                                          *(saved.get("digests") or []), evidence_image_ref(saved)])))
-    if not saved.get("id") and not saved.get("content_sha256"):
-        # Older reports may contain only a requested reference.
-        refs = list(dict.fromkeys([*refs, saved.get("requested") or fallback]))
     options = {"deadline": deadline} if deadline is not None else {}
     for ref in refs:
         actual = _image_ref(ref, **options)
         immutable = "@sha256:" in ref or ref.startswith("sha256:")
         exact = bool(actual.get("id") and (actual["id"] == saved.get("id") or
                      (saved.get("content_sha256") and actual.get("content_sha256") == saved["content_sha256"]) or
-                     immutable or not (saved.get("id") or saved.get("content_sha256"))))
+                     immutable))
         if exact:
             return {**actual, "reference": ref, "original": saved, "changed": False}
     requested = fallback or saved.get("requested", "")
@@ -588,18 +579,14 @@ def evidence_image_ref(saved: dict) -> str:
 
 
 def preserve_environment(task, run_dir: Path, source: Path) -> dict:
-    """One exact source snapshot and toolchain identity, shared by every finding."""
+    """One exact source snapshot, shared by every finding; ``finding_environment`` adds the images of one."""
     dest = run_dir / "results" / "environment"
     existing = _read(dest / "manifest.json")
     if existing:
         return existing
     dest.mkdir(parents=True, exist_ok=True)
-    captured = _read(run_dir / "results/runtime-environment.json")
-    toolchain = task.integrate.base_image if "integrate" in task.stages else task.builder_image or task.integrate.base_image
     info = {"project": task.project, "source_commit": "", "source_dirty": None,
-            "source_repository": "",
-            "runner": captured.get("runner") or _image_ref(task.runner_image or task.builder_image),
-            "toolchain": captured.get("toolchain") or _image_ref(toolchain)}
+            "source_repository": ""}
     from fbv3.provenance import runtime_info
     info["fbv3"] = runtime_info()
     if source.is_dir():
@@ -616,6 +603,14 @@ def preserve_environment(task, run_dir: Path, source: Path) -> dict:
     _json(dest / "task.json", task.to_dict())
     _json(dest / "manifest.json", info)
     return info
+
+
+def finding_environment(run_dir: Path, shared: dict, version) -> dict:
+    """The saved source with the exact images this harness version runs in and is compiled in."""
+    from fbv3.provenance import saved_images
+    images = saved_images(run_dir)
+    return {**shared, "runner": images.get(version.image) or _image_ref(version.image),
+            "toolchain": images.get(version.built_in) or _image_ref(version.built_in)}
 
 
 def _write_replay(dest: Path, image: str, binary: str, afl: bool) -> None:
@@ -635,14 +630,13 @@ def _write_replay(dest: Path, image: str, binary: str, afl: bool) -> None:
     (dest / "replay.sh").chmod(0o755)
 
 
-def _initial_record(task, lg, crashes: list[dict], env: dict) -> dict:
-    fid = f"{_slug(lg.name)}-{crashes[0]['signature_short']}"
-    return {"id": fid, "project": task.project, "lg": lg.name, "status": "needs_review", "triage_state": "pending",
+def _initial_record(task, harness, crashes: list[dict], env: dict) -> dict:
+    fid = finding_id(harness, crashes[0]["signature_short"])
+    return {"id": fid, "project": task.project, "harness": harness.name, "version": harness.used.number, "status": "needs_review", "triage_state": "pending",
             "policy_version": upstream.POLICY_VERSION, "verification_version": upstream.VERIFICATION_VERSION,
             "crash_ids": [c["id"] for c in crashes], "basic_verified": False,
             "signatures": [c["signature"] for c in crashes],
             "crash_class": crashes[0].get("crash_class", ""),
-            **({"semantic_property": crashes[0]["semantic_property"]} if crashes[0].get("semantic_property") else {}),
             **({"jvm_recursion_cycle": crashes[0]["jvm_recursion_cycle"]} if crashes[0].get("jvm_recursion_cycle") else {}),
             "recursion_cycle": sorted({fn for c in crashes for fn in c.get("cycle", [])}),
             "recursion_locations": sorted({location for c in crashes for location in recursion_locations(c)}),
@@ -652,7 +646,7 @@ def _initial_record(task, lg, crashes: list[dict], env: dict) -> dict:
             "report": f"results/findings/{fid}/report.md"}
 
 
-def _save_crash_evidence(task, store, run_dir: Path, lg, crashes: list[dict], rec: dict,
+def _save_crash_evidence(task, harness, crashes: list[dict], rec: dict,
                          dest: Path, env: dict, runner_image: str) -> bool:
     """Preserve a replayable package before spending any verification time."""
     dest.mkdir(parents=True, exist_ok=True)
@@ -667,34 +661,33 @@ def _save_crash_evidence(task, store, run_dir: Path, lg, crashes: list[dict], re
                 shutil.copy2(path, variants / path.name)
         if original.is_file():
             shutil.copy2(original, variants / original.name)
-    copy_runtime_bundle(lg.asan_out, dest / "runtime", lg.binary)
-    harness = dest / "harness"
-    harness.mkdir(exist_ok=True)
+    copy_runtime_bundle(harness.runtime_out, dest / "runtime", harness.binary)
+    sources = dest / "harness"
+    sources.mkdir(exist_ok=True)
     from fbv3.harness.sources import copy_sources
-    copy_sources(lg.harness_sources, harness, lg.harness_root)
-    if lg.harness_sources and lg.harness_sources[0].is_file():
-        path = lg.harness_sources[0]
+    copy_sources(harness.used.sources, sources, harness.used.source_root or None)
+    path = Path(harness.used.source_path)
+    if harness.used.source_path and path.is_file():
         shutil.copy2(path, dest / ("fuzzer" + (path.suffix or ".cpp")))
-    recipe = {"binary": lg.binary, "engine": task.engine, "sanitizer": lg.sanitizer,
+    recipe = {"binary": harness.binary, "engine": task.engine, "sanitizer": harness.sanitizer,
               "runtime_sha256": bundle_fingerprint(dest / "runtime"), "language": task.language,
-              "original_build_directory": str(lg.asan_out), "toolchain": env["toolchain"], "runner": env["runner"],
-              "harnesses": [h for h in store.harnesses() if h["target"] == lg.name or h["binary"] == lg.binary]}
+              "original_build_directory": str(harness.runtime_out), "toolchain": env["toolchain"], "runner": env["runner"],
+              "harness": {**harness.to_dict(), "versions": [dataclasses.asdict(harness.used)]}}
     from fbv3.build import evidence as build_evidence
-    compiled = build_evidence.read(dest / "runtime", lg.binary)
+    compiled = build_evidence.read(dest / "runtime", harness.binary)
     if compiled is not None:
         recipe["compiler_evidence"] = build_evidence.references(compiled, dest)
     _json(dest / "build_recipe.json", recipe)
-    generated_build = getattr(lg, "build_recipe", None) or run_dir / "lg" / lg.name / "build.sh"
-    if not generated_build.is_file():
-        generated_build = run_dir / "shared/builds/integrate/build.sh"
-    if generated_build.is_file():
-        shutil.copy2(generated_build, dest / "build.sh")
+    if harness.used.recipe and Path(harness.used.recipe).is_file():
+        shutil.copy2(harness.used.recipe, dest / "build.sh")
+    if harness.used.install.strip():
+        (dest / "install.sh").write_text(harness.used.install + "\n")
     for name in ("build.log", "script.sh"):
-        path = lg.asan_out.parent / name
+        path = harness.runtime_out.parent / name
         if path.is_file():
             shutil.copy2(path, dest / name)
-    afl = is_afl_target(dest / "runtime", lg.binary)
-    _write_replay(dest, runner_image, lg.binary, afl)
+    afl = is_afl_target(dest / "runtime", harness.binary)
+    _write_replay(dest, runner_image, harness.binary, afl)
     original = Path(crashes[0]["artifact"])
     log = original.with_name(original.name + ".log")
     if not log.is_file():
@@ -704,37 +697,35 @@ def _save_crash_evidence(task, store, run_dir: Path, lg, crashes: list[dict], re
     return afl
 
 
-def package_pending(task, store, run_dir: Path, source: Path, *, logic_groups=()) -> int:
+def crashed_versions(store) -> list:
+    """Every harness version with a saved crash, each as the build that crashed."""
+    harnesses = {h.name: h for h in store.harnesses()}
+    return [harnesses[name].at(version)
+            for name, version in sorted({(c["harness"], c["version"]) for c in store.crashes()}) if name in harnesses]
+
+
+def harness_faults(store, harness) -> list[tuple[int, str, str]]:
+    """(version, reason, crashing input) for each crash triage blamed on the harness itself."""
+    inputs = {c["id"]: c["artifact"] for c in store.crashes(harness.name)}
+    return [(t["version"], t.get("reason") or "the harness is at fault", inputs.get((t.get("crash_ids") or [""])[0]) or "")
+            for t in store.triages() if t["harness"] == harness.name and t["status"] == "harness_issue"]
+
+
+def package_pending(task, store, run_dir: Path, source: Path) -> int:
     """Exportable evidence for crashes that have not reached strict triage."""
-    from fbv3.directed.loop import LogicGroup
-    from fbv3.report import merge_recursions
-    metadata = {h["target"]: h for h in store.harnesses()}
-    metadata.update({p.name: {"binary": p.binary, "sanitizer": p.sanitizer} for p in task.prebuilt})
-    for group in logic_groups:
-        metadata[group["lg"]] = {**metadata.get(group["lg"], {}), **group}
     previous_records = {item["id"]: item for item in store.triages()}
     known = {identifier for identifier, item in previous_records.items() if evidence_packaged(item)}
-    pending = []
-    for name in sorted({c["lg"] for c in store.crashes()}):
-        info = metadata.get(name, {})
-        binary = info.get("binary") or ""
-        root = (run_dir / "lg" / name).resolve()
-        if not root.is_relative_to(run_dir.resolve()) or not binary or Path(binary).name != binary or not (root / "out/address" / binary).is_file():
-            continue
-        from fbv3.harness.sources import saved_sources
-        lg = LogicGroup(name, binary, root / "out/address",
-            harness_sources=saved_sources(root / "harness"), harness_root=root / "harness",
-            sanitizer=info.get("sanitizer") or task.directed.sanitizer)
-        for crashes in merge_recursions(store.crashes(name)):
-            if f"{_slug(name)}-{crashes[0]['signature_short']}" not in known:
-                pending.append((lg, crashes))
+    pending = [(harness, crashes) for harness in crashed_versions(store)
+               if (harness.runtime_out / harness.binary).is_file()
+               for crashes in finding_queue(store, harness, skip_ids=known)]
     if not pending:
         return 0
-    env = preserve_environment(task, run_dir, source)
-    runner_image = env["runner"].get("reference") or env["runner"].get("requested") or task.runner_image
+    shared = preserve_environment(task, run_dir, source)
     failures = []
-    for lg, crashes in pending:
-        rec = _initial_record(task, lg, crashes, env)
+    for harness, crashes in pending:
+        env = finding_environment(run_dir, shared, harness.used)
+        runner_image = env["runner"].get("reference") or env["runner"].get("requested") or harness.used.image
+        rec = _initial_record(task, harness, crashes, env)
         rec = {**previous_records.get(rec["id"], {}), **rec}
         rec["reason"] = "The crash input and runtime are preserved; strict triage has not run."
         dest = run_dir / "results/findings" / rec["id"]
@@ -745,7 +736,7 @@ def package_pending(task, store, run_dir: Path, source: Path, *, logic_groups=()
             dest.rename(previous)
             record_revision(previous, cause="preserve unfinished triage")
         try:
-            _save_crash_evidence(task, store, run_dir, lg, crashes, rec, dest, env, runner_image)
+            _save_crash_evidence(task, harness, crashes, rec, dest, env, runner_image)
         except Exception as exc:  # noqa: BLE001 -- retain partial evidence and an actionable report
             dest.mkdir(parents=True, exist_ok=True)
             rec["reason"] += f" Packaging error: {type(exc).__name__}: {exc}"
@@ -753,7 +744,7 @@ def package_pending(task, store, run_dir: Path, source: Path, *, logic_groups=()
             failures.append(rec["id"])
             logger.warning("could not package all pending evidence for %s: %s", rec["id"], exc)
         write_finding(dest, rec, crashes[0], env)
-        store.set_triage(rec["id"], lg.name, rec["status"], rec)
+        store.set_triage(rec["id"], harness.name, rec["status"], rec)
     if failures:
         raise ConfigError("incomplete crash evidence: " + ", ".join(failures))
     return len(pending)
@@ -764,8 +755,6 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     data = record.get("analysis") or {}
     _json(dest / "crash.json", {**{key: crash.get(key) for key in
           ("crash_class", "signature", "signature_short", "top_frames", "cycle", "created_at")},
-          **({"semantic_property": crash["semantic_property"]} if crash.get("semantic_property") else {}),
-          **({"jvm_fault_format": crash["jvm_fault_format"]} if crash.get("jvm_fault_format") else {}),
           **({"jvm_recursion_cycle": crash["jvm_recursion_cycle"]} if crash.get("jvm_recursion_cycle") else {}),
           "recursion_locations": sorted(recursion_locations(crash))})
     title = data.get("title") or f"{crash.get('crash_class') or 'Crash'} in {record['project']}"
@@ -1005,8 +994,8 @@ def triage_priority(record: dict) -> int:
     return 3
 
 
-def finding_priority(record: dict, crashes: list[dict]) -> tuple[int, int, int]:
-    """Use scarce verification time on likely security reports first."""
+def finding_priority(record: dict, crashes: list[dict]) -> tuple[int, int, int, int]:
+    """Faults in project code before faults in the harness, then likely security reports first."""
     progress = triage_priority(record)
     held = record.get("upstream_status") in ("accepted", "fixed", "duplicate", "known_issue", "not_security", "rejected") or bool(
         (record.get("existing_issue_gate") or {}).get("matched"))
@@ -1025,44 +1014,38 @@ def finding_priority(record: dict, crashes: list[dict]) -> tuple[int, int, int]:
         impact = 4
     else:
         impact = 3
-    return tier, impact, progress
+    return tier, int(all(item.get("in_harness") for item in crashes)), impact, progress
 
 
 def _jvm_security_signal(crashes: list[dict]) -> bool:
     """Prioritize explicit signals without treating them as confirmed impact."""
-    from fbv3.jvm.properties import PROPERTY_CLASS, validate_binding
     for item in crashes:
         kind = item.get("crash_class") or ""
         if kind in {"com.code_intelligence.jazzer.api.FuzzerSecurityIssueHigh",
                     "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical"}:
             return True
-        if kind.startswith(PROPERTY_CLASS) and item.get("semantic_property"):
-            try:
-                bound = validate_binding(item["semantic_property"])
-            except ConfigError:
-                continue
-            if kind == PROPERTY_CLASS + bound["id"]:
-                return True
     return False
 
 
-def finding_id(name: str, signature_short: str) -> str:
-    return f"{_slug(name)}-{signature_short}"
+def finding_id(harness, signature_short: str) -> str:
+    """A signature that returns in a new harness version is a finding of its own."""
+    return f"{_slug(harness.name)}-v{harness.used.number}-{signature_short}"
 
 
-def finding_queue(store, name: str, *, skip_ids=frozenset(), only_id: str = "") -> list[list[dict]]:
+def finding_queue(store, harness, *, skip_ids=frozenset(), only_id: str = "") -> list[list[dict]]:
     from fbv3.report import merge_recursions
 
     previous = {record["id"]: record for record in store.triages()}
     def identifier(group):
-        return finding_id(name, group[0]["signature_short"])
-    groups = [group for group in merge_recursions(store.crashes(name))
+        return finding_id(harness, group[0]["signature_short"])
+    crashes = [c for c in store.crashes(harness.name) if c["version"] == harness.used.number]
+    groups = [group for group in merge_recursions(crashes)
               if identifier(group) not in skip_ids and (not only_id or identifier(group) == only_id)]
     return sorted(groups, key=lambda group: finding_priority(previous.get(identifier(group), {}), group))
 
 
 def previous_triage_sessions(store, workspace: Workspace, finding: str) -> list[dict]:
-    """Locate this finding's retained work without trusting old verdicts."""
+    """Locate this finding's retained work without trusting its verdicts."""
     root = workspace.path("sessions").resolve()
     sessions = store._rows("SELECT id,status,session_dir FROM sessions WHERE scope='triage' "
                            "AND role='triager' AND subject=? ORDER BY created_at DESC LIMIT 20", (finding,))
@@ -1151,45 +1134,45 @@ class TriageStage:
             raise _BudgetExpired("Triage stopped or its wall-clock budget was exhausted; saved evidence is retained.")
         return min(limit, remaining)
 
-    def run(self, lg, *, skip_ids=frozenset(), only_id: str = "") -> list[dict]:
+    def run(self, harness, *, skip_ids=frozenset(), only_id: str = "") -> list[dict]:
         from fbv3.directed.loop import link_tree
-        groups = finding_queue(self.store, lg.name, skip_ids=skip_ids, only_id=only_id)
+        groups = finding_queue(self.store, harness, skip_ids=skip_ids, only_id=only_id)
         if not groups:
             return []
         logger.info("%s: %d crash group(s) queued for report verification; first: %s (%s)",
-                    lg.name, len(groups), finding_id(lg.name, groups[0][0]["signature_short"]),
+                    harness.name, len(groups), finding_id(harness, groups[0][0]["signature_short"]),
                     groups[0][0].get("crash_class") or "unclassified")
-        self.store.emit("triage_queue", lg=lg.name, total=len(groups),
-                        first=finding_id(lg.name, groups[0][0]["signature_short"]))
+        self.store.emit("triage_queue", harness=harness.name, total=len(groups),
+                        first=finding_id(harness, groups[0][0]["signature_short"]))
         try:
             self._timeout(1)
         except _BudgetExpired:
             self.interrupted = True
             return []
-        with self.store.working("evidence", "Preserve the source and build environment for triage", target=lg.name):
-            env = preserve_environment(self.task, self.run_dir, self.source)
+        with self.store.working("evidence", "Preserve the source and build environment for triage", target=harness.name):
+            env = finding_environment(self.run_dir, preserve_environment(self.task, self.run_dir, self.source), harness.used)
         try:
             self._timeout(1)
-            env = {**env, "toolchain": resolve_image(env["toolchain"], self.task.builder_image or self.task.integrate.base_image,
+            env = {**env, "toolchain": resolve_image(env["toolchain"], self.task.builder_image or harness.used.built_in,
                                                    allow_change=self.task.triage.allow_image_change, deadline=self.deadline),
-                   "runner": resolve_image(env["runner"], self.task.runner_image or self.task.builder_image or self.task.integrate.base_image,
+                   "runner": resolve_image(env["runner"], self.task.runner_image or harness.used.image,
                                           allow_change=self.task.triage.allow_image_change, deadline=self.deadline)}
         except (_BudgetExpired, BudgetExpired):
             self.interrupted = True
             return []
         image, runner_image = env["toolchain"]["reference"], env["runner"]["reference"]
-        ws = Workspace(self.run_dir / "triage" / _slug(lg.name), run_id=self.run_id,
+        ws = Workspace(self.run_dir / "triage" / f"{_slug(harness.name)}-v{harness.used.number}", run_id=self.run_id,
                        deadline=self.deadline).layout()
         link_tree(self.source, ws.path("src"))
-        copy_runtime_bundle(lg.asan_out, ws.path("out/address"), lg.binary)
+        copy_runtime_bundle(harness.runtime_out, ws.path("out/address"), harness.binary)
         if self.task.language in ("java", "jvm"):
             from fbv3.jvm.reproduction import dependency_inventory
-            manifest = _read(self.run_dir / "lg" / lg.name / "jvm-runtime.json")
+            manifest = _read(harness.runtime_out.parent / "jvm-runtime.json")
             if manifest:
                 _json(ws.path("state/jvm-runtime.json"), manifest)
-                _json(ws.path("state/jvm-runtime-dependencies.json"), dependency_inventory(lg.asan_out, manifest))
+                _json(ws.path("state/jvm-runtime-dependencies.json"), dependency_inventory(harness.runtime_out, manifest))
         from fbv3.harness.sources import copy_sources
-        copy_sources(lg.harness_sources, ws.path("harness"), lg.harness_root)
+        copy_sources(harness.used.sources, ws.path("harness"), harness.used.source_root or None)
         records = []
         try:
             self._timeout(1)
@@ -1197,24 +1180,24 @@ class TriageStage:
                      cpus=self.task.limits.ws_cpus, pids=self.task.limits.ws_pids)
             for crashes in groups:
                 self._timeout(1)
-                records.append(self._finding(lg, crashes, ws, env, image, runner_image))
+                records.append(self._finding(harness, crashes, ws, env, image, runner_image))
         except ProviderRefusal:
             raise
         except (_BudgetExpired, BudgetExpired):
             self.interrupted = True
-            logger.info("triage budget exhausted before the next finding in %s", lg.name)
+            logger.info("triage budget exhausted before the next finding in %s", harness.name)
         finally:
             ws.stop()
         return records
 
-    def _finding(self, lg, crashes: list[dict], ws: Workspace, env: dict,
+    def _finding(self, harness, crashes: list[dict], ws: Workspace, env: dict,
                  image: str, runner_image: str) -> dict:
         crash = crashes[0]
-        fid = f"{_slug(lg.name)}-{crash['signature_short']}"
+        fid = finding_id(harness, crash["signature_short"])
         dest = self.run_dir / "results" / "findings" / fid
         previous_dir = self.run_dir / "results/history" / f"{fid}-{uuid.uuid4().hex[:12]}" if dest.exists() else None
         from fbv3.finding_updates import begin
-        journal = begin(self.run_dir, fid, lg.name, previous_dir)
+        journal = begin(self.run_dir, fid, harness.name, previous_dir)
         if dest.exists():
             history = self.run_dir / "results" / "history"
             history.mkdir(parents=True, exist_ok=True)
@@ -1222,7 +1205,7 @@ class TriageStage:
             from fbv3.history import record_revision
             record_revision(previous_dir, cause="retriage")
         dest.mkdir(parents=True, exist_ok=True)
-        rec = _initial_record(self.task, lg, crashes, env)
+        rec = _initial_record(self.task, harness, crashes, env)
         rec["triage_state"] = "running"
         previous = next((r for r in self.store.triages() if r["id"] == fid), {})
         upstream_feedback = self.store.feedback(fid)
@@ -1243,28 +1226,26 @@ class TriageStage:
                 shutil.copytree(previous_dir / "disclosure", dest / "disclosure", symlinks=True)
         def checkpoint():
             write_finding(dest, rec, crash, env)
-            self.store.set_triage(fid, lg.name, rec["status"], rec)
+            self.store.set_triage(fid, harness.name, rec["status"], rec)
         try:
             with self.store.working("evidence", "Preserve crash evidence for " + fid, finding=fid):
-                afl = _save_crash_evidence(self.task, self.store, self.run_dir, lg, crashes, rec, dest, env, runner_image)
+                afl = _save_crash_evidence(self.task, harness, crashes, rec, dest, env, runner_image)
             checkpoint()
             with self.store.working("replay", "Replay the original crash for " + fid, finding=fid):
-                output, code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
+                output, code = reproduce(image=runner_image, build_out=dest / "runtime", binary=harness.binary,
                                          artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
                                          timeout_s=self._timeout(120), stopped=self.pool.stopped)
             (dest / "sanitizer.log").write_text(output)
-            replayed = same_fault(crash, output, code, lg.names(), allow_unlocated=True)
+            replayed = same_fault(crash, output, code, harness.own_names(), allow_unlocated=True)
             expected = crash
             if replayed and not crash.get("top_frames"):
-                located = compute_signature(output, harness_names=lg.names(), exit_code=code,
-                    jvm_fault_format=crash.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
+                located = compute_signature(output, harness_names=harness.own_names(), exit_code=code)
                 expected = {**crash, "signature": located.key, "top_frames": list(located.frames)}
                 if located.frames and located.key not in rec["signatures"]:
                     rec["signatures"].append(located.key)
             if replayed:
                 path = list(dict.fromkeys(tuple(frame) for frame in
-                    [*(expected.get("source_frames") or []), *source_frames(output, lg.names(),
-                        jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))]))
+                    [*(expected.get("source_frames") or []), *source_frames(output, harness.own_names())]))
                 expected = {**expected, "source_frames": [list(frame) for frame in path], "output_tail": output}
                 rec["security_call_path"] = expected["source_frames"]
             incomplete = failure_reason(output, code) if not replayed else ""
@@ -1282,18 +1263,8 @@ class TriageStage:
             atomic_text(replay_log, output)
             agent_crash = {key: value for key, value in expected.items() if key != "output_tail"}
             evidence = {"crash": agent_crash, "language": self.task.language, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
-                        "harness_files": ["/ws/harness/" + name for name in lg.harness_layout()],
+                        "harness_files": ["/ws/harness/" + name for name in harness.source_layout()],
                         "replay_output": output, "replay_log": ws.to_container(replay_log)}
-            if expected.get("semantic_property"):
-                from fbv3.jvm.properties import API_DIR, validate_binding
-                property = validate_binding(expected["semantic_property"])
-                api_source = dest / "runtime" / API_DIR / "PropertyChecks.java"
-                if sha256(api_source) != property["api_source_sha256"]:
-                    raise ConfigError("preserved JVM property checker source changed")
-                visible_api = ws.path("harness") / API_DIR
-                visible_api.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(api_source, visible_api / "PropertyChecks.java")
-                evidence["property_api_source"] = "/ws/harness/" + API_DIR + "/PropertyChecks.java"
             if ws.path("state/jvm-runtime-dependencies.json").is_file():
                 evidence["runtime_dependencies"] = "/ws/state/jvm-runtime-dependencies.json"
             if self.task.language in ("java", "jvm") and ws.path("state/jvm-runtime.json").is_file():
@@ -1338,7 +1309,7 @@ class TriageStage:
             evidence["project_feedback"] = upstream.feedback_for(proxy)[-30:]
             evidence["security_proxy"] = {"active_rules": contract["active_rules"],
                                             "inactive_rules": contract["inactive_rules"]}
-            audit_system, audit_prompt = prompts.crash_auditor(project=self.task.project, binary=lg.binary,
+            audit_system, audit_prompt = prompts.crash_auditor(project=self.task.project, binary=harness.binary,
                 evidence=_model_evidence(ws, fid, "path-audit", evidence))
             audit, audit_result = {}, None
             for audit_no in range(cfg.max_rounds):
@@ -1347,7 +1318,7 @@ class TriageStage:
                     task=audit_prompt, tools=prompts.ROLE_TOOLS["crash_auditor"],
                     session_root=ws.path("sessions"), subject=fid,
                     ctx={**policy_context, "container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
-                         "target_bin": "/ws/out/address/" + lg.binary, "harness_names": lg.names()})
+                         "target_bin": "/ws/out/address/" + harness.binary, "harness_names": harness.own_names()})
                 audit = _read(audit_result.out_dir / "path_audit.json") if audit_result.session_id else {}
                 if audit.get("principles") or not audit_result.session_id or self.pool.stopped.is_set():
                     break
@@ -1371,14 +1342,12 @@ class TriageStage:
             replays, baseline = [], None
             for replay_no in range(1, cfg.replay_attempts + 1):
                 with self.store.working("replay", f"Check stable replay {replay_no}/{cfg.replay_attempts} for {fid}", finding=fid):
-                    replay_output, replay_code = reproduce(image=runner_image, build_out=dest / "runtime", binary=lg.binary,
+                    replay_output, replay_code = reproduce(image=runner_image, build_out=dest / "runtime", binary=harness.binary,
                         artifact=dest / "crash_input.bin", afl=afl, run_id=self.run_id,
                         timeout_s=self._timeout(120), stopped=self.pool.stopped)
-                replay_sig = compute_signature(replay_output, harness_names=lg.names(), exit_code=replay_code,
-                    jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
-                located = bool(replay_sig.frames) and same_fault(expected, replay_output, replay_code, lg.names())
-                identity = replay_identity(replay_output, lg.names(), replay_code,
-                    jvm_fault_format=expected.get("jvm_fault_format", "fbv3-jvm-fault-v1"))
+                replay_sig = compute_signature(replay_output, harness_names=harness.own_names(), exit_code=replay_code)
+                located = bool(replay_sig.frames) and same_fault(expected, replay_output, replay_code, harness.own_names())
+                identity = replay_identity(replay_output, harness.own_names(), replay_code)
                 if baseline is None:
                     baseline = identity
                 stable = bool(located and identity == baseline)
@@ -1416,11 +1385,11 @@ class TriageStage:
             checkpoint()
             model_evidence = _model_evidence(ws, fid, "triage", evidence,
                 compact_fields=self.task.agents.roles["triager"].backend == "local")
-            if model_evidence.get("format") in ("fbv3-triage-evidence-index-v1", "fbv3-triage-evidence-index-v2"):
+            if model_evidence.get("format") == "fbv3-triage-evidence-index-v2":
                 from fbv3.triage_context import retain as retain_context
                 rec.setdefault("model_contexts", []).append(retain_context(ws, model_evidence, dest / "model-context"))
                 checkpoint()
-            system, prompt = prompts.triager(project=self.task.project, binary=lg.binary,
+            system, prompt = prompts.triager(project=self.task.project, binary=harness.binary,
                 evidence=model_evidence,
                 compact_upstream=self.task.agents.roles["triager"].backend == "local")
             feedback, data, selected_result = "", {}, None
@@ -1429,11 +1398,11 @@ class TriageStage:
                 result = self.pool.run("triager", scope="triage", system=system, task=prompt + feedback, deadline=self.deadline,
                     tools=prompts.ROLE_TOOLS["triager"], session_root=ws.path("sessions"), subject=fid,
                     ctx={**policy_context, "container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
-                         "target_bin": "/ws/out/address/" + lg.binary, "harness_names": lg.names(),
+                         "target_bin": "/ws/out/address/" + harness.binary, "harness_names": harness.own_names(),
                          "repro_image": image, "repro_source": str(self.source), "repro_input": str(state),
                          "repro_expected": expected, "repro_timeout_s": self._timeout(cfg.reproduce_timeout_s),
-                         "repro_runtime": str(lg.asan_out),
-                         "repro_runtime_manifest": _read(self.run_dir / "lg" / lg.name / "jvm-runtime.json")
+                         "repro_runtime": str(harness.runtime_out),
+                         "repro_runtime_manifest": _read(harness.runtime_out.parent / "jvm-runtime.json")
                              if self.task.language in ("java", "jvm") else {},
                          "repro_deadline": self.deadline,
                          "repro_memory_mb": cfg.memory_mb, "repro_cpus": cfg.cpus,
@@ -1507,7 +1476,7 @@ class TriageStage:
                         review_model_evidence, review_receipt = _review_model_evidence(
                             ws, fid, "production-review", review_evidence, dest)
                         review_system, review_prompt = prompts.production_reviewer(
-                            project=self.task.project, binary=lg.binary,
+                            project=self.task.project, binary=harness.binary,
                             evidence=review_model_evidence)
                         review = {}
                         for review_no in range(cfg.max_rounds):
@@ -1540,7 +1509,7 @@ class TriageStage:
                 impact_model_evidence, impact_receipt = _review_model_evidence(
                     ws, fid, "security-impact", impact_evidence, dest)
                 impact_system, impact_prompt = prompts.security_reviewer(
-                    project=self.task.project, binary=lg.binary,
+                    project=self.task.project, binary=harness.binary,
                     evidence=impact_model_evidence)
                 impact, impact_session = {}, None
                 for impact_no in range(cfg.max_rounds):
@@ -1612,7 +1581,7 @@ class TriageStage:
             archive_superseded_verification(rec, dest, env, previous=previous)
             write_finding(dest, rec, crash, env)
             record_drop(self.run_dir, rec, crash)
-            self.store.set_triage(fid, lg.name, rec["status"], rec)
+            self.store.set_triage(fid, harness.name, rec["status"], rec)
             journal.unlink(missing_ok=True)
             logger.info("triage %s: %s", fid, rec["status"])
         return rec

@@ -13,11 +13,20 @@ from fbv3.config import ConfigError
 from fbv3.fuzz.replay_status import failure_reason
 from fbv3.jvm.evidence import digest, save
 from fbv3.jvm.fuzz_corpus import FilteredCorpus
-from fbv3.jvm.replay import recorded_artifact
 from fbv3.jvm.resource_verdict import resource_verdict
 
 MAX_INPUT = 2147483647
+KINDS = ("crash", "timeout", "oom", "leak", "slow")
 log = logging.getLogger(__name__)
+
+
+def recorded_artifact(campaign, output):
+    """Require an artifact identified by this execution, not an older saved input."""
+    for name in reversed(re.findall(r"Test unit written to /campaign/crashes/([A-Za-z0-9_.-]+)(?:\s|$)", output)):
+        path = campaign / "crashes" / name
+        if name.split("-", 1)[0] in KINDS and path.is_file() and not path.is_symlink():
+            return path
+    return None
 
 
 def largest_input(corpus):

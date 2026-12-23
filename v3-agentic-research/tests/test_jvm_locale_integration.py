@@ -4,7 +4,6 @@ import shlex
 
 import pytest
 
-from fbv3.config import JvmConfig
 from fbv3.jvm.evidence import coverage_xml, recipe_sources, vm_options
 from fbv3.jvm.java_tools import command as analysis_java
 from fbv3.sandbox import docker
@@ -14,8 +13,8 @@ pytestmark = pytest.mark.docker
 
 @pytest.mark.parametrize("version", (8, 11, 17, 21, 25, 26, 27))
 def test_real_packaged_jdks_compile_and_measure_unicode_names(version, tmp_path):
-    from fbv3.jvm.toolchain import JAVA27_IMAGE
-    base = os.environ.get("FBV3_TEST_JVM_UTF8_IMAGE", JAVA27_IMAGE if version == 27 else JvmConfig().image)
+    from fbv3.jvm.toolchain import IMAGE, JAVA27_IMAGE
+    base = os.environ.get("FBV3_TEST_JVM_UTF8_IMAGE", JAVA27_IMAGE if version == 27 else IMAGE)
     image = base + ("-jdk" + str(version) if version != 21 else "")
     if not docker.image_exists(image):
         pytest.skip("install the UTF-8 Jazzer image for this target JDK")
@@ -52,8 +51,6 @@ public final class 样本 {
     (tmp_path / "analysis.log").write_bytes(result.stdout + result.stderr)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     measured = coverage_xml(tmp_path / "coverage.xml", source,
-        sources=recipe_sources(source, {"source_mapping": "package-v2"}))
+        sources=recipe_sources(source, {"source_languages": ["java"]}))
     assert any(row["covered"] and row["name"] == "例.ab.样本.read([B)I" and row["file"] == "样本.java"
                for row in measured["methods"])
-    assert not coverage_xml(tmp_path / "coverage.xml", source,
-        sources=recipe_sources(source, {"source_mapping": "package-v1"}))["methods"]

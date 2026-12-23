@@ -11,9 +11,9 @@ import pytest
 
 from fbv3 import report, triage
 from fbv3.config import Task
-from fbv3.directed.loop import LogicGroup
 from fbv3.fuzz.signature import compute_signature, recursion_cycle, replay_identity
 from fbv3.store import Store
+from harness_helpers import finished
 from report_contract import security_review
 
 _REAL_ISSUE_LOOKUP = triage.upstream.find_existing_issues
@@ -46,6 +46,7 @@ def path_audit(verdict="pass"):
 def current_evidence():
     return {"policy_version": 1,
             "verification_version": 5, "basic_verified": True, "input_sha256": "b" * 64,
+            "evidence_packaging": {"complete": True},
             "production_verified": True, "path_audit": path_audit(),
             "production_review": {**production_review(), "bundle_sha256": "a" * 64},
             "security_impact": {**security_review(), "bundle_sha256": "a" * 64, "input_sha256": "b" * 64},
@@ -156,9 +157,10 @@ def test_recursive_fault_can_exhaust_the_stack_in_different_nonrecursive_helpers
     assert triage.same_fault(expected, rotated, 1)
     assert not triage.same_fault(expected, rotated.replace("parsers/a/tree.c", "parsers/b/tree.c"), 1)
     assert not triage.same_fault(expected, recursive_trace(functions=("unrelated",)), 1)
-    # An older recipient bundle has the complete diagnostic but only short
-    # top frames in crash.json. It must remain independently replayable.
-    (tmp_path / "crash.json").write_text(json.dumps({key: value for key, value in expected.items() if key != "output_tail"}))
+    # The exported crash.json carries the located cycle, not the whole diagnostic.
+    from fbv3.fuzz.signature import recursion_locations
+    (tmp_path / "crash.json").write_text(json.dumps({**{key: value for key, value in expected.items() if key != "output_tail"},
+        "recursion_locations": sorted(recursion_locations(expected))}))
     (tmp_path / "sanitizer.log").write_text(original)
     assert triage.same_fault(replay.saved_fault(tmp_path), rotated, 1)
 
@@ -249,8 +251,8 @@ def test_existing_confirmed_reports_are_reconciled_without_losing_inputs(tmp_pat
         dest = tmp_path / "results/findings" / name
         dest.mkdir(parents=True)
         (dest / "crash_input.bin").write_bytes(name.encode())
-        cid, _ = store.add_crash(name, signature, name, crash_class="overflow", artifact=str(dest / "crash_input.bin"))
-        rec = {"id": name, "lg": name, "project": "p", "status": "confirmed", "crash_ids": [cid],
+        cid, _ = store.add_crash(name, 1, signature, name, crash_class="overflow", artifact=str(dest / "crash_input.bin"))
+        rec = {"id": name, "harness": name, "project": "p", "status": "confirmed", "crash_ids": [cid],
                "signatures": [signature], "basic_verified": True, "production_verified": True,
                "report": f"results/findings/{name}/report.md"}
         store.set_triage(name, name, "confirmed", rec)
@@ -262,27 +264,27 @@ def test_existing_confirmed_reports_are_reconciled_without_losing_inputs(tmp_pat
     store.close()
 
 
-def test_current_policy_evidence_wins_over_legacy_canonical_report(tmp_path):
+def test_complete_evidence_wins_over_an_incomplete_canonical_report(tmp_path):
     store = Store(tmp_path)
     store.start_run("test", {})
     signature = "overflow|parse@p.c:12"
-    for name in ("legacy", "current", "previous-duplicate"):
+    for name in ("first", "current", "previous-duplicate"):
         dest = tmp_path / "results/findings" / name
         dest.mkdir(parents=True)
-        cid, _ = store.add_crash(name, signature, name, crash_class="overflow")
+        cid, _ = store.add_crash(name, 1, signature, name, crash_class="overflow")
         status = "duplicate" if name == "previous-duplicate" else "confirmed"
-        rec = {"id": name, "lg": name, "project": "p", "status": status, "crash_ids": [cid],
+        rec = {"id": name, "harness": name, "project": "p", "status": status, "crash_ids": [cid],
                "signatures": [signature], "basic_verified": True, "production_verified": True,
                "report": f"results/findings/{name}/report.md"}
         if name == "current":
             rec.update(current_evidence())
         if status == "duplicate":
-            rec["duplicate_of"] = "legacy"
+            rec["duplicate_of"] = "first"
         store.set_triage(name, name, status, rec)
     triage.reconcile_duplicates(store, tmp_path)
     records = {r["id"]: r for r in store.triages()}
     assert records["current"]["status"] == "confirmed"
-    assert records["legacy"]["duplicate_of"] == "current"
+    assert records["first"]["duplicate_of"] == "current"
     assert records["previous-duplicate"]["duplicate_of"] == "current"
     assert report.summarize(store)["reportable_bugs"] == 1
     store.close()
@@ -291,7 +293,8 @@ def test_current_policy_evidence_wins_over_legacy_canonical_report(tmp_path):
 def test_reproducer_snapshot_rejects_external_symlinks(tmp_path):
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    (bundle / "reproduce.sh").write_text("exit 0\n")
+    (bundle / "build.sh").write_text("exit 0\n")
+    (bundle / "run.sh").write_text("exit 0\n")
     outside = tmp_path / "outside"
     outside.write_text("private")
     (bundle / "escape").symlink_to(outside)
@@ -361,18 +364,17 @@ def test_default_reproducer_runs_without_python_but_custom_generator_is_required
     ("run", "normal completion", 0, False, False),
     (None, "Cannot connect to the Docker daemon", 1, False, True),
     ("missing", "normal completion", 0, False, True),
-    ("legacy", TRACE, 1, True, False),
 ])
 def test_reproducer_distinguishes_unfinished_build_from_negative_result(
         tmp_path, monkeypatch, phase, trace, code, matched, incomplete):
     source, bundle, out = tmp_path / "source", tmp_path / "bundle", tmp_path / "attempt"
     source.mkdir()
     bundle.mkdir()
-    if phase in ("missing", "legacy"):
+    if phase == "missing":
         (bundle / "build.sh").write_text("exit 0\n")
         (bundle / "run.sh").write_text("exit 0\n")
     if phase == "missing":
-        triage._json(bundle / ".fbv3-reproducer.json", {"format": "fbv3-reproducer-v1", "phase_tracking": True})
+        triage._json(bundle / ".fbv3-reproducer.json", {"format": "fbv3-reproducer-v1"})
     artifact = tmp_path / "input"
     artifact.write_bytes(b"input")
     (out / "build").mkdir(parents=True)
@@ -381,7 +383,7 @@ def test_reproducer_distinguishes_unfinished_build_from_negative_result(
 
     def run(argv, **kwargs):
         assert not marker.exists(), "a prior attempt must not determine this result"
-        if phase not in (None, "missing", "legacy"):
+        if phase not in (None, "missing"):
             marker.write_text(phase + "\n")
         return subprocess.CompletedProcess(argv, code, b"", trace.encode())
 
@@ -439,6 +441,7 @@ def test_reproducer_keeps_full_logs_and_uses_a_clean_bounded_container(tmp_path,
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
+        (tmp_path / "attempt/build/.fbv3-phase").write_text("run\n")
         return subprocess.CompletedProcess(argv, 1, b"", output.encode())
 
     monkeypatch.setattr(triage.docker, "run_container", run)
@@ -557,15 +560,15 @@ def test_retry_queue_finishes_new_evidence_before_revisiting_policy_gates(tmp_pa
         ("clean_replay", {"status": "not_reproduced"}),
     ]
     for short, fields in cases:
-        store.add_crash("fuzz", short, short, artifact="missing")
+        store.add_crash("fuzz", 1, short, short, artifact="missing")
         if fields:
-            record = {"id": "fuzz-" + short, "status": "needs_review", **fields}
+            record = {"id": "fuzz-v1-" + short, "status": "needs_review", **fields}
             store.set_triage(record["id"], "fuzz", record["status"], record)
     def names(**kwargs):
-        return [group[0]["signature_short"] for group in triage.finding_queue(store, "fuzz", **kwargs)]
+        return [group[0]["signature_short"] for group in triage.finding_queue(store, finished(), **kwargs)]
     assert names() == ["feedback", "fresh", "partial", "policy", "resolved", "clean_replay"]
-    assert names(skip_ids={"fuzz-feedback", "fuzz-fresh"}) == ["partial", "policy", "resolved", "clean_replay"]
-    assert names(only_id="fuzz-policy") == ["policy"]
+    assert names(skip_ids={"fuzz-v1-feedback", "fuzz-v1-fresh"}) == ["partial", "policy", "resolved", "clean_replay"]
+    assert names(only_id="fuzz-v1-policy") == ["policy"]
     store.close()
 
 
@@ -581,11 +584,11 @@ def test_report_queue_prioritizes_maintainers_and_new_security_impact(tmp_path):
     ]
     try:
         for short, crash_class, fields in cases:
-            store.add_crash("fuzz", short, short, artifact="missing", crash_class=crash_class)
+            store.add_crash("fuzz", 1, short, short, artifact="missing", crash_class=crash_class)
             if fields:
-                record = {"id": "fuzz-" + short, "status": "needs_review", **fields}
+                record = {"id": "fuzz-v1-" + short, "status": "needs_review", **fields}
                 store.set_triage(record["id"], "fuzz", record["status"], record)
-        order = [group[0]["signature_short"] for group in triage.finding_queue(store, "fuzz")]
+        order = [group[0]["signature_short"] for group in triage.finding_queue(store, finished())]
         assert order == ["feedback", "memory", "other", "resource", "known"]
         # A reviewed attacker-controlled denial of service remains valuable;
         # the crash class alone must never silently discard it.
@@ -595,29 +598,6 @@ def test_report_queue_prioritizes_maintainers_and_new_security_impact(tmp_path):
                triage.finding_priority({}, [{"crash_class": "undefined-behavior"}])
     finally:
         store.close()
-
-
-def test_report_queue_prioritizes_bound_jvm_properties_and_security_sanitizers():
-    import hashlib
-    from fbv3.jvm.properties import API_DIR, api_source, binding
-    from fbv3.jvm.evidence import fault
-    item = {"id": "html_embedding", "description": "Public output excludes script end tags",
-        "citations": ["p/Parser.java:4"], "check": {"kind": "forbidden_bytes",
-        "value_base64": "PC9zY3JpcHQ=", "ascii_case_insensitive": True}}
-    recipe = {"semantic_properties": [item]}
-    found = fault("== Java Exception: fbv3.api.PropertyChecks$Violation: FBV3_PROPERTY:html_embedding\n"
-                  "\tat fbv3.api.PropertyChecks.check(PropertyChecks.java:40)\n", "fuzz.Target")
-    files = {API_DIR + "/PropertyChecks.java": hashlib.sha256(api_source(recipe).encode()).hexdigest(),
-             API_DIR + "/fbv3/api/PropertyChecks.class": "a" * 64}
-    prop = {"crash_class": found["class"], "semantic_property": binding(recipe, found, files)}
-    ordinary = [{"crash_class": "java.lang.ArrayIndexOutOfBoundsException"}]
-    assert triage.finding_priority({}, [prop]) < triage.finding_priority({}, ordinary)
-    assert triage.finding_priority({}, [{"crash_class": "com.code_intelligence.jazzer.api.FuzzerSecurityIssueCritical"}]) < \
-           triage.finding_priority({}, ordinary)
-    assert triage.finding_priority({}, [{"crash_class": prop["crash_class"]}]) == triage.finding_priority({}, ordinary)
-    assert triage.finding_priority({}, [{**prop, "semantic_property": {}}]) == triage.finding_priority({}, ordinary)
-    assert triage.finding_priority({"upstream_status": "known_issue"}, [prop]) > triage.finding_priority({}, ordinary)
-    assert triage.finding_priority({}, [{"crash_class": "heap-use-after-free"}]) < triage.finding_priority({}, [prop])
 
 
 def test_report_queue_prioritizes_jvm_resource_errors_without_confirming_them():
@@ -671,13 +651,13 @@ def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, mo
     source = root / "shared/src"
     source.mkdir(parents=True)
     (source / "parse.c").write_text("/* original source */\n")
-    runtime = root / "lg/fuzz/out/address"
+    runtime = root / "harnesses/fuzz/out/address"
     runtime.mkdir(parents=True)
     (runtime / "fuzz").write_bytes(b"saved binary")
     build_evidence.record(runtime, "fuzz", log="saved compiler log\n", recipe=None, image="builder",
         sanitizer="address", engine="libfuzzer", language="c", marker="marker",
         provided_sources={}, staged_sources={})
-    crash = root / "lg/fuzz/crashes/abc-first.bin"
+    crash = root / "harnesses/fuzz/crashes/abc-first.bin"
     crash.parent.mkdir()
     crash.write_bytes(b"original")
     (crash.parent / "abc-second.bin").write_bytes(b"variant")
@@ -686,7 +666,8 @@ def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, mo
         "triage": {"enabled": False}, "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(runtime)}]})
     store = Store(root)
     store.start_run(task.name, task.to_dict())
-    store.add_crash("fuzz", "heap-buffer-overflow|parse_record@parse.c:42", "abc", artifact=str(crash),
+    store.save_harness(finished("fuzz", "fuzz", runtime))
+    store.add_crash("fuzz", 1, "heap-buffer-overflow|parse_record@parse.c:42", "abc", artifact=str(crash),
         crash_class="heap-buffer-overflow", top_frames=[["parse_record", "parse.c", 42]], output_tail="truncated")
     monkeypatch.setattr(triage, "_image_ref", lambda tag: {"reference": tag, "id": tag})
     monkeypatch.setattr(triage, "reproduce", lambda **kw: pytest.fail("pending packaging must not execute a target"))
@@ -795,7 +776,8 @@ def test_reproduction_retention_does_not_follow_external_attempts(tmp_path):
     source.mkdir(parents=True)
     outside = tmp_path / "outside"
     outside.mkdir()
-    (outside / "reproduce.sh").write_text("exit 0\n")
+    (outside / "build.sh").write_text("exit 0\n")
+    (outside / "run.sh").write_text("exit 0\n")
     try:
         (source / ("a" * 32)).symlink_to(outside, target_is_directory=True)
         attempt = source / ("b" * 32)
@@ -856,24 +838,24 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     sig = compute_signature(original_trace)
     fields = {"signature": sig.key, "signature_short": sig.short,
               "crash_class": sig.crash_class, "top_frames": list(sig.frames)}
-    store.add_crash("fuzz", fields["signature"], fields["signature_short"],
+    store.add_crash("fuzz", 1, fields["signature"], fields["signature_short"],
                     artifact=str(art), source="global", crash_class=fields["crash_class"],
                     top_frames=fields["top_frames"], output_tail=original_trace,
                     cycle=recursion_cycle(original_trace) if sig.crash_class == "stack-overflow" else [])
     if prior_disclosure or prior_path_audit is not None:
-        fid = "fuzz-" + fields["signature_short"]
+        fid = "fuzz-v1-" + fields["signature_short"]
         previous = run_dir / "results/findings" / fid
         previous.mkdir(parents=True)
         if prior_disclosure:
             (previous / "disclosure").mkdir()
             (previous / "disclosure/patch.diff").write_text("saved patch\n")
-        old = {"id": fid, "project": "p", "lg": "fuzz", "status": "needs_review"}
+        old = {"id": fid, "project": "p", "harness": "fuzz", "status": "needs_review"}
         if prior_disclosure:
             old["disclosure"] = {"status": "submitted", "fix": {"patch_file": "disclosure/patch.diff"}}
         triage._json(previous / "triage.json", old)
         store.set_triage(fid, "fuzz", "needs_review", old)
     if feedback_response is not None:
-        store.add_feedback(triage.upstream.new_feedback(project="p", finding_id="fuzz-" + fields["signature_short"],
+        store.add_feedback(triage.upstream.new_feedback(project="p", finding_id="fuzz-v1-" + fields["signature_short"],
             decision="needs_information", message="Please establish public API reachability.", source="email:upstream/1"))
     if expected == "duplicate":
         store.set_triage("prior", "another-harness", "confirmed", {**current_evidence(), "id": "prior", "status": "confirmed",
@@ -950,7 +932,8 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                 return SimpleNamespace(session_id="empty", out_dir=root, status="completed", final_text="")
             bundle = root / "reproductions" / ("a" * 32) / "bundle"
             bundle.mkdir(parents=True)
-            (bundle / "reproduce.sh").write_text("exit 0\n")
+            for script in ("build.sh", "run.sh", "reproduce.sh"):
+                (bundle / script).write_text("exit 0\n")
             triage._json(bundle.parent / "result.json", {"matched": production})
             triage._json(root / "triage.json", {"verdict": verdict, "title": "Finding",
                 "summary": "Summary", "root_cause": "parse.c:42", "harness_review": "public API",
@@ -965,11 +948,11 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                 stopped.set()
             return SimpleNamespace(session_id="test", out_dir=root, status="completed", final_text="")
 
-    lg = LogicGroup("fuzz", "fuzz", out, harness_sources=[harness])
+    harness = finished("fuzz", "fuzz", out, sources=[harness])
     pool = Pool()
     pool.stopped = stopped
     stage = triage.TriageStage(task, store, pool, run_id=store.run_id, run_dir=run_dir, source=src)
-    records = stage.run(lg)
+    records = stage.run(harness)
     assert stage.interrupted == (records[0]["triage_state"] == "interrupted")
     assert records[0]["status"] == expected
     if expected == "duplicate":

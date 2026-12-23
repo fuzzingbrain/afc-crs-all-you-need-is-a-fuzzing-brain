@@ -62,10 +62,7 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None, deadl
         binary = recipe.get("binary", "")
         checked("runtime", lambda: bool(binary) and Path(binary).name == binary and
                 (directory / "runtime" / binary).is_file())
-        if recipe.get("runtime_sha256"):
-            checked("runtime_hash", lambda: triage.bundle_fingerprint(directory / "runtime", deadline=deadline) == recipe["runtime_sha256"])
-        else:
-            warnings.append("This older report has no recorded runtime hash; only binary presence was checked.")
+        checked("runtime_hash", lambda: triage.bundle_fingerprint(directory / "runtime", deadline=deadline) == recipe.get("runtime_sha256"))
         if "compiler_evidence" in recipe:
             def verify_compiler_evidence():
                 from fbv3.build import evidence as build_evidence
@@ -73,13 +70,10 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None, deadl
                 return saved is not None and recipe["compiler_evidence"] == build_evidence.references(saved, directory, deadline=deadline)
             checked("compiler_evidence", verify_compiler_evidence)
     reviewed = (record.get("production_review") or {}).get("bundle_sha256")
-    if reviewed or (record.get("production_verified") and record.get("verification_version") is not None):
+    if reviewed or record.get("production_verified"):
         checked("reviewed_reproducer", lambda: bool(reviewed) and
                 (directory / "reproducer/reproduce.sh").is_file() and
                 triage.bundle_fingerprint(directory / "reproducer", deadline=deadline) == reviewed)
-    elif record.get("production_verified"):
-        checked("legacy_production_reproducer", lambda: (directory / "reproducer/reproduce.sh").is_file())
-        warnings.append("This legacy report has no independent production-review fingerprint; retriage it before submission.")
     else:
         warnings.append("No independently reviewed production reproducer was recorded.")
     impact = record.get("security_impact") or {}

@@ -140,9 +140,9 @@ def _recorded_tool(run_dir: Path) -> dict:
 
 
 def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str] | None = None,
-              logic_groups: list[dict] | None = None, elapsed_s: float = 0.0) -> dict:
+              harness_runs: list[dict] | None = None, elapsed_s: float = 0.0) -> dict:
     run = store.run()
-    if stages is None or logic_groups is None:
+    if stages is None or harness_runs is None:
         rows = store._rows("SELECT value FROM run_metadata WHERE key='finalization_context'")
         try:
             context = json.loads(rows[0]["value"]) if rows else {}
@@ -151,23 +151,19 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         if isinstance(context, dict):
             if stages is None:
                 stages = context.get("stages")
-            if logic_groups is None:
-                logic_groups = context.get("logic_groups")
+            if harness_runs is None:
+                harness_runs = context.get("harness_runs")
     sessions = store.sessions()
     vhs = store.vhs()
     crashes = store.crashes()
     harnesses = store.harnesses()
     triages = store.triages()
-    # Triage runs separately for each harness, even when two harnesses reach
+    # Triage runs separately for each harness version, even when two reach
     # the same recursion cycle. Count the actual report queue, not the global
     # deduplicated bug count, including crashes without a packaged report.
-    from fbv3.triage import finding_id
+    from fbv3.triage import crashed_versions, finding_queue
     saved_findings = {item.get("id") for item in triages}
-    crash_targets = {}
-    for crash in crashes:
-        crash_targets.setdefault(crash["lg"], []).append(crash)
-    untriaged = sum(finding_id(name, group[0]["signature_short"]) not in saved_findings
-                   for name, items in crash_targets.items() for group in merge_recursions(items))
+    untriaged = sum(len(finding_queue(store, harness, skip_ids=saved_findings)) for harness in crashed_versions(store))
     from fbv3.operations import current as current_operation
     operation = current_operation(store)
     refusal_rows = store._rows("SELECT value FROM run_metadata WHERE key='provider_refusal'")
@@ -188,10 +184,6 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     except (OSError, ValueError):
         threat_model = {}
     try:
-        jvm_build_attempts = json.loads((Path(store.run_dir) / "results/jvm-build-attempts/index.json").read_text()).get("attempts", [])
-    except (OSError, ValueError, AttributeError):
-        jvm_build_attempts = []
-    try:
         policy_result = json.loads((Path(store.run_dir) / "results/policy/derivation.json").read_text())
     except (OSError, ValueError, AttributeError):
         policy_result = {}
@@ -200,16 +192,6 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
                   if path.name != "runtime.json"]
     unimported = sum(deferred_count(path) for path in (Path(store.run_dir) / "results/raw-crashes").glob("*")
                      if path.is_dir() and not path.is_symlink())
-    if json.loads(run.get("task") or "{}").get("language") in ("java", "jvm"):
-        try:
-            retained = json.loads((Path(store.run_dir) / "results/jvm/inputs.json").read_text())
-        except (OSError, ValueError):
-            retained = []
-        if isinstance(retained, list):
-            # Jazzer and an independent probe can save the same bytes under
-            # different original names; collection identifies inputs by SHA-256.
-            raw_inputs.extend({row["sha256"]: row for row in retained
-                               if isinstance(row, dict) and isinstance(row.get("sha256"), str)}.values())
     return {
         "run_dir": str(Path(store.run_dir).resolve()),
         "run_id": run.get("id", store.run_id),
@@ -222,7 +204,6 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "source": source_info,
         "tool": _recorded_tool(store.run_dir),
         "threat_model": threat_model if isinstance(threat_model, dict) else {},
-        **({"jvm_build_attempts": jvm_build_attempts} if jvm_build_attempts else {}),
         "status": status or run.get("status", "running"),
         **({"provider_refusal": refusal} if refusal else {}),
         **({"operation": operation} if operation else {}),
@@ -230,19 +211,16 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         "elapsed_minutes": round(elapsed_s / 60.0, 2),
         "stages": stages or [],
         "crashes": [
-            {"lg": c["lg"], "signature": c["signature_short"], "class": c["crash_class"],
+            {"harness": c["harness"], "version": c["version"], "signature": c["signature_short"], "class": c["crash_class"],
              "source": c["source"], "vh_id": c["vh_id"],
              "where": " <- ".join(f"{f[0]}" for f in c["top_frames"][:3]) if c["top_frames"] else "",
              "artifact": c["artifact"]}
             for c in crashes
         ],
         "harnesses": [
-            {"target": h["target"], "status": h["status"], "binary": h["binary"], "overlay": h["overlay"],
-             "rounds": h["rounds"], "builds": sorted(h["builds"]), "source": h["source_path"],
-             "entries": h.get("entries") or [], "description": h.get("description") or ""}
-            for h in harnesses
+            _harness_summary(h) for h in harnesses
         ],
-        "logic_groups": logic_groups or [],
+        "harness_runs": harness_runs or [],
         "raw_crashes": {"total": len(raw_inputs) + unimported,
                         "pending": sum(item.get("state") != "replayed" for item in raw_inputs) + unimported,
                         **({"unimported": unimported} if unimported else {})},
@@ -276,6 +254,15 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
     }
 
 
+def _harness_summary(harness) -> dict:
+    version = harness.version(harness.best_build) or (harness.versions[-1] if harness.versions else None)
+    return {"harness": harness.name, "status": harness.status, "reason": harness.reason,
+            "version": version.number if version else None, "versions": len(harness.versions),
+            "adversarial_probing_rounds": harness.adversarial_probing_rounds, "binary": version.binary if version else "",
+            "builds": sorted(version.builds) if version else [], "source": version.source_path if version else "",
+            "entries": list(harness.entries), "description": harness.description}
+
+
 def package(store, run_dir: Path) -> list[dict]:
     """Copy every confirmed PoC and crash artifact into ``results/``, with a note."""
     results = Path(run_dir) / "results"
@@ -286,10 +273,10 @@ def package(store, run_dir: Path) -> list[dict]:
         art = Path(c["artifact"] or "")
         if not art.is_file():
             continue
-        name = f"{c['lg']}-{c['signature_short']}{art.suffix or '.bin'}"
+        name = f"{c['harness']}-v{c['version']}-{c['signature_short']}{art.suffix or '.bin'}"
         shutil.copyfile(art, pocs / name)
         report = [f"# Crash {c['signature_short']} ({c['crash_class']})", "",
-                  f"- logic group: {c['lg']}", f"- found by: {c['source']}",
+                  f"- harness: {c['harness']} (version {c['version']})", f"- found by: {c['source']}",
                   f"- input: pocs/{name}"]
         if c["vh_id"]:
             try:
@@ -300,8 +287,8 @@ def package(store, run_dir: Path) -> list[dict]:
             except KeyError:
                 pass
         report += ["", "## Sanitizer report", "```", (c["output_tail"] or "")[-6000:], "```"]
-        atomic_text(results / f"{c['lg']}-{c['signature_short']}.md", "\n".join(report) + "\n")
-        out.append({"signature": c["signature_short"], "input": str(pocs / name), "lg": c["lg"]})
+        atomic_text(results / f"{c['harness']}-v{c['version']}-{c['signature_short']}.md", "\n".join(report) + "\n")
+        out.append({"signature": c["signature_short"], "input": str(pocs / name), "harness": c["harness"]})
     return out
 
 
@@ -356,12 +343,13 @@ def render(summary: dict) -> str:
     if s["harnesses"]:
         lines.append("\nharnesses")
         for h in s["harnesses"]:
-            lines.append(f"  {h['target']:<28} {h['status']:<20} {h['binary'] or '-':<24}"
-                         f" {h['rounds'] or 0} round(s)  builds: {', '.join(h['builds']) or '-'}")
-    if s["logic_groups"]:
-        lines.append("\nlogic groups")
-        for g in s["logic_groups"]:
-            lines.append(f"  {g.get('lg', '?'):<28} functions {g.get('functions_analysed', 0):<4}"
+            lines.append(f"  {h['harness']:<28} {h['status']:<20} {h['binary'] or '-':<24}"
+                         f" {h['versions']} version(s), {h['adversarial_probing_rounds']} Adversarial Probing round(s)  builds: {', '.join(h['builds']) or '-'}"
+                         + (f"  {h['reason'][:200]}" if h["reason"] else ""))
+    if s["harness_runs"]:
+        lines.append("\nharness runs")
+        for g in s["harness_runs"]:
+            lines.append(f"  {g.get('harness', '?'):<28} functions {g.get('functions_analysed', 0):<4}"
                          f" VHs {g.get('vhs', 0):<4} PoCs {g.get('pocs', 0):<3}"
                          f" crashes {g.get('crashes', 0):<3} agent seeds {g.get('seeds', 0)}"
                          + (f"  corpus {g['corpus_inputs']}" if "corpus_inputs" in g else "")
@@ -402,19 +390,6 @@ def render(summary: dict) -> str:
     return "\n".join(lines)
 
 
-
-
-def _as_dict(value) -> dict:
-    """A column the store wrote as JSON comes back as text through sqlite3."""
-    if isinstance(value, dict):
-        return value
-    try:
-        out = json.loads(value or "{}")
-    except (TypeError, ValueError):
-        return {}
-    return out if isinstance(out, dict) else {}
-
-
 def _frame(f) -> str:
     """One stack frame as a human reads it: the function, then where it is."""
     if isinstance(f, str):
@@ -424,21 +399,6 @@ def _frame(f) -> str:
     if where and line not in ("", "-1", "None"):
         return f"{func} ({where}:{line})"
     return f"{func} ({where})" if where else func
-
-
-def _finding(v: dict) -> str:
-    """One reviewer finding on one line, with its own words kept."""
-    if not isinstance(v, dict):
-        return str(v)
-    head = " ".join(x for x in (
-        v.get("principle") or "reviewer",
-        "[blocking]" if v.get("blocking") else "[non-blocking]",
-        f"lines {v['lines']}" if v.get("lines") else "",
-    ) if x)
-    body = str(v.get("description") or v.get("message") or "")
-    if v.get("consequence"):
-        body += f" *Consequence:* {v['consequence']}"
-    return f"{head}: {body}".strip()
 
 
 def _as_list(value) -> list:
@@ -522,8 +482,7 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
     L.append("")
     findings = summary.get("triage", {}).get("findings", [])
     if summary.get("raw_crashes", {}).get("pending"):
-        retained_path = "results/jvm/" if summary.get("language") in ("java", "jvm") else "results/raw-crashes/"
-        L.extend([f"**{summary['raw_crashes']['pending']} raw input(s) await replay.** Their original bytes and runtime are preserved in `{retained_path}`.",
+        L.extend([f"**{summary['raw_crashes']['pending']} raw input(s) await replay.** Their original bytes and runtime are preserved in `results/raw-crashes/`.",
                   f"Run `fbv3 collect-crashes {run_dir} --budget 20`, then `fbv3 triage {run_dir} --budget 20`.", ""])
     if findings:
         L.extend(["## Bug reports", "", f"**{summary.get('reportable_bugs', 0)} reportable security finding(s).** "
@@ -550,98 +509,67 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
             L.append(f"- **{lg.get('name', '')}**: " + ", ".join(f"`{name}`" for name in lg.get("entry_functions") or [])
                      + (f" — {lg['description'].splitlines()[0]}" if lg.get("description") else ""))
         L.append("")
-    if summary.get("jvm_build_attempts"):
-        L.extend(["## JVM build attempts", "", "[Saved recipes, build logs, and review evidence](results/jvm-build-attempts/index.json).", ""])
-        for attempt in summary["jvm_build_attempts"]:
-            number = attempt["round"]
-            L.append(f"- [Round {number}](results/jvm-build-attempts/{number}/attempt.json): {attempt['status']}"
-                     + (" — " + attempt["reason"].replace("\n", " ") if attempt.get("reason") else ""))
-        L.append("")
     L.append("## Harnesses")
     L.append("")
     for h in store.harnesses():
-        L.append(f"### {h['target']} — {h['status']}")
+        L += [f"### {h.name} — {h.status}", ""]
+        if h.reason:
+            L.append(f"- reason: {h.reason}")
+        if h.entries:
+            L.append("- entry functions: " + ", ".join(f"`{name}`" for name in h.entries))
+        L.append(f"- {len(h.versions)} version(s), {h.adversarial_probing_rounds} Adversarial Probing round(s)")
+        for v in h.versions:
+            standing = ("final" if h.status == "accepted" and v.number == h.best_build else
+                        "disqualified: " + v.disqualified if v.disqualified else
+                        "met the submission threshold" if v.qualified else "built" if v.builds else "did not build")
+            measured = (f"; lines {v.coverage.get('lines_covered', 0)}/{v.coverage.get('lines_total', 0)}, "
+                        f"branches {v.coverage.get('branches_covered', 0)}/{v.coverage.get('branches_total', 0)}"
+                        if v.coverage else "")
+            L.append(f"  - version {v.number}: {standing}{measured}; source `{v.source_path or '?'}`")
+            L += [f"    - {name} build: `{path}`" for name, path in sorted(v.builds.items())]
+            L += [f"    - Adversarial Probing round {r['round']}: **{r['outcome']}** — {' '.join(r['reason'].split())}" for r in v.adversarial_probing_log]
         L.append("")
-        L.append(f"- binary `{h.get('binary') or '?'}`, {h.get('rounds') or 0} round(s)")
-        if h.get("overlay"):
-            L.append(f"- overlay: `{h['overlay']}`")
-        if h.get("source_path"):
-            L.append(f"- harness source: `{h['source_path']}`")
-        for san, path in sorted(_as_dict(h.get("builds")).items()):
-            L.append(f"- {san} build: `{path}`")
-        L.append("")
-        for r in store.harness_rounds(h["target"]):
-            gate = _as_dict(r.get("gate"))
-            smoke = gate.get("smoke") or {}
-            bits = [f"**round {r.get('round')}**", str(r.get("verdict") or "no verdict"),
-                    "build ok" if r.get("build_ok") else "build failed"]
-            if smoke.get("verdict"):
-                bits.append(f"smoke {smoke['verdict']}")
-            if smoke.get("edges"):
-                bits.append(f"{smoke['edges']} edges")
-            if smoke.get("exec_s"):
-                bits.append(f"{smoke['exec_s']} exec/s")
-            L.append("- " + ", ".join(bits))
-            for attempt in gate.get("build_attempts") or []:
-                status = "ok" if attempt["ok"] else attempt["error"]
-                L.append(f"  - {attempt['sanitizer']} build `{attempt['attempt_id'][:12]}` "
-                         f"({attempt['batch_size']} LGs, {attempt['elapsed_s']}s) — {status}")
-            for f in gate.get("findings") or []:
-                L.append(f"  - {f.get('principle')} [{f.get('severity')}] line {f.get('line')}: "
-                         f"{f.get('message')}")
-            review = _as_dict(r.get("review"))
-            for v in review.get("violations") or []:
-                L.append("  - " + _finding(v))
-        L.append("")
-        if h.get("notes"):
-            L.append("<details><summary>What the generator says the harness does</summary>")
-            L.append("")
-            L.append(str(h["notes"]))
-            L.append("")
-            L.append("</details>")
-            L.append("")
 
     vh_where: dict = {}
-    for lg in summary.get("logic_groups", []):
-        L.append(f"## Bug hunt: {lg['lg']}")
+    for harness in summary.get("harness_runs", []):
+        L.append(f"## Bug hunt: {harness['harness']}")
         L.append("")
-        ci, cf = lg.get("coverage_initial") or {}, lg.get("coverage_final") or {}
+        ci, cf = harness.get("coverage_initial") or {}, harness.get("coverage_final") or {}
         if ci or cf:
             L.append(f"- coverage: {ci.get('functions_covered', '?')} -> "
                      f"{cf.get('functions_covered', '?')} of {ci.get('functions_total', '?')} functions")
             if cf.get("branches_total"):
                 L.append(f"- function-body branches: {ci.get('branches_covered', '?')} -> "
                          f"{cf.get('branches_covered', '?')} of {cf['branches_total']} taken")
-            if cf.get("expanded_functions_measured") and cf.get("expanded_branches_total"):
-                initial = ci.get('expanded_branches_covered', '?') if ci.get('expanded_functions_measured') else '?'
-                L.append(f"- expanded branches: {initial} -> "
+            if cf.get("expanded_branches_total"):
+                L.append(f"- expanded branches: {ci.get('expanded_branches_covered', '?')} -> "
                          f"{cf.get('expanded_branches_covered', '?')} of {cf['expanded_branches_total']} taken")
-        L.append(f"- {lg.get('seeds', 0)} agent seeds, {lg.get('functions_analysed', 0)} function(s) "
-                 f"analysed of {lg.get('functions_queued', 0)} queued")
+        L.append(f"- {harness.get('seeds', 0)} agent seeds, {harness.get('functions_analysed', 0)} function(s) "
+                 f"analysed of {harness.get('functions_queued', 0)} queued")
         from fbv3.coverage_tables import notes, tables
-        for title, headers, records, description in tables([lg]):
+        for title, headers, records, description in tables([harness]):
             L.extend(["", "### " + title, "", description, "", "| " + " | ".join(headers) + " |",
                       "| " + " | ".join("---" for _ in headers) + " |"])
             L.extend("| " + " | ".join(map(str, row)) + " |" for row in records)
             L.append("")
-        L.extend(notes([lg]))
-        for failure in lg.get("fuzzer_errors", []):
+        L.extend(notes([harness]))
+        for failure in harness.get("fuzzer_errors", []):
             saved_log = failure.get("report_log") or failure.get("log", "")
             L.append(f"- runtime failure: {failure['reason']} (exit {failure['exit_code']}); "
                      f"[fuzzer log]({saved_log})")
-        if "corpus_inputs" in lg:
-            L.append(f"- {lg['corpus_inputs']} saved global corpus inputs")
-        if context := lg.get("context_guidance"):
+        if "corpus_inputs" in harness:
+            L.append(f"- {harness['corpus_inputs']} saved global corpus inputs")
+        if context := harness.get("context_guidance"):
             L.append("- context guidance: " + context_summary(context))
             if context.get("evidence"):
                 L.append(f"- [context evidence]({context['evidence']}/summary.json)")
-        if lg.get("functions_reused"):
-            L.append(f"- {lg['functions_reused']} completed function analyses reused from the compatible saved runtime")
-        if lg.get("artifacts_skipped"):
-            L.append(f"- artifacts that were not bugs: {lg['artifacts_skipped']}")
+        if harness.get("functions_reused"):
+            L.append(f"- {harness['functions_reused']} completed function analyses reused from the compatible saved runtime")
+        if harness.get("artifacts_skipped"):
+            L.append(f"- artifacts that were not bugs: {harness['artifacts_skipped']}")
         L.append("")
 
-        vhs = store.vhs(lg["lg"])
+        vhs = store.vhs(harness["harness"])
         for v in vhs:
             vh_where[v["id"]] = (v.get("function_name") or "?", (v.get("function_file") or "")
                                  + (f":{v['sink_line']}" if v.get("sink_line") else ""))
@@ -728,7 +656,7 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
         mins = sum(float(x.get("duration_s") or 0) for x in xs) / 60.0
         L.append(f"| {role} | {len(xs)} | {backends} | {bad} | {mins:.1f} |")
     L.append("")
-    L.append("Every session is on disk in full under `lg/<target>/sessions/` and `shared/sessions/`: "
+    L.append("Every session is on disk in full under `harnesses/<target>/sessions/` and `shared/sessions/`: "
              "the prompts it was given, its streamed trajectory, every tool call with its result, "
              "and what it submitted.")
     L.append("")
@@ -807,7 +735,7 @@ def load(run_dir: Path) -> dict:
                 return {**result, "tool": result.get("tool") or _recorded_tool(run_dir),
                         "run_dir": str(Path(run_dir).resolve())}
         except (OSError, ValueError):
-            pass  # An older interrupted writer may have left a partial file.
+            pass  # a damaged file: summarize from the store instead
     if not (Path(run_dir) / "fbv3.sqlite").is_file():
         return {}  # looking at a run must not create one
     from fbv3.store import Store
@@ -819,7 +747,7 @@ def load(run_dir: Path) -> dict:
             store.run_id = rows[0]["id"]
             elapsed = (rows[0]["ended_at"] or time.time()) - rows[0]["started_at"]
             context = result if isinstance(result, dict) else {}
-            return summarize(store, elapsed_s=elapsed, stages=context.get("stages"), logic_groups=context.get("logic_groups"))
+            return summarize(store, elapsed_s=elapsed, stages=context.get("stages"), harness_runs=context.get("harness_runs"))
         return {}
     finally:
         store.close()

@@ -1,12 +1,9 @@
 import hashlib
 import zipfile
-from pathlib import Path
 
 import pytest
 
-from fbv3.config import ConfigError
-from fbv3.jvm.launch import resolve_build_dependencies, resolve_class_path
-from fbv3.jvm.reproduction import copy_dependencies, dependency_inventory
+from fbv3.jvm.reproduction import copy_dependencies
 
 
 def fixture(tmp_path):
@@ -18,7 +15,7 @@ def fixture(tmp_path):
         with zipfile.ZipFile(path, "w") as archive:
             archive.writestr(member, b"test bytecode")
     manifest = {"source_sha256": "a" * 64, "recipe": {
-        "class_path": ["project.jar", "harness.jar"], "class_path_dirs": ["deps"],
+        "class_path": ["harness.jar", "project.jar", "deps/api.jar", "deps/bundled.jar"],
         "project_classes": ["project.jar"], "target_class": "fuzz.Target"},
         "files": {p.relative_to(runtime).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in runtime.rglob("*.jar")}}
@@ -51,28 +48,3 @@ def test_changed_dependency_and_destination_collision_are_rejected(tmp_path):
     (runtime / "deps/api.jar").write_bytes(b"changed")
     with pytest.raises(ValueError, match="SHA-256"):
         copy_dependencies(tmp_path / "other", runtime, manifest, ["deps/api.jar"])
-
-
-def test_generator_jars_are_retained_without_joining_execution_classpath(tmp_path):
-    runtime, manifest = fixture(tmp_path)
-    directory = runtime / "build-deps"
-    directory.mkdir()
-    for name, member in (("generator.jar", "vendor/Generator.class"), ("bundled.jar", "app/Parser.class")):
-        path = directory / name
-        with zipfile.ZipFile(path, "w") as archive:
-            archive.writestr(member, b"test bytecode")
-        manifest["files"]["build-deps/" + name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    manifest["recipe"]["build_dependency_dirs"] = ["build-deps"]
-    assert "build-deps/generator.jar" not in resolve_class_path(manifest["recipe"], runtime)
-    assert set(resolve_build_dependencies(manifest["recipe"], runtime)) == {"build-deps/generator.jar", "build-deps/bundled.jar"}
-    assert "build-deps/bundled.jar" not in dependency_inventory(runtime, manifest)
-    bundle = tmp_path / "bundle"
-    copied = copy_dependencies(bundle, runtime, manifest, ["build-deps/generator.jar"])
-    assert copied["files"] == {"build-deps/generator.jar": manifest["files"]["build-deps/generator.jar"]}
-
-
-@pytest.mark.parametrize("name", ["missing.jar", "project", "../outside.jar"])
-def test_build_dependency_must_be_a_present_contained_jar(tmp_path, name):
-    runtime, manifest = fixture(tmp_path)
-    with pytest.raises(ConfigError):
-        resolve_build_dependencies({"build_dependencies": [name]}, runtime)

@@ -45,19 +45,6 @@ def test_changed_seed_is_not_skipped_by_the_sync_cache(tmp_path):
     assert {p.read_bytes() for p in corpus.path.iterdir()} == {b"one", b"two"}
 
 
-def test_recovery_publishes_inputs_left_by_an_interrupted_engine(tmp_path):
-    from fbv3.jvm.recovery import publish_campaign
-    campaign = tmp_path / "shared/fuzz/jvm/1"
-    (campaign / "corpus").mkdir(parents=True)
-    (campaign / "crashes").mkdir()
-    (campaign / "fuzzer-inputs").mkdir()
-    (campaign / "corpus/original").write_bytes(b"fatal")
-    (campaign / "fuzzer-inputs/late").write_bytes(b"late")
-    publish_campaign(tmp_path, campaign)
-    publish_campaign(tmp_path, campaign)
-    assert {p.read_bytes() for p in (campaign / "corpus").iterdir()} == {b"fatal", b"late"}
-
-
 def test_filtered_sync_respects_cancellation(tmp_path):
     (tmp_path / "corpus").mkdir()
     (tmp_path / "corpus/seed").write_bytes(b"abc")

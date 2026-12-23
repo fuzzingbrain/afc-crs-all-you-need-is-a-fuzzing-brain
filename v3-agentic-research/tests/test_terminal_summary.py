@@ -164,10 +164,10 @@ def test_written_lgs_are_labelled_as_written():
 
 
 def test_hunt_table_distinguishes_coverage_corpus_and_reused_analysis():
-    summary = {"logic_groups": [{"lg": "parse", "functions_analysed": 3, "functions_reused": 2,
+    summary = {"harness_runs": [{"harness": "parse", "functions_analysed": 3, "functions_reused": 2,
         "functions_queued": 9, "seeds": 0, "corpus_inputs": 1163,
         "coverage_initial": {"functions_total": 830, "functions_covered": 120},
-        "coverage_final": {"functions_covered": 275}}, {"lg": "legacy", "functions_analysed": 0}]}
+        "coverage_final": {"functions_covered": 275}}, {"harness": "other", "functions_analysed": 0}]}
     targets = terminal_summary.data(summary)["targets"]
     assert targets[0]["corpus_inputs"] == 1163 and targets[0]["agent_seeds"] == 0
     output = terminal_summary.render(summary, width=60)
@@ -203,7 +203,7 @@ def test_summary_offers_retriage_for_saved_incomplete_crash_evidence(tmp_path):
     (tmp_path / "fbv3.sqlite").touch()
     summary = {"run_dir": str(tmp_path), "status": "completed", "triage": {"findings": [
         {"id": "new", "status": "needs_review", "triage_state": "interrupted"},
-        {"id": "legacy", "status": "needs_review", "basic_verified": True}]}}
+        {"id": "other", "status": "needs_review", "basic_verified": True}]}}
     result = terminal_summary.data(summary)
     assert result["remaining_work"]["triage"] == 2
     assert shlex.split(result["next_steps"][0]["command"]) == ["fbv3", "triage", str(tmp_path), "--budget", "20"]
@@ -215,16 +215,19 @@ def test_saved_crashes_without_reports_offer_the_real_triage_queue(tmp_path):
     import shlex
     from fbv3 import summary_ui
     from fbv3.store import Store
+    from harness_helpers import finished
     from report_contract import verification_evidence
     store = Store(tmp_path)
     try:
         store.start_run("parser", {})
+        for name in ("read", "stream"):
+            store.save_harness(finished(name))
         for target, short in (("read", "first"), ("read", "rotated"), ("stream", "same")):
-            store.add_crash(target, short, short, crash_class="stack-overflow",
+            store.add_crash(target, 1, short, short, crash_class="stack-overflow",
                             cycle=["parse"], top_frames=[["parse", "parser.c", "20"]])
-        store.add_crash("read", "separate", "separate", crash_class="heap-buffer-overflow")
-        completed = {**verification_evidence(), "id": "stream-same", "status": "duplicate"}
-        store.set_triage("stream-same", "stream", "duplicate", completed)
+        store.add_crash("read", 1, "separate", "separate", crash_class="heap-buffer-overflow")
+        completed = {**verification_evidence(), "id": "stream-v1-same", "status": "duplicate"}
+        store.set_triage("stream-v1-same", "stream", "duplicate", completed)
         store.end_run("completed")
         summary = report.summarize(store)
         assert summary["triage"]["untriaged"] == 2
@@ -233,8 +236,8 @@ def test_saved_crashes_without_reports_offer_the_real_triage_queue(tmp_path):
         assert shlex.split(result["next_steps"][0]["command"]) == [
             "fbv3", "triage", str(tmp_path), "--budget", "20"]
         assert "Reports to verify</dt><dd>2" in summary_ui.render(summary)
-        pending = {"id": "read-first", "status": "needs_review", "triage_state": "pending"}
-        store.set_triage("read-first", "read", "needs_review", pending)
+        pending = {"id": "read-v1-first", "status": "needs_review", "triage_state": "pending"}
+        store.set_triage("read-v1-first", "read", "needs_review", pending)
         summary = report.summarize(store)
         assert summary["triage"]["untriaged"] == 1
         assert terminal_summary.data(summary)["remaining_work"]["triage"] == 2
@@ -253,15 +256,15 @@ def test_older_results_still_offer_triage_for_unreported_crashes(tmp_path):
 def test_completed_budget_run_can_continue_unanalysed_functions(tmp_path):
     import shlex
     (tmp_path / "fbv3.sqlite").touch()
-    summary = {"run_dir": str(tmp_path), "status": "completed", "logic_groups": [
-        {"lg": "parse", "functions_analysed": 3, "functions_reused": 2, "functions_queued": 9}]}
+    summary = {"run_dir": str(tmp_path), "status": "completed", "harness_runs": [
+        {"harness": "parse", "functions_analysed": 3, "functions_reused": 2, "functions_queued": 9}]}
     result = terminal_summary.data(summary)
     assert result["remaining_work"]["functions"] == 6
     assert shlex.split(result["next_steps"][0]["command"]) == ["fbv3", "resume", str(tmp_path), "--budget", "20"]
     output = terminal_summary.render(summary, width=60)
     assert "WORK REMAINING" in output and "Analyse" in output
     assert all(terminal_summary._width(line) <= 60 for line in output.splitlines() if line.startswith(("|", "+")))
-    summary.update(status="incomplete", end_reason="one or more report triages did not finish", logic_groups=[])
+    summary.update(status="incomplete", end_reason="one or more report triages did not finish", harness_runs=[])
     assert terminal_summary.data(summary)["next_steps"] == []
     summary["triage"] = {"findings": [{"id": "unfinished", "status": "needs_review", "triage_state": "pending"}]}
     commands = [shlex.split(step["command"])[1] for step in terminal_summary.data(summary)["next_steps"]]

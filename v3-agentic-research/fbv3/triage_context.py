@@ -35,7 +35,7 @@ def publish(workspace, value: dict) -> dict:
     result = {name: item for name, item in value.items() if len(_bytes(item)) <= 1024}
     crash = value.get("crash") or {}
     result["crash"] = {name: crash[name] for name in ("crash_class", "signature", "signature_short",
-        "top_frames", "semantic_property", "jvm_fault_format") if name in crash}
+        "top_frames") if name in crash}
     if crash.get("source_frames"):
         result["crash"].update(source_frames=crash["source_frames"][:12],
             source_frame_count=len(crash["source_frames"]))
@@ -96,12 +96,9 @@ def retain(workspace, index: dict, destination: Path) -> dict:
         return path.read_bytes()
     complete, manifest = read("complete.json"), read("index.json")
     value, details = json.loads(complete), json.loads(manifest)
-    if index.get("format") == "fbv3-triage-evidence-index-v2":
-        index_valid = (hashlib.sha256(manifest).hexdigest() == index.get("evidence_index_sha256")
-                       and index.get("detail_directory") == workspace.to_container(source / "fields")
-                       and index.get("detail_fields") == sorted(details.get("fields", {})))
-    else:
-        index_valid = details.get("fields") == index.get("detail_files")
+    index_valid = (hashlib.sha256(manifest).hexdigest() == index.get("evidence_index_sha256")
+                   and index.get("detail_directory") == workspace.to_container(source / "fields")
+                   and index.get("detail_fields") == sorted(details.get("fields", {})))
     if (hashlib.sha256(complete).hexdigest() != identity or not index_valid
             or details.get("complete_sha256") != identity
             or set(details["fields"]) != set(value)):

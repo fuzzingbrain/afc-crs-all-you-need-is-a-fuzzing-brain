@@ -16,7 +16,7 @@ from fbv3.tools import server
 
 def begin(root):
     store = Store(root)
-    store.start_run("project <script>", {"stages": ["threat_model_discovery", "integrate", "directed"],
+    store.start_run("project <script>", {"stages": ["threat_model_discovery", "harness", "directed"],
         "limits": {"wall_time_seconds": 120}})
     store._x("INSERT INTO run_metadata(key,value) VALUES ('orchestrator_process',?)",
              (json.dumps(identity(os.getpid())),))
@@ -32,11 +32,11 @@ def test_watch_reads_real_database_and_does_not_create_missing_runs(tmp_path, ca
     store = begin(root)
     try:
         store._x("INSERT INTO run_metadata(key,value) VALUES ('finalization_context',?)",
-                 (json.dumps({"stages": ["threat_model_discovery", "integrate"]}),))
+                 (json.dumps({"stages": ["threat_model_discovery", "harness"]}),))
         with store.working("build", "Compile parser with coverage", sanitizer="coverage"):
             assert cli.main(["watch", str(root), "--live", "--once", "--json"]) == 0
             data = json.loads(capsys.readouterr().out)
-            assert data["phase"] == "integrate" and data["active"]
+            assert data["phase"] == "harness" and data["active"]
             assert data["activities"][0]["label"] == "Compile parser with coverage"
             assert 0 < data["remaining_seconds"] <= 120
         assert not progress.snapshot(root)["activities"]
@@ -52,7 +52,7 @@ def test_live_and_saved_pages_show_the_lgs_worth_exploring(tmp_path):
     directory = root / "results/threat_model"
     directory.mkdir(parents=True)
     threat_model = {"source": "lg_discovery", "status": "completed", "end_reason": "", "lgs": [
-        {"name": "YAML event parsing", "lg": "YAML_event_parsing", "entry_functions": ["yaml_parser_parse"],
+        {"name": "YAML event parsing", "harness": "YAML_event_parsing", "entry_functions": ["yaml_parser_parse"],
          "core_functions": ["yaml_parser_state_machine"], "description": "Untrusted YAML bytes drive the parser state machine.",
          "related_file_paths": {"src/parser.c": "the parser state machine"}}]}
     (directory / "lgs.json").write_text(json.dumps(threat_model))
@@ -76,12 +76,12 @@ def test_moved_windows_run_resolves_its_saved_session_on_another_platform(tmp_pa
     store = begin(root)
     session = root / "shared/sessions/example"
     session.mkdir(parents=True)
-    (session / "activity.json").write_text(json.dumps({"tool": "build_project", "state": "running",
+    (session / "activity.json").write_text(json.dumps({"tool": "submit_recipe", "state": "running",
                                                        "started_at": time.time()}))
     store._x("INSERT OR REPLACE INTO run_metadata(key,value) VALUES ('original_directory',?)", (r"C:\work\scan",))
-    store.start_session("example", "integrator", "codex", "integrate", "parse", r"C:\work\scan\shared\sessions\example")
+    store.start_session("example", "builder", "codex", "harness", "parse", r"C:\work\scan\shared\sessions\example")
     try:
-        assert progress.snapshot(root)["sessions"][0]["activity"]["tool"] == "build_project"
+        assert progress.snapshot(root)["sessions"][0]["activity"]["tool"] == "submit_recipe"
         assert progress._safe_session(root, r"C:\work\scan", r"C:\work\outside\secret") is None
     finally:
         store.close()
@@ -91,8 +91,8 @@ def test_continuation_keeps_reused_analysis_visible_while_new_work_runs(tmp_path
     root = tmp_path / "continued"
     store = begin(root)
     try:
-        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
-            (json.dumps({"lg": "parser", "functions_analysed": 3, "functions_reused": 71,
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:harness:parser',?)",
+            (json.dumps({"harness": "parser", "functions_analysed": 3, "functions_reused": 71,
                          "functions_queued": 200}),))
         value = progress.snapshot(root)
         assert value["targets"][0]["analysed"] == 3
@@ -107,8 +107,8 @@ def test_large_corpus_sampling_limits_are_visible_to_the_user(tmp_path):
     root = tmp_path / "run"
     store = begin(root)
     try:
-        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
-            (json.dumps({"lg": "parser", "exploration": {"coverage_agent": "ready",
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:harness:parser',?)",
+            (json.dumps({"harness": "parser", "exploration": {"coverage_agent": "ready",
                 "corpus_replay": {"selected": 4000, "available": 7000, "replay_complete": False,
                                   "cumulative": True, "cache_reused": True}}}),))
         value = progress.snapshot(root)
@@ -128,10 +128,10 @@ def test_latest_llvm_measurement_is_not_hidden_by_a_stale_sampler(tmp_path, cove
         store.add_coverage("parser", 10, corpus=12, functions_covered=5)
         current = {"functions_covered": covered, "functions_total": 11,
                    "branches_covered": 19, "branches_total": 40,
-                   "expanded_functions_measured":11, "expanded_branches_covered":3, "expanded_branches_total":12}
-        item = {"lg": "parser", "coverage_initial": {"functions_covered": 3},
+                   "expanded_branches_covered":3, "expanded_branches_total":12}
+        item = {"harness": "parser", "coverage_initial": {"functions_covered": 3},
                 "coverage_current": current}
-        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:harness:parser',?)",
                  (json.dumps(item),))
         target = progress.snapshot(root)["targets"][0]
         assert target["functions_covered"] == covered
@@ -141,7 +141,7 @@ def test_latest_llvm_measurement_is_not_hidden_by_a_stale_sampler(tmp_path, cove
         assert "Expanded: 3 / 12" in progress.render_html(progress.snapshot(root))
         assert target["corpus"] == 12 and target["history"][-1]["functions_covered"] == 5
         item["coverage_final"] = {**current, "functions_covered": 9}
-        store._x("UPDATE run_metadata SET value=? WHERE key='progress:lg:parser'", (json.dumps(item),))
+        store._x("UPDATE run_metadata SET value=? WHERE key='progress:harness:parser'", (json.dumps(item),))
         assert progress.snapshot(root)["targets"][0]["functions_covered"] == 9
     finally:
         store.close()
@@ -152,23 +152,23 @@ def test_running_tool_is_visible_before_it_returns_without_its_arguments(tmp_pat
     store = begin(root)
     session = root / "shared/sessions/example"
     session.mkdir(parents=True)
-    store.start_session("example", "integrator", "codex", "integrate", "parse", str(session))
+    store.start_session("example", "builder", "codex", "harness", "parse", str(session))
     monkeypatch.setattr(server, "CTX", {"session_dir": str(session)})
     entered, finish = threading.Event(), threading.Event()
 
     @server.recorded
-    def build_project(private_argument):
+    def submit_recipe(private_argument):
         entered.set()
         assert finish.wait(5)
         return {"ok": True}
 
-    thread = threading.Thread(target=lambda: build_project("private source and credentials"))
+    thread = threading.Thread(target=lambda: submit_recipe("private source and credentials"))
     thread.start()
     try:
         assert entered.wait(5)
         value = progress.snapshot(root)
         assert value["sessions"][0]["activity"]["state"] == "running"
-        assert "Compile the project" in progress.working_text(value)
+        assert "Preparing the project build" in progress.working_text(value)
         assert "private source and credentials" not in json.dumps(value)
         assert "&lt;script&gt;" in progress.render_html(value)
         assert '<script>project' not in progress.render_html(value)
@@ -214,7 +214,7 @@ def test_shell_activity_explains_the_work_without_disclosing_arguments(tmp_path,
     store = begin(root)
     session = root / "shared/sessions/example"
     session.mkdir(parents=True)
-    store.start_session("example", "integrator", "codex", "integrate", "parse", str(session))
+    store.start_session("example", "builder", "codex", "harness", "parse", str(session))
     monkeypatch.setattr(server, "CTX", {"session_dir": str(session)})
     entered, finish = threading.Event(), threading.Event()
     def execute(*args, **kwargs):
@@ -245,8 +245,8 @@ def test_publisher_changes_its_page_as_work_changes_and_finishes(tmp_path):
         assert initial["active"] and 'id="refresh-toggle"' in (root / "live.html").read_text()
         store._x("INSERT INTO run_metadata(key,value) VALUES ('finalization_context',?)",
                  (json.dumps({"stages": ["directed"]}),))
-        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
-                 (json.dumps({"lg": "parser", "functions_analysed": 3, "functions_queued": 9,
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:harness:parser',?)",
+                 (json.dumps({"harness": "parser", "functions_analysed": 3, "functions_queued": 9,
                               "coverage_initial": {"functions_covered": 5, "functions_total": 11}}),))
         store.add_coverage("parser", 1, exec_s=120, corpus=7, functions_covered=6)
         deadline = time.monotonic() + 5
@@ -291,8 +291,8 @@ def test_coverage_trend_uses_bounded_measured_samples_without_inventing_values(t
     root = tmp_path / "run"
     store = begin(root)
     try:
-        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:lg:parser',?)",
-                 (json.dumps({"lg": "parser", "coverage_initial": {"functions_total": 100}}),))
+        store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:harness:parser',?)",
+                 (json.dumps({"harness": "parser", "coverage_initial": {"functions_total": 100}}),))
         for number in range(75):
             store.add_coverage("parser", number * 15, functions_covered=number + 1, edges=number * 2)
         value = progress.snapshot(root)
@@ -315,7 +315,7 @@ def test_saved_live_view_keeps_corpus_counts_and_links_only_local_evidence(tmp_p
     finding.parent.mkdir(parents=True)
     finding.write_text("# Preserved finding\n")
     (root / "result.json").write_text(json.dumps({"name": "Parser", "status": "completed",
-        "logic_groups": [{"lg": "parse", "functions_analysed": 3, "functions_queued": 9,
+        "harness_runs": [{"harness": "parse", "functions_analysed": 3, "functions_queued": 9,
                           "corpus_inputs": 27, "coverage_final": {"functions_covered": 5,
                               "functions_total": 10, "branches_covered": 8, "branches_total": 20}}],
         "triage": {"findings": [{"id": "parse #1", "status": "needs_review",
@@ -334,7 +334,7 @@ def test_saved_live_view_keeps_corpus_counts_and_links_only_local_evidence(tmp_p
 def test_live_view_explains_a_provider_refusal_without_hiding_its_message(tmp_path):
     root = tmp_path / "run"
     store = begin(root)
-    refusal = {"backend": "codex", "role": "integrator", "message": "Rejected <request>"}
+    refusal = {"backend": "codex", "role": "builder", "message": "Rejected <request>"}
     store._x("INSERT INTO run_metadata(key,value) VALUES ('provider_refusal',?)", (json.dumps(refusal),))
     store.end_run("incomplete", end_reason="provider security refusal")
     try:

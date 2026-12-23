@@ -120,7 +120,7 @@ def test_real_source_to_verified_report():
     assert summary["source"]["source_dirty"] is False
     assert_git_source(run / "shared/src", revision)
     assert summary["language"] == language
-    assert set(summary["stages"]) >= {"threat_model_discovery", "integrate", "harness", "directed", "triage"}
+    assert set(summary["stages"]) >= {"threat_model_discovery", "harness", "directed", "triage"}
     threat_model = summary["threat_model"]
     assert threat_model["status"] == "completed"
     assert threat_model["source"] == ("lgs" if requested_entry else "lg_discovery")
@@ -129,7 +129,7 @@ def test_real_source_to_verified_report():
         assert [lg["entry_functions"] for lg in threat_model["lgs"]] == [[requested_entry]]
     assert any(h["status"] == "accepted" and set(h["builds"]) >= {"coverage", *sanitizers}
                for h in summary["harnesses"]), f"no independently accepted harness: {run}"
-    assert summary["sessions"]["by_role"].get("reviewer", 0) > 0
+    assert summary["sessions"]["by_role"].get("builder", 0) > 0
     assert set(summary["sessions"]["by_backend"]) == {backend}
     if prepare_policy == "1":
         assert "policy" in summary["stages"] and summary["sessions"]["by_role"].get("policy_analyst", 0) > 0
@@ -155,10 +155,10 @@ def test_real_source_to_verified_report():
             expected=1 if rules else 0, log_path=log_path).stdout)
         assert checked["active_rules"] == []
     assert any(group["functions_analysed"] > 0 and group["coverage_final"]["functions_covered"] > 0
-               for group in summary["logic_groups"]), f"no measured directed analysis: {run}"
+               for group in summary["harness_runs"]), f"no measured directed analysis: {run}"
     if requested_entry:
         assert any(name.split("(", 1)[0].split("::")[-1] == requested_entry
-                   for group in summary["logic_groups"]
+                   for group in summary["harness_runs"]
                    for name in group["coverage_final"]["covered_names"]), (
                        f"requested public entry never executed: {requested_entry}")
     for name in ("report.md", "report.html", "summary.html", "results.sarif"):

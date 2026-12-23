@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from context_runtime import RUNTIME
 from fbv3.cli import build_parser, task_from_args
 from fbv3.config import ConfigError, LocalModelConfig
 from fbv3.runtime.local_api import LocalAPIError, check_local, request_json, validate_url
@@ -95,13 +96,6 @@ def model_server():
                 arguments = ({"functions": [{"name": "parse", "reason": "Public parser"}]}
                     if tool == "submit_functions" else assigned)
                 chunks = [{"delta": {"tool_calls": [{"index": 0, "id": "condition-call",
-                    "function": {"name": tool, "arguments": json.dumps(arguments)}}]}, "finish_reason": "tool_calls"}]
-            elif any("JVM_FILE_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]):
-                names = {item["function"]["name"] for item in body["tools"]}
-                tool = "submit_functions" if "submit_functions" in names else "submit_jvm_build_file"
-                arguments = ({"functions": [{"name": "parse", "reason": "Public parser"}]} if tool == "submit_functions"
-                    else {"recipe_file": "/ws/complete.json"})
-                chunks = [{"delta": {"tool_calls": [{"index": 0, "id": "jvm-file-call",
                     "function": {"name": tool, "arguments": json.dumps(arguments)}}]}, "finish_reason": "tool_calls"}]
             elif any("TRIAGE_FINALIZATION_TEST" in str(m.get("content", "")) for m in body["messages"]):
                 names = {item["function"]["name"] for item in body["tools"]}
@@ -194,11 +188,11 @@ def test_real_session_exchanges_tool_calls_with_its_local_server(tmp_path, model
     # Ambient cloud credentials and proxy settings must not route this session.
     monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://example.com/v1")
-    cfg = LocalModelConfig(base_url=url, family="qwen", reasoning_effort="high", sampling={"temperature": 1.0, "top_k": 20})
+    cfg = LocalModelConfig(base_url=url, context_tokens=16384, family="qwen", reasoning_effort="high", sampling={"temperature": 1.0, "top_k": 20})
     assert "tool calling verified" in check_local(cfg)
-    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+    session = Session(role="seed", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Research the public API.", task_prompt="Submit the report.",
-                      tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
+                      tools=("submit_report",), ctx={"language": "jvm"}, tool_python=Path(sys.executable),
                       local_config=asdict(cfg), timeout_s=30, max_turns=1)
     result = session.run()
     assert result.status == "completed", result.error
@@ -226,11 +220,11 @@ def test_authenticated_local_service_works_without_saving_the_key(tmp_path, mode
         request_json(url, "models")
     assert rejected.value.status == 401
     monkeypatch.setenv("FBV3_LOCAL_API_KEY", credential)
-    cfg = LocalModelConfig(base_url=url)
+    cfg = LocalModelConfig(base_url=url, context_tokens=16384)
     assert "tool calling verified" in check_local(cfg)
-    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+    session = Session(role="seed", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Research the public API.", task_prompt="Submit the report.",
-                      tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
+                      tools=("submit_report",), ctx={"language": "jvm"}, tool_python=Path(sys.executable),
                       local_config=asdict(cfg), timeout_s=30, max_turns=1)
     result = session.run()
     assert result.status == "completed", result.error
@@ -259,7 +253,7 @@ def test_nonterminal_submission_returns_the_real_tool_result_to_the_model(tmp_pa
     session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Map public parser functions.", task_prompt="Submit the map.",
                       tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=4)
     result = session.run()
     assert result.status == "completed", result.error
     assert result.turns == 2
@@ -272,10 +266,10 @@ def test_nonterminal_submission_returns_the_real_tool_result_to_the_model(tmp_pa
 
 def test_rejected_submission_gets_corrected_before_the_session_completes(tmp_path, model_server):
     url, requests = model_server
-    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+    session = Session(role="seed", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Research the public API.", task_prompt="SHORT_REPORT_TEST",
-                      tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+                      tools=("submit_report",), ctx={"language": "jvm"}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=4)
     result = session.run()
     assert result.status == "completed" and result.turns == 2, result.error
     assert (result.out_dir / "report.md").read_text() == RESEARCH
@@ -285,10 +279,10 @@ def test_rejected_submission_gets_corrected_before_the_session_completes(tmp_pat
 
 def test_terminal_role_reserves_turns_and_repairs_rejected_final_submission(tmp_path, model_server):
     url, requests = model_server
-    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+    session = Session(role="seed", backend="local", session_root=tmp_path / "sessions",
         system_prompt="Research the public API.", task_prompt="LOOPING_SUBMISSION_TEST",
-        tools=("submit_functions", "submit_report"), ctx={}, tool_python=Path(sys.executable),
-        local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=8)
+        tools=("submit_functions", "submit_report"), ctx={"language": "jvm"}, tool_python=Path(sys.executable),
+        local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=8)
     result = session.run()
     assert result.status == "completed" and result.turns == 8, result.error
     assert result.usage["local_submission_finalizations"] == 1
@@ -300,33 +294,13 @@ def test_terminal_role_reserves_turns_and_repairs_rejected_final_submission(tmp_
     assert any(json.loads(m["content"]).get("identical_call_count", 0) >= 2 for m in previous)
 
 
-def test_jvm_integrator_can_submit_complete_recipe_during_finalization(tmp_path, model_server):
-    url, requests = model_server
-    value = {"build_sh": "mkdir -p $OUT/project $OUT/harness", "target_class": "fuzz.ParserFuzzer",
-        "harness_path": "fuzz/ParserFuzzer.java", "harness_code": "package fuzz; public class ParserFuzzer {}",
-        "class_path": ["project", "harness"], "project_classes": ["project"],
-        "instrumentation_includes": ["org.example.**"]}
-    (tmp_path / "complete.json").write_text(json.dumps(value))
-    session = Session(role="integrator", backend="local", session_root=tmp_path / "sessions",
-        system_prompt="Integrate the JVM target.", task_prompt="JVM_FILE_SUBMISSION_TEST",
-        tools=("submit_functions", "submit_jvm_build", "submit_jvm_build_file"),
-        ctx={"ws_root": str(tmp_path), "language": "jvm"}, tool_python=Path(sys.executable),
-        local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=8)
-    result = session.run()
-    assert result.status == "completed" and result.turns == 7, result.error
-    assert result.usage["local_submission_finalizations"] == 1
-    assert json.loads((result.out_dir / "jvm-build.json").read_text())["harness_code"] == value["harness_code"]
-    assert {t["function"]["name"] for t in requests[-1]["tools"]} == {"submit_jvm_build", "submit_jvm_build_file"}
-    assert "FBv3 accepted submit_jvm_build_file" in result.final_text
-
-
 def test_triager_can_finish_production_verification_during_finalization(tmp_path, model_server):
     url, requests = model_server
     session = Session(role="triager", backend="local", session_root=tmp_path / "sessions",
         system_prompt="Triage the saved crash.", task_prompt="TRIAGE_FINALIZATION_TEST",
         tools=("submit_functions", "exec", "verify_reproducer", "submit_triage"),
         ctx={"ws_root": str(tmp_path)}, tool_python=Path(sys.executable),
-        local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=8)
+        local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=8)
     result = session.run()
     assert result.status == "completed" and result.turns == 7, result.error
     assert result.usage["local_submission_finalizations"] == 1
@@ -343,7 +317,7 @@ def test_assigned_condition_session_finishes_at_its_accepted_queue_submission(tm
     url, requests = model_server
     (tmp_path / "src").mkdir()
     (tmp_path / "src/a.c").write_text("int parse(int n) {\n return n;\n}\n")
-    manifest = {"source": "protocol-test"}
+    manifest = {**RUNTIME, "source": "protocol-test"}
     ledger = ContextStore(tmp_path, identifier(manifest)); ledger.initialize(manifest)
     context = ledger.add_context({"location": {"file": "a.c", "line": 2}, "condition": "return 4",
         "seed_sha256": "a" * 64, "call_path": [], "citations": ["a.c:1-3"]})
@@ -359,7 +333,7 @@ def test_assigned_condition_session_finishes_at_its_accepted_queue_submission(tm
         tools=("submit_functions", "submit_condition_analysis", "submit_report"),
         ctx={"ws_root": str(tmp_path), "context_identity": ledger.identity, "language": "c",
              "condition_kind": "analyze", "condition_task_id": task_id, "condition_lease_token": assigned["lease_token"]},
-        tool_python=Path(sys.executable), local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=8)
+        tool_python=Path(sys.executable), local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=8)
     result = session.run()
     assert result.status == "completed" and result.turns == 7, result.error
     assert queue.get(task_id)["state"] == "complete"
@@ -376,10 +350,10 @@ def test_assigned_condition_session_finishes_at_its_accepted_queue_submission(tm
 def test_terminal_role_repairs_a_missing_submission_with_a_finite_limit(
         tmp_path, model_server, marker, expected, requests_expected):
     url, requests = model_server
-    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+    session = Session(role="seed", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Research the public API.", task_prompt=marker,
-                      tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=6)
+                      tools=("submit_report",), ctx={"language": "jvm"}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=6)
     result = session.run()
     assert result.status == expected, result.error
     assert len([request for request in requests if request.get("stream")]) == requests_expected
@@ -393,10 +367,10 @@ def test_terminal_role_repairs_a_missing_submission_with_a_finite_limit(
 
 def test_an_oversized_initial_task_fails_before_inference(tmp_path, model_server):
     url, requests = model_server
-    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+    session = Session(role="seed", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Research the public API.", task_prompt="CONTEXT_TEST",
-                      tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+                      tools=("submit_report",), ctx={"language": "jvm"}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=4)
     result = session.run()
     assert result.status == "error" and "increase the server context" in result.error
     assert not requests
@@ -404,10 +378,10 @@ def test_an_oversized_initial_task_fails_before_inference(tmp_path, model_server
 
 def test_large_evidence_can_use_the_context_left_for_a_short_submission(tmp_path, model_server):
     url, requests = model_server
-    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+    session = Session(role="seed", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Research the public API.", task_prompt="NEAR_LIMIT_TEST",
-                      tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+                      tools=("submit_report",), ctx={"language": "jvm"}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=4)
     result = session.run()
     assert result.status == "completed", result.error
     assert (result.out_dir / "report.md").read_text() == RESEARCH
@@ -415,23 +389,21 @@ def test_large_evidence_can_use_the_context_left_for_a_short_submission(tmp_path
     assert 15000 + requests[0]["max_tokens"] <= 16384
 
 
-def test_truncated_adaptive_output_retries_with_more_room_without_repeating_tools(tmp_path, model_server):
+def test_a_nearly_full_context_drops_the_oldest_exchange_and_keeps_the_whole_reply_budget(tmp_path, model_server):
     url, requests = model_server
     session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Map public parser functions.", task_prompt="HISTORY_TEST",
                       tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=4)
     result = session.run()
     assert result.status == "completed" and result.turns == 3, result.error
     records = [json.loads(line) for line in (result.out_dir / "functions.jsonl").read_text().splitlines()]
     assert [item["name"] for item in records] == ["parse", "parse2"]
-    assert len(requests) == 4 and 2048 <= requests[2]["max_tokens"] < 4096
-    assert requests[3]["max_tokens"] == 4096
-    assert result.usage["local_completed_requests"] == 4
-    assert result.usage["local_output_budget_reductions"] == 1
+    assert [request["max_tokens"] for request in requests] == [8192] * 3
+    assert result.usage["local_completed_requests"] == 3
     assert result.usage["local_history_exchanges_dropped"] == 1
-    assert result.usage["local_truncated_response_retries"] == 1
-    assert result.usage["local_truncated_responses"] == 1
+    assert "local_output_budget_reductions" not in result.usage
+    assert "local_truncated_responses" not in result.usage
 
 
 def test_server_context_overflow_keeps_the_latest_complete_tool_exchange(tmp_path, model_server):
@@ -439,7 +411,7 @@ def test_server_context_overflow_keeps_the_latest_complete_tool_exchange(tmp_pat
     session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Map public parser functions.", task_prompt="HISTORY_TEST SERVER_CONTEXT_TEST",
                       tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=4)
     result = session.run()
     assert result.status == "completed" and result.turns == 3, result.error
     records = [json.loads(line) for line in (result.out_dir / "functions.jsonl").read_text().splitlines()]
@@ -459,7 +431,7 @@ def test_failed_server_context_recovery_still_records_the_retry(tmp_path, model_
     session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Map public parser functions.", task_prompt="HISTORY_TEST FAILED_SERVER_CONTEXT_TEST",
                       tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=6)
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=6)
     result = session.run()
     assert result.status == "error" and "latest tool exchange as too large" in result.error
     assert len(requests) == 4 and result.usage["local_completed_requests"] == 2
@@ -474,7 +446,7 @@ def test_truncated_tool_call_is_repaired_without_executing_partial_arguments(tmp
     session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Map public parser functions.", task_prompt="TRUNCATED_CALL_TEST",
                       tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=4)
     result = session.run()
     assert result.status == "completed", result.error
     records = [json.loads(line) for line in (result.out_dir / "functions.jsonl").read_text().splitlines()]
@@ -491,7 +463,7 @@ def test_failed_truncation_repair_retains_actual_response_and_attempt_counts(tmp
     session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Map public parser functions.", task_prompt="REPEATED_TRUNCATION_TEST",
                       tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=6)
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=6)
     result = session.run()
     assert result.status == "error" and "repeatedly exceeded max_output_tokens" in result.error
     assert len(requests) == result.usage["local_completed_requests"] == 3
@@ -532,10 +504,10 @@ def test_local_preflight_never_probes_cloud_logins(tmp_path, model_server, monke
 
 def test_local_provider_refusal_is_preserved_and_stops_the_session(tmp_path, model_server):
     url, requests = model_server
-    session = Session(role="researcher", backend="local", session_root=tmp_path / "sessions",
+    session = Session(role="seed", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Research the public API.", task_prompt="REFUSAL_TEST",
-                      tools=("submit_report",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+                      tools=("submit_report",), ctx={"language": "jvm"}, tool_python=Path(sys.executable),
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=4)
     result = session.run()
     assert result.usage["local_completed_requests"] == 1
     assert result.status == "content_filtered"
@@ -577,7 +549,7 @@ def test_large_real_function_submission_is_retained_and_the_model_can_continue(t
     session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Map public parser functions.", task_prompt="LARGE_INDEX_TEST",
                       tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
-                      local_config=asdict(LocalModelConfig(base_url=url)), timeout_s=30, max_turns=4)
+                      local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=4)
     result = session.run()
     assert result.status == "completed" and result.turns == 2, result.error
     assert len((result.out_dir / "functions.jsonl").read_text().splitlines()) == 500
@@ -601,3 +573,41 @@ def test_local_tool_result_storage_rejects_a_workspace_symlink(tmp_path):
     with pytest.raises(RuntimeError, match="leaves the session"):
         bounded_tool_result(json.dumps({"stdout": "output" * 10000}), session, 16384, 4096)
     assert not list(outside.iterdir())
+
+
+def test_a_continued_local_chat_sends_the_earlier_exchanges_and_the_new_task(tmp_path, model_server):
+    from fbv3.runtime.session import Conversation
+    url, requests = model_server
+    chat = Conversation()
+
+    def run(task):
+        return Session(role="seed", backend="local", session_root=tmp_path / "sessions",
+                       system_prompt="Research the public API.", task_prompt=task, tools=("submit_report",), ctx={"language": "jvm"},
+                       tool_python=Path(sys.executable), local_config=asdict(LocalModelConfig(base_url=url, context_tokens=16384)),
+                       timeout_s=30, max_turns=2, conversation=chat).run()
+
+    first, second = run("FIRST TASK"), run("SECOND TASK")
+    assert first.ok and second.ok and first.session_dir != second.session_dir
+    sent = [r for r in requests if r.get("stream")][-1]["messages"]
+    assert [m["role"] for m in sent[:5]] == ["system", "user", "assistant", "tool", "user"]
+    assert "FIRST TASK" in sent[1]["content"] and "SECOND TASK" in sent[4]["content"]
+
+
+def test_dropping_history_keeps_the_first_and_the_current_task():
+    from fbv3.runtime.local_worker import TASK, without_oldest_exchange
+    turn = lambda n: [{"role": "assistant", "content": n}, {"role": "tool", "content": n}]
+    task = lambda text: {"role": "user", "name": TASK, "content": text}
+    messages = [{"role": "system"}, task("first"), *turn("a"), task("second"), *turn("b"), *turn("c")]
+    once = without_oldest_exchange(messages)
+    assert once == [{"role": "system"}, task("first"), task("second"), *turn("b"), *turn("c")]
+    twice = without_oldest_exchange(once)
+    assert twice == [{"role": "system"}, task("first"), task("second"), *turn("c")]
+    assert without_oldest_exchange(twice) is None
+
+
+def test_a_tool_call_left_unanswered_is_closed_before_the_chat_continues(tmp_path):
+    from fbv3.runtime.local_worker import load_history
+    saved = tmp_path / "messages.json"
+    saved.write_text(json.dumps([{"role": "system"}, {"role": "user"}, {"role": "assistant", "tool_calls": [
+        {"id": "x", "function": {"name": "exec"}}]}]))
+    assert load_history(saved)[-1]["tool_call_id"] == "x"

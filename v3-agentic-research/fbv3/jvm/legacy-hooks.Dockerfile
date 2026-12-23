@@ -18,12 +18,12 @@ RUN mkdir -p /source && curl -fLSs --retry 3 \
     && cd /source && patch -p1 < /tmp/coverage-counters.patch \
     && patch -p1 < /tmp/legacy-hooks.patch \
     && cp src/main/java/com/code_intelligence/jazzer/jazzer_shade_rules.jarjar src/main/java/com/code_intelligence/jazzer/instrumentor/fbv3-legacy-shade.jarjar \
-    && bazelisk --batch --output_user_root=/tmp/bazel --host_jvm_args=-Xmx1536m \
+    && bazelisk --batch --output_user_root=/root/bazel --host_jvm_args=-Xmx1536m \
        --host_jvm_args=-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts \
        build --jobs=2 --local_cpu_resources=2 --local_ram_resources=3072 --worker_max_instances=1 \
        //src/main/java/com/code_intelligence/jazzer/instrumentor:fbv3_legacy_hooks_shaded \
     && cp bazel-bin/src/main/java/com/code_intelligence/jazzer/instrumentor/fbv3_legacy_hooks_shaded.jar /tmp/fbv3-legacy-hooks.jar \
-    && cd / && rm -rf /source /tmp/bazel /tmp/source.tar.gz /tmp/coverage-counters.patch /tmp/legacy-hooks.patch
+    && cd / && rm -rf /source /root/bazel /tmp/source.tar.gz /tmp/coverage-counters.patch /tmp/legacy-hooks.patch
 
 
 FROM ${BASE_IMAGE}

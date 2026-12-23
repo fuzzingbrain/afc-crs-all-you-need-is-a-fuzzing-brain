@@ -58,11 +58,10 @@ def apply(task) -> None:
         return
     task.resource_profile = "small"
     caps = {
-        "integrate": {"build_memory_mb": 1024, "build_cpus": 1.0},
         "harness": {"parallelism": 1, "smoke_parallelism": 1, "build_memory_mb": 1024, "build_cpus": 1.0},
         "lg_discovery": {"max_lgs": 1},
         "limits": {"ws_memory_mb": 768, "ws_cpus": 1.0, "ws_pids": 512},
-        "directed": {"lg_parallelism": 1, "fuzzer_memory_mb": 768, "fuzzer_cpus": 1.0, "rss_limit_mb": 512,
+        "directed": {"parallelism": 1, "fuzzer_memory_mb": 768, "fuzzer_cpus": 1.0, "rss_limit_mb": 512,
             "global_fork": 1, "finder_slots": 1, "verifier_slots": 1,
             "poc_slots": 1, "fp_seed_slots": 1},
         "triage": {"memory_mb": 1024, "cpus": 1.0},

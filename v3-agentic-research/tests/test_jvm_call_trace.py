@@ -35,7 +35,7 @@ def test_constructor_observation_requires_a_real_void_returning_compiled_entry()
 
 
 def test_call_trace_keeps_lossless_surrogates_and_requires_complete_receipt(tmp_path):
-    plan = {"methods": [{"method": "p.C.m(Ljava/lang/String;)V", "argument_count": 1}]}
+    plan = {"format": trace.FORMAT, "methods": [{"method": "p.C.m(Ljava/lang/String;)V", "argument_count": 1}]}
     enc = lambda data: base64.b64encode(data).decode()
     argument = "string_utf16be|1|1|" + enc(b"java.lang.String") + "|" + enc(b"\xd8\x00")
     lines = ["H\t" + trace.FORMAT + "\t" + trace.key(plan),

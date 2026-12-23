@@ -102,8 +102,7 @@ def coverage_features(raw: bytes, evidence: dict, input_sha256: str, *, branch_c
     if digest(raw) != evidence["export_sha256"]:
         raise ValueError("saved context coverage was modified")
     data = json.loads(raw)
-    version = evidence.get("summary_version", 1)
-    summary = summarize(data, version=version)
+    summary = summarize(data)
     if data.get("type") != "llvm.coverage.json.export" or summary != {
             "features": evidence["features"], "lines": evidence["lines"]}:
         raise ValueError("saved context coverage summary does not match its LLVM export")
@@ -111,7 +110,7 @@ def coverage_features(raw: bytes, evidence: dict, input_sha256: str, *, branch_c
         observed = branch_observation(data, location, goal)
         if expected is not None and observed["count"] != expected:
             raise ValueError("saved target branch count does not match its LLVM export")
-    return (summary if version == 2 else summarize(data, version=2))["features"]
+    return summary["features"]
 
 
 def verify_coverage_export(path: Path, evidence: dict, input_sha256: str, *, branch_checks=()) -> list[str]:
@@ -131,9 +130,7 @@ def witness_ids(body: dict, field="reach_witnesses") -> list[str]:
 
 def witness_references(db, field="reach_witnesses") -> dict[str, str]:
     references = {}
-    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    rows = list(db.execute("SELECT seed,body FROM exploration_attempts")) if "exploration_attempts" in tables else []
-    for seed, text in rows:
+    for seed, text in db.execute("SELECT seed,body FROM exploration_attempts"):
         for key in witness_ids(json.loads(text), field):
             if key in references and references[key] != seed:
                 raise ValueError(field + " witness references different inputs")
@@ -148,11 +145,8 @@ def witness_references(db, field="reach_witnesses") -> dict[str, str]:
 
 
 def mutation_execution_references(db) -> list[dict]:
-    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     values = []
     for table in ("attempts", "attempt_errors"):
-        if table not in tables:
-            continue
         for mutator, text in db.execute("SELECT mutator,result FROM " + table):
             result = json.loads(text)
             if not isinstance(result, dict) or "execution_witness" not in result:
@@ -180,10 +174,8 @@ def verify_mutation_executions(root: Path, manifest: dict, references: list[dict
 
 
 def verify_execution_identity(value: dict, manifest: dict, prefix: str) -> None:
-    expected = {"binary_sha256":manifest.get(prefix + "_sha256")}
-    if isinstance(value,dict) and "runtime_sha256" in value:
-        expected["runtime_sha256"] = manifest.get(prefix + "_runtime_sha256")
-    if value != expected or not expected["binary_sha256"]:
+    expected = {"binary_sha256":manifest.get(prefix + "_sha256"), "runtime_sha256":manifest.get(prefix + "_runtime_sha256")}
+    if value != expected or not all(expected.values()):
         raise ValueError("saved " + prefix + " execution identity does not match its context")
 
 
@@ -201,15 +193,14 @@ def _mutator_status(trials: int, gains: int, failures: int) -> str:
 def verify_ledger(db, manifest=None) -> dict:
     """Validate content-addressed definitions before they can be restored or cited."""
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    if not {"seeds", "contexts", "mutators", "attempts"}.issubset(tables):
+    if not {"seeds", "features", "contexts", "mutators", "attempts", "attempt_errors", "exploration_attempts",
+            "condition_tasks", "condition_resolutions", "condition_observations"}.issubset(tables):
         raise ValueError("saved context evidence is missing required tables")
     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("saved context evidence has broken references")
     if manifest is not None:
         for text, in db.execute("SELECT evidence FROM seeds"):
-            evidence = json.loads(text)
-            if "runtime" in evidence:
-                verify_execution_identity(evidence["runtime"],manifest,"coverage")
+            verify_execution_identity(json.loads(text).get("runtime"),manifest,"coverage")
     witness_references(db)
     witness_references(db, "execution_witnesses")
     contexts = {key: checked_definition(body,key,"context definition")
@@ -239,8 +230,6 @@ def verify_ledger(db, manifest=None) -> dict:
                 or mutator_codes[previous] == mutator_codes[key]):
             raise ValueError("saved mutator replacement has invalid provenance")
     for table in ("attempts", "attempt_errors"):
-        if table not in tables:
-            continue
         for mutator, parent, text in db.execute("SELECT mutator,parent,result FROM " + table):
             result = json.loads(text)
             if not isinstance(result, dict):
@@ -354,13 +343,12 @@ class ContextStore:
             self._initialize_schema(db)
 
     @staticmethod
-    def _initialize_schema(db, *, rebuild_features: bool = True) -> None:
+    def _initialize_schema(db) -> None:
         db.executescript("""
                 CREATE TABLE IF NOT EXISTS seeds(hash TEXT PRIMARY KEY, size INTEGER NOT NULL,
                     evidence TEXT NOT NULL, measured REAL NOT NULL);
                 CREATE INDEX IF NOT EXISTS seeds_by_measurement ON seeds(measured DESC);
                 CREATE TABLE IF NOT EXISTS features(feature TEXT PRIMARY KEY) WITHOUT ROWID;
-                CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS contexts(id TEXT PRIMARY KEY, body TEXT NOT NULL, created REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS mutators(id TEXT PRIMARY KEY, context_id TEXT NOT NULL REFERENCES contexts(id),
                     body TEXT NOT NULL, status TEXT NOT NULL, trials INTEGER NOT NULL DEFAULT 0,
@@ -378,53 +366,17 @@ class ContextStore:
         """)
         from fbv3.directed.conditions import initialize as initialize_conditions
         initialize_conditions(db)
-        if rebuild_features and db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v1'").fetchone() is None:
-            db.execute("DELETE FROM metadata WHERE key='feature_index_v2'")
-            for row in db.execute("SELECT evidence FROM seeds"):
-                db.executemany("INSERT OR IGNORE INTO features VALUES (?)",
-                               ((feature,) for feature in json.loads(row[0])["features"]))
-            db.execute("INSERT INTO metadata VALUES ('feature_index_v1','complete')")
 
-    def _upgrade_feature_index(self, db) -> None:
-        """Index old LLVM exports before attributing any version-2 novelty."""
-        if db.execute("SELECT 1 FROM metadata WHERE key='feature_index_v2'").fetchone():
-            return
-        db.execute("DELETE FROM features")
-        for sha, text in db.execute("SELECT hash,evidence FROM seeds"):
-            features = verify_coverage_export(self.root / "exports" / (sha + ".json.gz"), json.loads(text), sha)
-            db.executemany("INSERT OR IGNORE INTO features VALUES (?)", ((feature,) for feature in features))
-        db.execute("INSERT INTO metadata VALUES ('feature_index_v2','complete')")
-
-    def restore_from(self, workspace: Path, *, previous_identity: str = "", manifest: dict | None = None,
-                     deadline=None, stopped=None) -> bool:
-        """Copy checked evidence, including a verified v1 runtime migration."""
+    def restore_from(self, workspace: Path, *, deadline=None, stopped=None) -> bool:
+        """Copy the checked evidence of the same source, harness and runtime."""
         from fbv3.budget import remaining_timeout
-        previous = ContextStore(workspace, previous_identity or self.identity)
+        previous = ContextStore(workspace, self.identity)
         if self.root.exists() or not previous.path.is_file():
             return False
         remaining_timeout(1, deadline, stopped)
         original_manifest = previous.manifest()
-        target_manifest = original_manifest if manifest is None else manifest
-        if digest(canonical(target_manifest).encode()) != self.identity:
+        if digest(canonical(original_manifest).encode()) != self.identity:
             raise ValueError("restored context manifest does not match its identity")
-        if previous.identity != self.identity:
-            # The only supported identity migration adds complete runtime
-            # bundle hashes. Never relabel evidence from another source,
-            # harness, sanitizer, or executable.
-            legacy = {k:v for k,v in target_manifest.items()
-                      if k not in ("sanitizer_runtime_sha256", "coverage_runtime_sha256")}
-            legacy["format"] = "fbv3-context-v1"
-            if target_manifest.get("format") != "fbv3-context-v2" or legacy != original_manifest:
-                raise ValueError("unsupported context identity migration")
-            from fbv3.fuzz.runtime_identity import compatible
-            current = self.root.parents[2]
-            for kind, prefix in (("address", "sanitizer"), ("coverage", "coverage")):
-                remaining_timeout(1, deadline, stopped)
-                runtime = current / "out" / kind
-                expected = target_manifest.get(prefix + "_runtime_sha256")
-                if (not expected or compatible(Path(workspace), runtime, kind, target_manifest["binary"], deadline=deadline) != expected
-                        or file_digest(runtime / target_manifest["binary"]) != target_manifest[prefix + "_sha256"]):
-                    return False
         self.root.parent.mkdir(parents=True, exist_ok=True)
         staging = self.root.parent / (".restore-" + uuid.uuid4().hex)
         staging.mkdir()
@@ -439,18 +391,14 @@ class ContextStore:
                     witnesses = witness_references(dst)
                     executions = witness_references(dst, "execution_witnesses")
                     mutation_executions = mutation_execution_references(dst)
-                    self._initialize_schema(dst, rebuild_features=False)
                     children = {json.loads(row[0]).get("child_sha256", "") for row in
                                 dst.execute("SELECT result FROM attempts")}
                     children.update(json.loads(row[0]).get("child_sha256", "") for row in
                                     dst.execute("SELECT result FROM attempt_errors"))
                     restored_seeds = set()
-                    # Rebuild the derived index while checking the exports we
-                    # must already read. A resumed worker must not repeat this
-                    # whole pass during its first new seed measurement.
+                    # The feature index is derived: take it from the checked exports.
                     with dst:
                         dst.execute("DELETE FROM features")
-                        dst.execute("DELETE FROM metadata WHERE key IN ('feature_index_v1','feature_index_v2')")
                         for sha, evidence in dst.execute("SELECT hash,evidence FROM seeds"):
                             remaining_timeout(1, deadline, stopped)
                             source = previous.input_path(sha)
@@ -466,8 +414,6 @@ class ContextStore:
                             remaining_timeout(1, deadline, stopped)
                             dst.executemany("INSERT OR IGNORE INTO features VALUES (?)", ((feature,) for feature in features))
                             restored_seeds.add(sha)
-                        dst.executemany("INSERT INTO metadata VALUES (?, 'complete')",
-                                        ((key,) for key in ('feature_index_v1','feature_index_v2')))
             for sha in children - {""} - restored_seeds:
                 source = previous.input_path(sha)
                 copied_input = staging / "inputs" / sha
@@ -483,9 +429,9 @@ class ContextStore:
                 copy_execution(previous.root / "execution-witnesses", staging / "execution-witnesses", key,
                     input_path=staging / "inputs" / seed, manifest=original_manifest, deadline=deadline, stopped=stopped)
             verify_mutation_executions(staging, original_manifest, mutation_executions, deadline=deadline, stopped=stopped)
-            atomic_text(staging / "manifest.json", canonical(target_manifest) + "\n")
+            atomic_text(staging / "manifest.json", canonical(original_manifest) + "\n")
             atomic_text(staging / "restored_from.json", canonical({"workspace": str(workspace),
-                "identity": previous.identity, "restored_identity": self.identity}) + "\n")
+                "identity": self.identity}) + "\n")
             remaining_timeout(1, deadline, stopped)
             staging.rename(self.root)
             return True
@@ -535,8 +481,7 @@ class ContextStore:
             raise ValueError("coverage evidence belongs to a different input")
         if digest(raw) != measurement["evidence"]["export_sha256"]:
             raise ValueError("coverage export digest mismatch")
-        if "runtime" in measurement["evidence"]:
-            verify_execution_identity(measurement["evidence"]["runtime"],self.manifest(),"coverage")
+        verify_execution_identity(measurement["evidence"].get("runtime"),self.manifest(),"coverage")
         features = coverage_features(raw, measurement["evidence"], sha)
         from fbv3.locks import file_lock
         with file_lock(self.root / ".seed-write.lock", "save seed evidence", wait_s=30):
@@ -546,7 +491,6 @@ class ContextStore:
             with gzip.open(export, "wb") as out:
                 out.write(raw)
             with self.connect() as db:
-                self._upgrade_feature_index(db)
                 db.execute("INSERT INTO seeds VALUES (?,?,?,?)",
                            (sha, len(data), canonical(measurement["evidence"]), time.time()))
                 before = db.total_changes
@@ -659,15 +603,8 @@ class ContextStore:
             if limit is not None:
                 suffix = " LIMIT ?"
                 parameters.append(max(1, min(1000, int(limit))))
-            try:
-                rows = db.execute(query + " ORDER BY trials + (SELECT COUNT(*) FROM attempt_errors e WHERE e.mutator=mutators.id),"
-                                  " gains DESC,created,id" + suffix, parameters).fetchall()
-            except sqlite3.OperationalError as exc:
-                if "no such table: attempt_errors" not in str(exc).lower():
-                    raise
-                # A historical ledger can be read before resume/export adds
-                # the retry table. Reading it must not mutate that evidence.
-                rows = db.execute(query + " ORDER BY trials,gains DESC,created,id" + suffix, parameters).fetchall()
+            rows = db.execute(query + " ORDER BY trials + (SELECT COUNT(*) FROM attempt_errors e WHERE e.mutator=mutators.id),"
+                              " gains DESC,created,id" + suffix, parameters).fetchall()
         return rows
 
     def mutator_candidates(self) -> list[dict]:
@@ -715,18 +652,17 @@ class ContextStore:
                             and (result["exit_code"] == 0 or result.get("crashed") is True)):
                         manifest = self.manifest() if manifest is None else manifest
                         verify_execution_identity(result["sanitizer_runtime"],manifest,"sanitizer")
-                        if manifest.get("sanitizer_runtime_sha256"):
-                            witness = result.get("execution_witness")
-                            if not witness:
-                                continue
-                            actual = self.execution_witness(witness,child)
-                            if (actual.get("identity_unchanged") is not True
-                                    or actual.get("execution_complete") is not True
-                                    or actual.get("mutator_id") != key
-                                    or actual.get("exit_code") != result["exit_code"]
-                                    or actual.get("crash_class") != result.get("crash_class")
-                                    or actual.get("crashed") is not bool(result.get("crashed"))):
-                                raise ValueError("saved mutator repair does not match its execution witness")
+                        witness = result.get("execution_witness")
+                        if not witness:
+                            continue
+                        actual = self.execution_witness(witness,child)
+                        if (actual.get("identity_unchanged") is not True
+                                or actual.get("execution_complete") is not True
+                                or actual.get("mutator_id") != key
+                                or actual.get("exit_code") != result["exit_code"]
+                                or actual.get("crash_class") != result.get("crash_class")
+                                or actual.get("crashed") is not bool(result.get("crashed"))):
+                            raise ValueError("saved mutator repair does not match its execution witness")
                         excluded.add(previous)
                         break
             rows = db.execute("SELECT id,context_id,body,trials,gains,failures FROM mutators "
@@ -946,8 +882,6 @@ class ContextStore:
                 witnesses = witness_references(target)
                 executions = witness_references(target, "execution_witnesses")
                 mutation_executions = mutation_execution_references(target)
-                with target:
-                    self._initialize_schema(target)
                 contexts = target.execute("SELECT body FROM contexts").fetchall()
                 attempts = target.execute("SELECT parent,result FROM attempts UNION ALL SELECT parent,result FROM attempt_errors").fetchall()
                 selected = {json.loads(body).get("seed_sha256", "") for body, in contexts}
@@ -994,8 +928,7 @@ class ContextStore:
         provenance_path = self.root / "restored_from.json"
         if provenance_path.is_file():
             provenance = json.loads(provenance_path.read_text())
-            if (provenance.get("restored_identity", provenance.get("identity")) != self.identity
-                    or not re.fullmatch(r"[0-9a-f]{64}", str(provenance.get("identity", "")))):
+            if provenance.get("identity") != self.identity:
                 raise ValueError("context restoration provenance has a different identity")
             atomic_text(destination / "restored_from.json", canonical(provenance) + "\n")
         result = {**summary, "included_inputs": copied, "included_exports": exports,
@@ -1017,6 +950,4 @@ class ContextStore:
         counts["infrastructure_errors"] = db.execute("SELECT COUNT(*) FROM attempt_errors").fetchone()[0]
         counts["retry_exhausted"] = db.execute("SELECT COUNT(*) FROM (SELECT mutator,parent FROM attempt_errors "
             "GROUP BY mutator,parent HAVING COUNT(*)>=?)", (INFRASTRUCTURE_RETRIES,)).fetchone()[0]
-        counts["feature_summary_version"] = (2 if db.execute(
-            "SELECT 1 FROM metadata WHERE key='feature_index_v2'").fetchone() else 1)
         return {"identity": self.identity, **counts}

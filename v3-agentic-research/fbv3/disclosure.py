@@ -268,7 +268,7 @@ def update(run_dir: Path, finding_id: str, changes: dict, *, patch: Path | None 
             archive_superseded_verification(rec, dest, _read(root / "results/environment/manifest.json"), previous=previous_record)
             rec["disclosure_updated_at_ns"] = updated_at
             rec["disclosure_fields_updated_at_ns"] = times
-            store.set_triage(rec["id"], rec["lg"], rec["status"], rec)
+            store.set_triage(rec["id"], rec["harness"], rec["status"], rec)
             write_finding(dest, rec, crash, _read(root / "results/environment/manifest.json"))
             store.emit("disclosure_updated", finding_id=finding_id, fields=sorted(changes), patch=patch is not None)
             refresh_report(store, root)

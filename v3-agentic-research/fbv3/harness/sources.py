@@ -3,8 +3,18 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from pathlib import Path
+
+
+PART_SUFFIXES = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inc", ".java")
+
+
+def is_part(name: str, main: str) -> bool:
+    """A further file of the harness ``main``: its name keeps it apart from the project and other harnesses."""
+    return Path(name).suffix in PART_SUFFIXES and re.fullmatch(
+        re.escape(Path(main).stem) + r"_part_\w+\.\w+", name, re.ASCII) is not None
 
 
 def source_layout(sources, root: Path | None = None) -> dict[str, Path]:
@@ -18,10 +28,6 @@ def source_layout(sources, root: Path | None = None) -> dict[str, Path]:
             raise ValueError(f"harness source {path} is outside harness_root {base}")
         result[path.relative_to(base).as_posix()] = path
     return result
-
-
-def saved_sources(root: Path) -> list[Path]:
-    return sorted(path for path in root.rglob("*") if path.is_file())
 
 
 def copy_sources(sources, destination: Path, root: Path | None = None) -> dict[str, Path]:

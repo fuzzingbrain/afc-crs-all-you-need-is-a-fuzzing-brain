@@ -21,7 +21,7 @@ def test_source_links_never_invent_a_forge_from_an_unrecognized_remote(remote):
 
 
 def test_short_or_missing_source_revision_has_no_commit_permalink():
-    assert source_web_links({"source_repository": "owner/library", "source_commit": "main"}) == {
+    assert source_web_links({"source_repository_url": "https://github.com/owner/library.git", "source_commit": "main"}) == {
         "repository": "https://github.com/owner/library"}
 
 

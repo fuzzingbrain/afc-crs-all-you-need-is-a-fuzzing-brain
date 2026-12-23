@@ -5,8 +5,6 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
-from fbv3.fuzz.coverage import function_aliases
-
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
 MAX_FUNCTIONS = 4096
@@ -29,7 +27,7 @@ class SourceCalls:
         self.rows = {identity(row): row for row in rows}
         self.aliases = defaultdict(list)
         for key, row in self.rows.items():
-            for alias in function_aliases(row.name):
+            for alias in row.aliases:
                 self.aliases[alias].append(key)
         self.read_source = read_source
         self.sources = {}
@@ -80,7 +78,7 @@ class SourceCalls:
         row = self.rows[key]
         body = self.body(key)
         opening = body.find("{")
-        own = function_aliases(row.name)
+        own = row.aliases
         line, previous = row.start_line, 0
         for match in CALL.finditer(body):
             line += body.count("\n", previous, match.start())

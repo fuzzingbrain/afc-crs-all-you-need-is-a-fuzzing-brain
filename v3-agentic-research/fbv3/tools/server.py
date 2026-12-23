@@ -35,6 +35,8 @@ from fbv3.files import atomic_text  # noqa: E402
 from fbv3.sandbox import docker  # noqa: E402
 
 OUTPUT_CAP = 20000
+RUN_TIMEOUT_S = 60  # one input on the fuzz target
+PROBE_TIMEOUT_S = 240  # one input under gdb
 SAN_MARKERS = ("ERROR: AddressSanitizer", "ERROR: MemorySanitizer", "WARNING: MemorySanitizer",
                "ERROR: LeakSanitizer", "runtime error:", "ERROR: libFuzzer: deadly signal",
                "SUMMARY: UndefinedBehaviorSanitizer", "ERROR: libFuzzer: out-of-memory")
@@ -166,46 +168,6 @@ class ImpactChecks(BaseModel):
     feasibility: ReviewCheck
 
 
-SourceCitation = Annotated[str, Field(pattern=r"^[^\r\n]+:[1-9]\d*(?:-[1-9]\d*)?$",
-    description="Exact source file:line or file:start-end; no parenthetical explanation. Ranges are limited to 100 lines.")]
-
-
-class JvmExpectedException(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
-    exception: str = Field(pattern=r"^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$",
-                           description="Specific exception class named by the public rejection contract.")
-    reason: str = Field(min_length=1)
-    citations: list[SourceCitation] = Field(min_length=1, max_length=128)
-
-
-class JvmForbiddenBytes(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    kind: Literal["forbidden_bytes"]
-    value_base64: str = Field(min_length=4, max_length=344, description="Canonical Base64 of 1..256 bytes forbidden by the public output contract.")
-    ascii_case_insensitive: bool
-
-
-class JvmIntegerRange(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    kind: Literal["integer_range"]
-    minimum: int = Field(ge=-(1 << 63), le=(1 << 63) - 1)
-    maximum: int = Field(ge=-(1 << 63), le=(1 << 63) - 1)
-
-
-class JvmAllowedIntegers(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    kind: Literal["allowed_integers"]
-    values: list[Annotated[int, Field(ge=-(1 << 63), le=(1 << 63) - 1)]] = Field(min_length=1, max_length=64)
-
-
-class JvmSemanticProperty(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
-    id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
-    description: str = Field(min_length=1, max_length=2048)
-    citations: list[SourceCitation] = Field(min_length=1, max_length=16)
-    check: Annotated[JvmForbiddenBytes | JvmIntegerRange | JvmAllowedIntegers, Field(discriminator="kind")]
-
-
 class ProductionFileOracle(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: Literal["file_created"]
@@ -227,14 +189,6 @@ class ProductionCodeExecutionOracle(BaseModel):
     kind: Literal["code_execution_file"]
     path: str = Field(min_length=1, description="Fresh file created by the injected code, relative to FBV3_OUTPUT.")
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the expected file contents.")
-
-
-class ProductionPropertyOracle(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    kind: Literal["property_output"]
-    property_id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$", description="The exact semantic property from the original JVM finding.")
-    path: str = Field(min_length=1, description="Fresh file containing the actual public API output, relative to FBV3_OUTPUT.")
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="SHA-256 of the exact observed output bytes.")
 
 
 class LogicGroupSubmission(BaseModel):
@@ -325,14 +279,12 @@ def recorded(fn):
 
 
 def _workdir() -> str:
-    return "/ws/sessions/" + _sdir().name + "/work"
+    return CTX.get("container_workdir") or "/ws/sessions/" + _sdir().name + "/work"
 
 
-def _env_run() -> dict:
-    env = {"ASAN_OPTIONS": RUN_ASAN, "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1",
+def _env_run(detect_leaks: bool = False) -> dict:
+    env = {"ASAN_OPTIONS": RUN_ASAN.replace("detect_leaks=0", "detect_leaks=1") if detect_leaks else RUN_ASAN, "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1",
            "MSAN_OPTIONS": "halt_on_error=1:print_stats=0"}
-    if (_ws_root() / "out" / "llvm" / "llvm-symbolizer").is_file():
-        env["ASAN_SYMBOLIZER_PATH"] = env["MSAN_SYMBOLIZER_PATH"] = "/ws/out/llvm/llvm-symbolizer"
     return env
 
 
@@ -346,7 +298,8 @@ def _tool_timeout(limit: int) -> int:
 
 def _dexec(argv: list[str], *, timeout: int, env: dict | None = None, workdir: str = "", stdin: bytes | None = None) -> dict:
     timeout = _tool_timeout(timeout)
-    cmd = ["docker", "exec", *(["-i"] if stdin is not None else []), "-u", docker.uid_gid(), "-w", workdir or _workdir()]
+    cmd = ["docker", "exec", *(["-i"] if stdin is not None else []), "-u", CTX.get("container_user") or docker.uid_gid(),
+           "-w", workdir or _workdir()]
     for k, v in (env or {}).items():
         cmd += ["-e", f"{k}={v}"]
     cmd += [CTX["container"], "timeout", "--kill-after=2s", f"{max(1, timeout - 3)}s", *argv]
@@ -441,10 +394,7 @@ def _target_bin() -> str:
     """The fuzz target this session runs inputs on (container path)."""
     if CTX.get("target_bin"):
         return CTX["target_bin"]
-    last = _last_build()
-    if last and last.get("ok"):
-        return last["binary_container"]
-    raise RuntimeError("there is no built fuzz target yet: call build_harness first")
+    raise RuntimeError("this session has no built fuzz target")
 
 
 def _single_input_argv(binary: str, cinput: str, timeout: int = 0) -> list[str]:
@@ -457,11 +407,10 @@ def _single_input_argv(binary: str, cinput: str, timeout: int = 0) -> list[str]:
     return [binary, "-runs=1", *([f"-timeout={max(5, timeout - 10)}"] if timeout else []), cinput]
 
 
-def _run_input(cinput: str, binary: str | None = None, timeout: int = 0, *,
-               keep_crash: bool = True, retain_output: bool = False) -> dict:
-    timeout = timeout or int(CTX.get("run_timeout_s", 60))
-    res = _dexec(_single_input_argv(binary or _target_bin(), cinput, timeout),
-                 timeout=timeout, env=_env_run())
+def _run_input(cinput: str, binary: str | None = None, *,
+               keep_crash: bool = True, retain_output: bool = False, detect_leaks: bool = False) -> dict:
+    res = _dexec(_single_input_argv(binary or _target_bin(), cinput, RUN_TIMEOUT_S),
+                 timeout=RUN_TIMEOUT_S, env=_env_run(detect_leaks))
     output = res["stderr"] + res["stdout"]
     # A fatal signal counts even with nothing printed: a stack overflow that
     # faults inside the sanitizer runtime kills the process before any handler
@@ -475,6 +424,10 @@ def _run_input(cinput: str, binary: str | None = None, timeout: int = 0, *,
         out["note"] = (f"the process died on a fatal signal (exit {res['exit_code']}) without printing a "
                        "sanitizer report, which is what a stack overflow does when the fault lands inside "
                        "the sanitizer's own code. It is a crash; there is no stack trace to read.")
+    if not crashed and "libFuzzer: timeout" in output:
+        out["hung"] = True
+        out["note"] = ("the target did not finish this input before the fuzzer's own time limit and was stopped. "
+                       "It is no sanitizer crash and no clean run either; the stack shows where it was.")
     if crashed:
         sig = sigmod.compute_signature(output, harness_names=CTX.get("harness_names") or [],
                                        exit_code=res["exit_code"])
@@ -525,11 +478,11 @@ def _resolve_input(input_path: str, generator_code: str, label: str) -> tuple[st
 
 @recorded
 def exec(command: str, timeout_s: int = 120) -> dict:  # noqa: A001 -- the tool is called exec
-    """Run a shell command (bash -lc) in the workspace container; cwd is your session work dir.
+    """Run a shell command (bash -lc) in your container, in your working directory.
 
-    The container sees /ws (this workspace) and /src (the project source, read-only). Use it to read
-    code (rg, sed -n, grep), inspect binaries, run python3, gdb, llvm-cov. No network. Output is capped
-    at 20k characters.
+    Your instructions say what the container holds. Use it to read code (rg, sed -n, grep) and run the
+    tools that are there. A command is stopped after timeout_s seconds (at most 900). Output is capped at
+    20k characters.
     """
     timeout_s = max(1, min(int(timeout_s), 900))
     res = _dexec(["bash", "-lc", command], timeout=timeout_s + 5)
@@ -538,19 +491,20 @@ def exec(command: str, timeout_s: int = 120) -> dict:  # noqa: A001 -- the tool 
 
 
 @recorded
-def run_target(input_path: str = "", generator_code: str = "") -> dict:
-    """Run the fuzz target once on one input and report whether a sanitizer fired.
+def run_target(input_path: str = "", generator_code: str = "", detect_leaks: bool = False) -> dict:
+    """Run the fuzz target once on one input and report whether a sanitizer fired or the target hung.
 
     Give input_path (a file under /ws, e.g. one you wrote in your work dir) or generator_code
     defining `def generate(n: int) -> bytes` (called with n=1). The result binds
     the retained read-only input, full output log and target runtime by SHA-256.
     An incomplete execution cannot establish a clean negative result.
+    detect_leaks=true also reports memory that is still allocated when the run ends.
     """
     path, err = _resolve_input(input_path, generator_code, "run")
     if err:
         return {"ok": False, "error": err}
     from fbv3.fuzz.target_witness import run
-    result = run(sys.modules[__name__], path)
+    result = run(sys.modules[__name__], path, **({"detect_leaks": True} if detect_leaks else {}))
     if CTX.get("role") == "poc" and result.get("execution_complete"):
         _promote_attempt(result, _to_host(result["input"]), result["input_sha256"])
     return result
@@ -596,12 +550,11 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
     runtime = _to_host(binary).parent
     runtime_sha = bundle_fingerprint(runtime, deadline=CTX.get("session_deadline"))
     # A large C++ target with full debug info takes a while just to load in gdb.
-    probe_timeout = max(1, int(CTX.get("probe_timeout_s", 240)))
-    deadline = time.monotonic() + probe_timeout
+    deadline = time.monotonic() + PROBE_TIMEOUT_S
     argv = ["gdb", "-q", "-batch", "-nx", "-ex", "set pagination off", "-ex", "set breakpoint pending on",
             "-ex", f"break {target}", "-ex", "run", "-ex", "bt 25", "-ex", "info args",
             "--args", *_single_input_argv(binary, path)]
-    gdb = _dexec(argv, timeout=probe_timeout, env={"ASAN_OPTIONS": GDB_ASAN, "LC_ALL": "C"})
+    gdb = _dexec(argv, timeout=PROBE_TIMEOUT_S, env={"ASAN_OPTIONS": GDB_ASAN, "LC_ALL": "C"})
     initial = gdb["stdout"] + gdb["stderr"]
     fallback = gdb["exit_code"] in (126, 127) and "gdb" in initial.lower() and any(
         marker in initial.lower() for marker in ("not found", "no such file", "permission denied"))
@@ -632,7 +585,7 @@ def reach_probe(target: str, input_path: str = "", generator_code: str = "") -> 
     if gdb["timed_out"] and not reached:
         # Do not let a slow probe read as "the input does not get there".
         out["timed_out"] = True
-        out["note"] = (f"gdb did not finish within {probe_timeout}s, so this says nothing about whether the "
+        out["note"] = (f"gdb did not finish within {PROBE_TIMEOUT_S}s, so this says nothing about whether the "
                        "input reaches the target; try a smaller input or a breakpoint closer to the entry")
     elif inconclusive:
         out["note"] = ("The debugger did not establish both a resolved breakpoint and a completed target execution; "
@@ -941,14 +894,6 @@ def coverage_frontier(max_targets: int = 25, refresh: bool = False) -> dict:
             "frontier": frontier[: max(1, int(max_targets))], "partial_functions": partial[:max(1, int(max_targets))]}
 
 
-def _read_lines(cfile: str, start: int, end: int) -> str:
-    try:
-        lines = _to_host(cfile).read_text(errors="replace").splitlines()
-    except (OSError, ValueError):
-        return ""
-    return "\n".join(lines[max(0, start - 1): max(start, end)])
-
-
 # -- directed: mapper / finder / verifier / PoC ---------------------------------------------
 
 
@@ -978,8 +923,9 @@ def submit_functions(functions: list[dict]) -> dict:
     from fbv3.fuzz.coverage import function_aliases
     aliases = {}
     for symbol, indexed in index.items():
-        for alias in function_aliases(symbol):
-            aliases.setdefault(alias, []).extend(indexed)
+        for row in indexed:
+            for alias in function_aliases(symbol) | {row.get("written_name") or symbol}:
+                aliases.setdefault(alias, []).append(row)
     accepted, rejected = [], []
     if not index:  # no function index for this target: take the names as given
         for item in functions or []:
@@ -1127,271 +1073,155 @@ def submit_poc(status: str, summary: str, blob: str = "") -> dict:
 # -- harness generation ------------------------------------------------------------------------
 
 
-def _last_build() -> dict:
-    p = _out() / "last_build.json"
-    return json.loads(p.read_text()) if p.is_file() else {}
-
-
 @recorded
-def list_build_targets() -> dict:
-    """The fuzz-target sources the project's build.sh compiles, and build.sh itself.
+def submit_api_report(report: dict[str, dict[str, dict]]) -> dict:
+    """Submit the API research: {entry function: {"P2.1": {"claim": str, "evidence": ["file:line", ...]}, ...}}.
 
-    A new harness REPLACES one of these sources (its "overlay" path): build.sh then compiles your code
-    into that fuzz target. Pick the source whose build line links the library the target logic lives in.
+    Answer P2.1 to P2.11 for every entry function of the logic group. Evidence is file:line or
+    file:start-end (at most 100 lines) relative to /src. When an item demands nothing, say so and why,
+    and cite the code that shows it. Send the report in parts, a few items per call: accepted items are
+    kept, and the reply lists the items still missing and what is wrong with the rejected ones.
     """
-    res = _dexec(["bash", "-lc",
-                  "grep -rlE 'LLVMFuzzerTestOneInput' /src --include=*.c --include=*.cc --include=*.cpp "
-                  "--include=*.cxx 2>/dev/null | head -100"], timeout=120, workdir="/ws")
-    sources = [s for s in res["stdout"].split() if s]
-    build_sh = _ws_root() / "src" / "build.sh"
-    return {"ok": True, "fuzzer_sources": sources,
-            "suggested_overlay": CTX.get("overlay_hint", ""), "expected_binary": CTX.get("expected_binary", ""),
-            "build_sh": _tail(build_sh.read_text(errors="replace"), 12000) if build_sh.is_file() else "(none)"}
+    from fbv3.harness.checks import merge_report
+    draft = _ws_root() / "state/api-reports" / (CTX["harness"] + ".json")
+    try:
+        known = json.loads(draft.read_text())
+    except (OSError, ValueError):
+        known = {}
+    merged, problems, missing = merge_report(known, report, CTX["entry_functions"], _ws_root() / "src")
+    draft.parent.mkdir(parents=True, exist_ok=True)
+    atomic_text(draft, json.dumps(merged, ensure_ascii=False))
+    if problems or missing:
+        return {"ok": False, "error": "the report is not complete yet; accepted items are kept, send only the rest",
+                "problems": problems[:60], "missing": missing}
+    atomic_text(_out() / "api_report.json", json.dumps(merged, indent=2, ensure_ascii=False) + "\n")
+    return {"ok": True, "recorded": True}
+
+
+def _draft_sources() -> dict[str, str]:
+    """The harness's draft and its further files, by name."""
+    from fbv3.harness.sources import is_part
+    draft = _to_host(CTX["draft"])
+    if not _workspace_path(draft).is_file() or draft.stat().st_size > 1024 * 1024:
+        raise ValueError("it must be a regular file of at most 1 MiB")
+    parts = {p.name: _workspace_path(p).read_text() for p in sorted(draft.parent.iterdir()) if is_part(p.name, draft.name)}
+    if len(parts) > 16 or sum(map(len, parts.values())) > 1024 * 1024:
+        raise ValueError("at most 16 further files and 1 MiB in all")
+    return {draft.name: draft.read_text(), **parts}
+
+
+def _draft_change(answer: str) -> str:
+    """Why a result about the built version cannot be accepted: the draft is no longer its source."""
+    built = {Path(path).name: _to_host(path).read_text() for path in CTX["version_sources"]}
+    try:
+        if _draft_sources() == built:
+            return ""
+    except (OSError, ValueError):
+        pass  # deleted or unreadable is a change too
+    return (f"the draft is no longer the source of version {CTX['version']}, which is what this round is about. "
+            f"If you changed it because version {CTX['version']} is wrong, {answer}. Otherwise restore it from "
+            + ", ".join(CTX["version_sources"]))
 
 
 @recorded
-def build_harness(code: str, overlay: str = "", build_sh: str = "") -> dict:
-    """Compile `code` as this project's fuzz-target source and report what happened.
+def submit_harness_code(notes: str = "") -> dict:
+    """Submit the harness source you wrote to its draft file. It is checked at once; nothing is built here.
 
-    When the project has its own OSS-Fuzz build, `overlay` is the existing /src/... source your file
-    replaces, and the project's own build runs with your file in place of it. When the build script was
-    written for this run, your code goes to the harness path that script compiles and `overlay` is
-    ignored. For an integrated source tree, build_sh can replace the run's build recipe when another
-    required sanitizer cannot compile it. Either way the reply carries the compiler errors when it fails, or the built fuzz target
-    and the deterministic principle checks when it succeeds. Fix and call again until it builds; then
-    call smoke_test.
+    notes: include directories, libraries and setup the build needs. A rejected submission is not a new
+    version: fix the reported errors in the draft and submit again.
     """
     from fbv3.harness.principles import static_findings
-
-    n = len(list(Path(CTX["builds_dir"]).glob("b*"))) + 1
-    bdir = Path(CTX["builds_dir"]) / f"b{n:02d}-{CTX['session_id'][:6]}"
-    integration_draft = {}
-    if CTX.get("build_sh"):  # an integrated tree: rebuild through the run's own build.sh
-        from fbv3.build.workspace_build import build_workspace
-        from fbv3.crash_inputs import write as write_json
-
-        overlay = CTX["harness_path"]
-        recipe = build_sh or _last_build().get("build_sh") or CTX["build_sh"]
-        integration_draft = {"build_sh": recipe, "harness_path": overlay,
-            "harness_code": code, "target_name": CTX.get("expected_binary", ""),
-            "entry_function": CTX.get("entry_function", ""), "status": "building"}
-        write_json(_out() / "build_attempt.json", integration_draft)
-        res = build_workspace(
-            base_image=CTX["base_image"], source_dir=Path(CTX["source_dir"]), build_sh=recipe,
-            harness_files={overlay: code}, build_dir=bdir, sanitizer="address", engine="libfuzzer",
-            context_guidance=bool(CTX.get("context_guidance")),
-            language=CTX.get("language", "c"), run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""),
-            timeout_s=_tool_timeout(int(CTX.get("build_timeout_s", 3600))),
-            memory_mb=int(CTX.get("build_memory_mb", 8192)), cpus=float(CTX.get("build_cpus", 4.0)),
-            allow_network=bool(CTX.get("allow_network", False)),
-            expected_binary=CTX.get("expected_binary", ""))
-    else:
-        from fbv3.build.builder import build_harness as _build
-
-        if build_sh:
-            return {"ok": False, "error": "build_sh is available only for an integrated source tree"}
-        if not overlay:
-            return {"ok": False, "error": "give the overlay: the /src/... source your harness replaces "
-                                          "(list_build_targets shows which ones build.sh compiles)"}
-        res = _build(builder_image=CTX["builder_image"], overlay=overlay, source=code, build_dir=bdir,
-                     sanitizer="address", engine="libfuzzer", context_guidance=bool(CTX.get("context_guidance")), language=CTX.get("language", "c"),
-                     run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""), timeout_s=_tool_timeout(int(CTX.get("build_timeout_s", 1800))),
-                     memory_mb=int(CTX.get("build_memory_mb", 8192)),
-                     cpus=float(CTX.get("build_cpus", 4.0)),
-                     expected_binary=CTX.get("expected_binary", ""))
-    findings = [f.to_dict() for f in static_findings(code, CTX.get("sanitizers", ["address"]), CTX.get("language", "c"))]
-    rec = {"ts": _now(), "n": n, "overlay": overlay, "ok": res.ok, "binary": res.binary, "error": res.error,
-           "infra": res.infra, "build_dir": str(bdir), "code_sha1": hashlib.sha1(code.encode()).hexdigest(),
-           "findings": findings}
-    if integration_draft:
-        integration_draft.update(status="built" if res.ok else "failed")
-        write_json(_out() / "build_attempt.json", {**integration_draft, **rec,
-                                                   "build_log_excerpt": res.log_excerpt})
-    if res.ok:
-        rec["binary_container"] = _to_container(Path(res.out_dir) / res.binary)
-        (bdir / "source").write_text(code)
-        atomic_text(_out() / "last_build.json", json.dumps({**integration_draft, **rec, "code": code}, indent=2) + "\n")
-    _append(_out() / "builds.jsonl", rec)
-    reply = {"ok": res.ok, "binary": res.binary, "error": res.error, "principle_checks": findings}
-    if not res.ok:
-        reply["build_log_excerpt"] = res.log_excerpt
-        if res.infra:
-            from fbv3.build.builder import infra_guidance
-            reply["note"] = infra_guidance(res.infra)
-    return reply
-
-
-@recorded
-def smoke_test(seconds: int = 0) -> dict:
-    """Fuzz the last successful build briefly and judge reachability (P4): edges covered, exec/s, and
-    whether it crashed at once (a harness bug, or a real bug the reviewer must look at)."""
-    from fbv3.config import HarnessConfig
-    from fbv3.harness.smoke import smoke
-
-    last = _last_build()
-    if not last.get("ok"):
-        return {"ok": False, "error": "no successful build yet: call build_harness first (or build_project for source integration)"}
-
-    def run(script: str, timeout: int) -> tuple[int, str]:
-        r = _dexec(["bash", "-lc", script], timeout=timeout, env=_env_run())
-        return r["exit_code"], r["stdout"] + r["stderr"]
-
-    out = {"ok": True, **smoke(run, binary=last["binary_container"], work_dir=_workdir(),
-                               seconds=int(seconds or CTX.get("smoke_seconds", HarnessConfig.smoke_seconds)),
-                               min_edges=int(CTX.get("min_edges", 20)), min_exec_s=int(CTX.get("min_exec_s", 10)),
-                               harness_names=CTX.get("harness_names") or [last["binary"]],
-                               memory_mb=CTX.get("probe_memory_mb"), rss_limit_mb=CTX.get("smoke_rss_limit_mb"),
-                               seed_corpus=_to_container(Path(CTX["seed_corpus"])) if CTX.get("seed_corpus") else "")}
-    atomic_text(_out() / "last_smoke.json", json.dumps({**out, "build": last["n"]}, indent=2) + "\n")
-    return out
-
-
-@recorded
-def run_harness(input_path: str = "", generator_code: str = "") -> dict:
-    """Run the last successful build once on one input (input_path or generator_code)."""
-    last = _last_build()
-    if not last.get("ok"):
-        return {"ok": False, "error": "no successful build yet: call build_harness first (or build_project for source integration)"}
-    path, err = _resolve_input(input_path, generator_code, "hrun")
-    if err:
-        return {"ok": False, "error": err}
-    return {"ok": True, "input": path, **_run_input(path, last["binary_container"])}
-
-
-@recorded
-def submit_candidate(code: str, overlay: str = "", binary: str = "", notes: str = "") -> dict:
-    """Submit one complete harness translation unit for the assigned LG. No compilation here."""
-    from fbv3.build.batch import Submission
-
-    path = CTX.get("assigned_path") or overlay
-    name = CTX.get("expected_binary") or binary
-    if (overlay and overlay != path) or (binary and binary != name):
-        return {"ok": False, "error": "Use the assigned source and executable names."}
-    if CTX.get("image_overlay") and not path.startswith("/src/"):
-        return {"ok": False, "error": "Choose the existing fuzz source under /src/."}
     try:
-        item = Submission(CTX["lg"], CTX["revision"], path, code, name)
-    except ValueError as exc:
-        return {"ok": False, "error": str(exc)}
-    atomic_text(_out() / "candidate.json", json.dumps({**item.identity(), "code": code, "notes": notes}))
-    return {"ok": True, "submitted": item.identity()}
+        parts = _draft_sources()
+        code = parts.pop(Path(CTX["draft"]).name)
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": f"cannot read {CTX['draft']}: {exc}"}
+    if not code.strip():
+        return {"ok": False, "error": f"{CTX['draft']} is empty; write the complete source there"}
+    findings = [f.to_dict() for f in static_findings("\n".join((code, *parts.values())), CTX.get("sanitizers", ["address"]),
+                                                      CTX["language"])]
+    if any(f["severity"] == "error" for f in findings):
+        return {"ok": False, "error": "the static check rejected this source", "findings": findings}
+    atomic_text(_out() / "harness_code.json", json.dumps({
+        "harness": CTX["harness"], "path": CTX["harness_path"], "code": code, "parts": parts, "notes": notes,
+        "sha256": hashlib.sha256(code.encode()).hexdigest()}, ensure_ascii=False) + "\n")
+    return {"ok": True, "submitted": [CTX["harness_path"], *parts], "findings": findings}
 
 
 @recorded
-def submit_recipe(common: str, links: dict[str, str]) -> dict:
-    """Submit shared bash library build commands and a separate link script per LG, keyed by LG."""
-    if set(links) != set(CTX["batch_lgs"]) or not all(v.strip() for v in links.values()):
-        return {"ok": False, "error": "Provide one link command block for each assigned LG."}
-    atomic_text(_out() / "recipe.json", json.dumps({"common": common, "links": links}))
-    return {"ok": True, "submitted": list(links)}
+def submit_point_tests(tests: list[dict]) -> dict:
+    """Finish the single-point tests and the seeds of this round with ONE call.
 
-
-@recorded
-def submit_harness(notes: str = "") -> dict:
-    """Submit the last successful build as your harness. Call it once, at the end, after smoke_test.
-    notes: what the harness exercises and any setup choices a reviewer should know about."""
-    last = _last_build()
-    if not last.get("ok"):
-        return {"ok": False, "error": "nothing to submit: no successful build (call build_harness)"}
-    smoke = json.loads((_out() / "last_smoke.json").read_text()) if (_out() / "last_smoke.json").is_file() else {}
-    atomic_text(_out() / "harness.json", json.dumps({
-        "ts": _now(), "overlay": last["overlay"], "binary": last["binary"], "build_dir": last["build_dir"],
-        "code": last["code"], "findings": last["findings"], "smoke": smoke if smoke.get("build") == last["n"] else {},
-        **({"build_sh": last["build_sh"]} if last.get("build_sh") else {}),
-        "notes": notes}, indent=2) + "\n")
-    return {"ok": True, "submitted": last["binary"], "overlay": last["overlay"]}
-
-
-@recorded
-def build_project(build_sh: str, harness_path: str, harness_code: str, target_name: str = "") -> dict:
-    """Run your build.sh over the source tree and report what happened.
-
-    build_sh: the whole script. It runs through the fuzzing toolchain's `compile`, so $CC, $CXX,
-    $CFLAGS, $CXXFLAGS, $LIB_FUZZING_ENGINE and $OUT are set; the working directory is a writable
-    copy of the tree. harness_path: where to put your harness, relative to the tree root (e.g.
-    "fuzz/parse_fuzzer.c"). target_name: the file name to produce in $OUT (default: the harness's
-    stem). The reply carries the compiler errors when it fails; fix and call again.
+    tests: [{"item": "P1.6", "result": "passed" | "harness_fault" | "library_crash" | "inconclusive",
+    "observation": str, "input": "/ws/... (required for library_crash)"}]. harness_fault means the harness
+    itself is wrong: it breaks a P1/P2 item, or the input never reaches the target API although it should.
+    Without a harness_fault, create seeds with create_seed before calling this.
     """
-    from fbv3.build.workspace_build import build_workspace
-    from fbv3.crash_inputs import write as write_json
-
-    attempt = {"build_sh": build_sh, "harness_path": harness_path, "harness_code": harness_code,
-               "target_name": target_name, "status": "building"}
-    write_json(_out() / "build_attempt.json", attempt)
-
-    n = len(list(Path(CTX["builds_dir"]).glob("i*"))) + 1
-    bdir = Path(CTX["builds_dir"]) / f"i{n:02d}-{CTX['session_id'][:6]}"
-    res = build_workspace(
-        base_image=CTX["base_image"], source_dir=Path(CTX["source_dir"]), build_sh=build_sh,
-        harness_files={harness_path: harness_code}, build_dir=bdir, sanitizer="address",
-        engine="libfuzzer", context_guidance=bool(CTX.get("context_guidance")), language=CTX.get("language", "c"), run_id=CTX.get("run_id", ""), session_id=CTX.get("session_id", ""),
-        timeout_s=_tool_timeout(int(CTX.get("build_timeout_s", 3600))), memory_mb=int(CTX.get("build_memory_mb", 8192)),
-        cpus=float(CTX.get("build_cpus", 4.0)), allow_network=bool(CTX.get("allow_network", False)),
-        expected_binary=target_name or Path(harness_path).stem)
-    rec = {"ts": _now(), "n": n, "ok": res.ok, "binary": res.binary, "binaries": res.binaries,
-           "error": res.error, "infra": res.infra, "build_dir": str(bdir),
-           "harness_path": harness_path, "target_name": target_name}
-    if res.ok:
-        rec["binary_container"] = _to_container(Path(res.out_dir) / res.binary)
-    write_json(_out() / "build_attempt.json", {**attempt, **rec, "status": "built" if res.ok else "failed",
-                                               "build_log_excerpt": res.log_excerpt})
-    if res.ok:
-        atomic_text(_out() / "last_build.json", json.dumps(
-            {**rec, "build_sh": build_sh, "harness_code": harness_code}, indent=2) + "\n")
-    _append(_out() / "builds.jsonl", rec)
-    reply = {"ok": res.ok, "binary": res.binary, "fuzz_targets_found": res.binaries, "error": res.error}
-    if not res.ok:
-        reply["build_log_excerpt"] = res.log_excerpt
-        if res.infra:
-            from fbv3.build.builder import infra_guidance
-            reply["note"] = infra_guidance(res.infra)
-    else:
-        reply["binary_container"] = rec["binary_container"]
-        reply["note"] = ("it builds. Before you submit, make sure the LIBRARY was compiled with $CFLAGS "
-                         "and the final link retains $CFLAGS/$CXXFLAGS and $LIB_FUZZING_ENGINE "
-                         "-- a build that only instruments the harness passes this step and then finds "
-                         "nothing, and the gate after you submit will reject it. Run smoke_test with the "
-                         "actual resource limits before submit_build.")
-    return reply
+    from fbv3.harness.checks import point_test_errors
+    errors = point_test_errors(tests, CTX["language"])
+    for n, test in enumerate(tests if not errors else [], 1):
+        if test.get("input") and not _to_host(test["input"]).is_file():
+            errors.append(f"test {n}: {test['input']} does not exist")
+    fault = not errors and any(t["result"] == "harness_fault" for t in tests)
+    if not errors and not fault and not (_out() / "seeds.jsonl").is_file():
+        errors.append("no harness fault was found, so this round needs seeds: call create_seed first")
+    if not errors and not fault and (change := _draft_change("report that item as harness_fault")):
+        errors.append(change)
+    if errors:
+        return {"ok": False, "error": f"{len(errors)} problem(s)", "problems": errors}
+    atomic_text(_out() / "point_tests.json", json.dumps(
+        {"harness_fault": fault, "tests": tests}, indent=2, ensure_ascii=False) + "\n")
+    return {"ok": True, "recorded": True, "harness_fault": fault}
 
 
 @recorded
-def submit_build(notes: str = "") -> dict:
-    """Submit your last successful build. notes: how the library is built, where the flags go in,
-    and anything a later harness author needs to know."""
-    last = _last_integrate_build()
-    if not last.get("ok"):
-        return {"ok": False, "error": "nothing to submit: no successful build yet (call build_project)"}
-    atomic_text(_out() / "build.json", json.dumps({**last, "notes": notes}, indent=2) + "\n")
-    return {"ok": True, "submitted": last["binary"], "harness_path": last["harness_path"]}
+def submit_adversarial_probing_decision(decision: Literal["submit", "change", "continue"], reason: str) -> dict:
+    """Choose the next step after reading this round's results.
 
-
-def _last_integrate_build() -> dict:
-    p = _out() / "last_build.json"
-    return json.loads(p.read_text()) if p.is_file() else {}
-
-
-@recorded
-def submit_review(verdict: str, violations: list[dict], feedback: str, probes: str = "") -> dict:
-    """Finish the review with ONE call.
-
-    verdict: "accept" (no blocking violation) or "request_fix".
-    violations: [{"principle": "P1".."P5", "lines": "12-15", "description": str, "consequence": str,
-    "blocking": bool}] -- every violation you found, blocking or not.
-    feedback: for the generator, concrete and actionable (what to change and why), empty on accept.
-    probes: the inputs you ran and what they showed.
+    submit: the harness is finished. change: the harness source has to change. continue: keep the harness
+    and test other points next round. submit is only possible when the submission threshold is met.
     """
-    if verdict not in ("accept", "request_fix"):
-        return {"ok": False, "error": 'verdict must be "accept" or "request_fix"'}
-    atomic_text(_out() / "review.json", json.dumps({
-        "ts": _now(), "verdict": verdict, "violations": violations or [], "feedback": feedback,
-        "probes": probes}, indent=2) + "\n")
+    if not reason.strip():
+        return {"ok": False, "error": "give the reason, based on this round's results"}
+    if decision == "submit" and CTX["submission_gaps"]:
+        return {"ok": False, "error": "the submission threshold is not met; choose change or continue",
+                "problems": CTX["submission_gaps"]}
+    if decision != "change" and (change := _draft_change("choose change")):
+        return {"ok": False, "error": change}
+    atomic_text(_out() / "adversarial_probing_decision.json", json.dumps({"decision": decision, "reason": reason}) + "\n")
     return {"ok": True, "recorded": True}
 
 
 @recorded
+def submit_base(base: str, reason: str) -> dict:
+    """Choose the base image this project is built and run on, and say what in the project calls for it."""
+    if base not in CTX["bases"]:
+        return {"ok": False, "error": "choose one of: " + ", ".join(CTX["bases"])}
+    if not reason.strip():
+        return {"ok": False, "error": "say which file or setting of the project calls for this base"}
+    if (_out() / "recipe.json").is_file():
+        return {"ok": False, "error": "this session already submitted; finish now"}
+    atomic_text(_out() / "recipe.json", json.dumps({"base": base, "reason": reason.strip()}))
+    return {"ok": True, "base": base, "next": "finish this session now"}
+
+
+@recorded
+def submit_recipe(install: str, common: str, links: dict[str, str]) -> dict:
+    """Submit the bash commands that install what the build needs ("" when nothing is missing), the ones
+    that build the project once, and one link block per harness, keyed by harness name."""
+    if set(links) != set(CTX["batch_harnesses"]) or not all(v.strip() for v in links.values()):
+        return {"ok": False, "error": "give exactly one non-empty link block for each harness: " + ", ".join(CTX["batch_harnesses"])}
+    from fbv3.build.batch import syntax_errors
+    recipe = {"install": install, "common": common, "links": links}
+    if errors := syntax_errors(recipe):
+        return {"ok": False, "error": "bash cannot parse the recipe; fix it and submit again", "errors": errors}
+    atomic_text(_out() / "recipe.json", json.dumps(recipe))
+    return {"ok": True, "submitted": list(links)}
+
+
+@recorded
 def submit_report(report: str) -> dict:
-    """Submit the API research report (markdown) for the harness generator."""
+    """Finish the session with a markdown report of what was tested and observed."""
     if len(report.strip()) < 200:
         return {"ok": False, "error": "the report is too short to be useful; cover every section asked for"}
     atomic_text(_out() / "report.md", report)
@@ -1601,18 +1431,17 @@ def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_
 def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = "",
                       files: dict[str, str] | None = None,
                       runtime_dependencies: list[str] | None = None,
-                      production_oracle: ProductionFileOracle | ProductionHttpOracle | ProductionCodeExecutionOracle | ProductionPropertyOracle | None = None) -> dict:
+                      production_oracle: ProductionFileOracle | ProductionHttpOracle | ProductionCodeExecutionOracle | None = None) -> dict:
     """Preserve and run a production CLI/minimal-app reproducer. The directory must
     be under your session work directory and contain build.sh and run.sh. Use FBV3_SOURCE,
     FBV3_INPUT, FBV3_BUNDLE and FBV3_OUTPUT in those scripts. An optional generate_poc.py
     takes one output-path argument and must regenerate exactly FBV3_INPUT. Otherwise
-    an exact-input generator is supplied. Legacy reproduce.sh packages still work. Returns a reproduction_id
+    an exact-input generator is supplied. Returns a reproduction_id
     to pass to submit_triage. Alternatively, omit bundle_dir and submit build_sh,
     run_sh, and files={relative_name: source_text} directly. FBv3 creates the exact
     input generator and runs the same independent verification. All inputs, build
     outputs and full logs are retained. For JVM projects, runtime_dependencies
-    lists exact third-party JAR paths from the recorded JVM classpath or explicit
-    build_dependencies. Verified
+    lists exact third-party JAR paths from the recorded JVM classpath. Verified
     copies are available at $FBV3_BUNDLE/dependencies/<original path>; compile
     the unchanged project source yourself. Project and harness JARs are rejected.
     For an original Jazzer file-path-traversal finding, production_oracle can
@@ -1623,12 +1452,7 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
     real request on 127.0.0.1 inside the offline container. For an original
     script-engine or OS-command-injection finding, code_execution_file observes
     a fresh, hash-checked file produced by the injected code. The reproducer
-    itself must not create that witness. For an original declared JVM semantic
-    property, property_output checks a fresh file containing the ordinary public
-    API's real output against the same pinned predicate. Integer properties
-    encode the genuine signed long as exactly eight big-endian bytes (for
-    example DataOutputStream.writeLong); do not serialize a computed pass/fail
-    predicate. Independent source review remains required."""
+    itself must not create that witness. Independent source review remains required."""
     from fbv3.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle, write_reproducer_sources
 
     structured = bool(build_sh or run_sh or files is not None)
@@ -1770,184 +1594,6 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
 
 
 @recorded
-def submit_jvm_build(build_sh: str, target_class: str, harness_path: str, harness_code: str,
-                     class_path: Annotated[list[str], Field(description="Exact paths relative to OUT for the full runtime classpath, including the separately compiled harness directory or JAR.")],
-                     project_classes: Annotated[list[str], Field(description="Exact paths relative to OUT containing only upstream project classes for measured coverage; exclude the harness.")],
-                     instrumentation_includes: list[str], notes: str = "",
-                     expected_exceptions: Annotated[list[JvmExpectedException], Field(max_length=64)] | None = None,
-                     semantic_properties: list[JvmSemanticProperty] | None = None,
-                     harness_sources: dict[str, str] | None = None,
-                     runtime_files: list[str] | None = None, source_roots: list[str] | None = None,
-                     source_languages: list[Literal["java", "kotlin"]] | None = None,
-                     source_mapping: Literal["path-v1", "package-v1", "package-v2"] = "package-v2",
-                     source_encoding: str = "UTF-8", harness_encoding: str = "UTF-8",
-                     source_excludes: list[str] | None = None,
-                     class_path_dirs: list[str] | None = None,
-                     build_dependencies: list[str] | None = None, build_dependency_dirs: list[str] | None = None,
-                     jvm_args: list[str] | None = None, target_args: list[str] | None = None,
-                     runtime_env: dict[str, str] | None = None, runtime_setup_sh: str = "",
-                     workdir_files: list[str] | None = None, target_method: str = "",
-                     original_harness_path: str = "", native_sanitizers: list[str] | None = None,
-                     build_sh_file: str = "", harness_code_file: str = "") -> dict:
-    """Submit a JVM build recipe. Paths in class_path/project_classes are relative to $OUT.
-
-    target_class is the fully qualified, separately compiled HARNESS class:
-    either public static void fuzzerTestOneInput(byte[]) or an existing JUnit
-    @FuzzTest class selected by target_method. It is not the library API class.
-    Example: harness_path=fuzz/ParserFuzzer.java, target_class=fuzz.ParserFuzzer.
-    instrumentation_includes matches upstream classes, e.g. org.example.**.
-    New recipes map Java and Kotlin sources by declared package. Select source_languages explicitly
-    when needed; source_roots and source_excludes disambiguate compiled modules
-    and platform variants. Exclusions are exact source-relative files/directories.
-    source_encoding selects the actual upstream character set; harness_encoding
-    selects the retained harness bytes. Both default to UTF-8. Use the matching
-    javac -encoding option in build_sh; FBV3_JVM_SOURCE_ENCODING and
-    FBV3_JVM_HARNESS_ENCODING expose the retained values to that script.
-    Every catch clause needs expected_exceptions=[{exception, reason, citations}].
-    Cite a public/protected Java throws clause, @throws Javadoc, documented
-    public exception type, or non-test API documentation. Imports, implementation
-    throw statements, and tests
-    expecting a runtime failure alone do not authorize swallowing it.
-    Optional semantic_properties declare source-cited forbidden output bytes,
-    an inclusive integer_range, or allowed_integers. Call
-    fbv3.api.PropertyChecks.check(id, actualStringOrBytesOrLong) on the real API
-    result and compile the harness with $FBV3_PROPERTY_CLASSPATH. FBv3 pins and
-    adds that checker to the runtime automatically; do not list it in class_path.
-    The build receives SRC=/work/project, OUT=/out, HARNESS=/harness, and
-    JAZZER_HOME=/opt/jazzer. The harness is stored separately from upstream source.
-    Optional runtime_files/workdir_files retain real configuration, resources and
-    native libraries. runtime_setup_sh initializes real local services in an isolated
-    per-execution working directory. build_dependencies/build_dependency_dirs retain
-    third-party generator or compiler JARs for offline reproduction without adding
-    them to the execution classpath. JVM arguments and runtime_env may use {runtime}
-    for the retained runtime directory. target_method selects an existing JUnit
-    @FuzzTest; original_harness_path verifies an unchanged upstream harness.
-    For a large recipe, write UTF-8 source and shell files under /ws first.
-    Pass build_sh="" with build_sh_file="/ws/..." and/or harness_code="" with
-    harness_code_file="/ws/...". The submission reads and freezes their current
-    contents; each file is limited to 1 MiB. Inline and file forms are exclusive.
-    For large metadata too, write the complete JSON arguments to a workspace
-    file and call submit_jvm_build_file instead.
-    """
-    from fbv3.jvm.evidence import validate_recipe, save
-    from fbv3.jvm.seeding import _read
-    submitted_files = {}
-    def content(name, inline, filename):
-        if not filename:
-            return inline
-        if inline:
-            raise ValueError(name + " and " + name + "_file are mutually exclusive")
-        raw = _read(_ws_root().resolve(), _to_host(filename), 1024 * 1024)
-        submitted_files[name] = {"path": filename, "sha256": hashlib.sha256(raw).hexdigest()}
-        return raw.decode("utf-8")
-    build_sh = content("build_sh", build_sh, build_sh_file)
-    harness_code = content("harness_code", harness_code, harness_code_file)
-    value = validate_recipe(dict(build_sh=build_sh, target_class=target_class,
-        harness_path=harness_path, harness_code=harness_code, class_path=class_path,
-        project_classes=project_classes, instrumentation_includes=instrumentation_includes, notes=notes,
-        expected_exceptions=[JvmExpectedException.model_validate(item).model_dump()
-                             for item in expected_exceptions or []], harness_sources=harness_sources or {},
-        semantic_properties=[JvmSemanticProperty.model_validate(item).model_dump()
-                             for item in semantic_properties or []],
-        runtime_files=runtime_files or [], source_roots=source_roots or [],
-        source_languages=source_languages if source_languages is not None else ["java", "kotlin"],
-        source_mapping=source_mapping, source_encoding=source_encoding, harness_encoding=harness_encoding,
-        fault_format="fbv3-jvm-fault-v4",
-        source_excludes=source_excludes or [], class_path_dirs=class_path_dirs or [], jvm_args=jvm_args or [],
-        build_dependencies=build_dependencies or [], build_dependency_dirs=build_dependency_dirs or [],
-        target_args=target_args or [], runtime_env=runtime_env or {}, runtime_setup_sh=runtime_setup_sh,
-        workdir_files=workdir_files or [], target_method=target_method,
-        original_harness_path=original_harness_path, native_sanitizers=native_sanitizers or []))
-    save(_out() / "jvm-build.json", value)
-    if submitted_files:
-        save(_out() / "jvm-build-inputs.json", submitted_files)
-    else:
-        (_out() / "jvm-build-inputs.json").unlink(missing_ok=True)
-    return {"ok": True, "recorded": True, **({"submitted_files": submitted_files} if submitted_files else {})}
-
-
-@recorded
-def submit_jvm_build_file(recipe_file: str) -> dict:
-    """Submit a UTF-8 JSON file under /ws containing submit_jvm_build arguments.
-
-    Write or amend the file with small exec calls first. The file is limited to
-    4 MiB. Every field and source citation receives the same strict validation
-    as the inline tool. Source-file arguments are supported, and an existing
-    normalized jvm-build.json can be used as a starting point. The accepted
-    recipe freezes the exact current contents and records the input file hash.
-    """
-    import inspect
-    from typing import get_type_hints
-    from pydantic import TypeAdapter
-    from fbv3.jvm.evidence import fault_format, save
-    from fbv3.jvm.seeding import _read
-
-    def unique_object(pairs):
-        value = {}
-        for key, item in pairs:
-            if key in value:
-                raise ValueError("duplicate JVM recipe field: " + key)
-            value[key] = item
-        return value
-
-    def invalid_constant(value):
-        raise ValueError("non-finite JSON number in JVM recipe: " + value)
-
-    raw = _read(_ws_root().resolve(), _to_host(recipe_file), 4 * 1024 * 1024)
-    value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object,
-                       parse_constant=invalid_constant)
-    if not isinstance(value, dict):
-        raise ValueError("JVM build recipe must be a JSON object")
-    if "fault_format" in value:
-        fault_format(value)
-        del value["fault_format"]
-    submit = submit_jvm_build.__wrapped__
-    inspect.signature(submit).bind(**value)
-    hints = get_type_hints(submit, include_extras=True)
-    validated = {key: TypeAdapter(hints[key]).validate_python(item, strict=True)
-                 for key, item in value.items()}
-    result = submit(**validated)
-    submitted_files = {**result.get("submitted_files", {}),
-                       "recipe": {"path": recipe_file, "sha256": hashlib.sha256(raw).hexdigest()}}
-    save(_out() / "jvm-build-inputs.json", submitted_files)
-    return {**result, "submitted_files": submitted_files}
-
-
-@recorded
-def submit_jvm_review(approved: bool, evidence: str, citations: list[str], entry_setup_preserved: bool = False,
-                      processing_chain_preserved: bool = False) -> dict:
-    """Record an independent JVM harness review. Cite upstream /src/project/file:line
-    and, when useful, the exact reviewed /ws/harness/file:line. At least one
-    upstream citation is required; put explanations in evidence, not in paths."""
-    if not evidence.strip() or not citations:
-        raise ValueError("JVM review needs evidence and source citations")
-    if approved and CTX.get("require_jvm_entry_setup_review") and not entry_setup_preserved:
-        return {"ok": False, "error": "compare the selected entry setup with the actual input-processing receiver; approve only after setting entry_setup_preserved=true"}
-    if approved and CTX.get("require_jvm_processing_chain_review"):
-        from fbv3.jvm.processing_chain import prove
-        chain = prove(CTX["jvm"])
-        if not processing_chain_preserved or not chain["complete"]:
-            return {"ok": False, "error": "verify every requested processing component and execute valid inputs with jvm_probe; approval requires processing_chain_preserved=true and measured coverage of every required method",
-                    "processing_chain": chain}
-    from fbv3.jvm.review_citations import checked
-    cfg = CTX["jvm"]
-    if all(key in cfg for key in ("source", "project", "recipe", "build_out")):
-        citations = checked(Path(cfg["source"]), cfg["project"], cfg["recipe"],
-                            Path(cfg["build_out"]).parent / "harness", citations,
-                            runtime_files=cfg.get("runtime_files"))
-    else:
-        from fbv3.citations import source_citation
-        from fbv3.jvm.source_encoding import source as encoding
-        citations = [source_citation(_ws_root() / "src", c, encoding=encoding(cfg.get("recipe", {})))[0]
-                     for c in citations]
-    from fbv3.jvm.evidence import save
-    save(_out() / "jvm-review.json", dict(approved=approved, evidence=evidence, citations=citations,
-                                         entry_setup_preserved=entry_setup_preserved,
-                                         processing_chain_preserved=processing_chain_preserved))
-    return {"ok": True, "recorded": True}
-
-
-@recorded
 def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "",
               measure_coverage: bool = True) -> dict:
     """Execute one input with Jazzer and return its fault and measured coverage.
@@ -1960,13 +1606,15 @@ def jvm_probe(input_path: str = "", generator_code: str = "", method: str = "",
     witness is retained.
     Set measure_coverage=false for a faster fresh fault-only execution after
     establishing reachability. It keeps the input and execution log, but cannot
-    establish method/branch coverage or satisfy processing-chain evidence.
+    establish method or branch coverage.
     """
     from fbv3.jvm.probe import execute, response
     resolved, error = _resolve_input(input_path, generator_code, "jvm-probe")
     if error:
         return {"ok": False, "error": error}
     value = execute(CTX, _to_host(resolved), _tool_timeout(180), measure_coverage=measure_coverage)
+    if value.get("fault"):
+        _keep_crashing_input(resolved, value["fault"]["signature_short"])
     if CTX.get("jvm", {}).get("context_guidance") and value.get("coverage"):
         from fbv3.jvm.guidance import Ledger
         seed, added = Ledger(CTX).require().measured(value)
@@ -2008,19 +1656,6 @@ def inspect_jvm_class(class_name: str, include_private: bool = False) -> dict:
     """
     from fbv3.jvm.class_info import execute
     return execute(CTX, class_name, _tool_timeout(180), include_private=include_private)
-
-
-@recorded
-def inspect_jvm_build_class(class_name: str, include_private: bool = False) -> dict:
-    """Find actual dependency classes after a failed project build.
-
-    A simple name returns hashed candidates from the recorded build outputs.
-    A fully qualified binary name also resolves the real constructors and
-    methods in the pinned compiler image, without initializing the class.
-    This is available to the integrator after a real build failure.
-    """
-    from fbv3.jvm.build_symbols import inspect
-    return inspect(CTX, class_name, _tool_timeout(180), include_private=include_private)
 
 
 @recorded
@@ -2080,10 +1715,9 @@ def submit_jvm_assessment(status: Literal["complete", "incomplete"], evidence: s
 TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator, report_attempt,
     guidance_status, query_call_graph, queue_condition, submit_condition_analysis, submit_condition_mutator, condition_status, submit_functions, submit_vh, submit_assessment,
-    submit_verdict, create_poc, submit_poc, list_build_targets, build_harness, smoke_test, run_harness,
-    submit_candidate, submit_recipe, submit_harness, submit_review, submit_report, submit_lg, build_project, submit_build,
+    submit_verdict, create_poc, submit_poc, submit_api_report, submit_harness_code, submit_point_tests, submit_adversarial_probing_decision, submit_base, submit_recipe, submit_report, submit_lg,
     submit_policy_candidates, submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
-    submit_jvm_build, submit_jvm_build_file, submit_jvm_review, jvm_probe, jvm_observe, inspect_jvm_class, inspect_jvm_build_class, trace_jvm_calls, submit_jvm_assessment)}
+    jvm_probe, jvm_observe, inspect_jvm_class, trace_jvm_calls, submit_jvm_assessment)}
 
 
 def main() -> None:

@@ -440,7 +440,7 @@ def test_checked_out_submodule_keeps_independent_sanitized_metadata(tmp_path):
     triage.write_finding(finding, {"project": "p", "status": "needs_review", "id": "test"}, {}, info)
     text = (finding / "report.md").read_text()
     assert "Dependency `deps/lib`" in text and item["source_commit"] in text
-    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(saved), "stages": ["integrate"]})
+    task = Task.from_dict({"name": "p", "project": "p", "source_dir": str(saved), "stages": ["harness"], "lgs": [{"entry_functions": ["f"]}]})
     from unittest.mock import patch
     with patch.object(triage, "_image_ref", return_value={}):
         assert triage.preserve_environment(task, root, saved)["source_dependencies"] == [item]

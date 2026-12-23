@@ -1,14 +1,9 @@
-import json
-import shutil
-import subprocess
-from pathlib import Path
-
 import pytest
 
 from fbv3.config import ConfigError
 from fbv3.jvm.evidence import source_index, validate_recipe
-from fbv3.jvm.launch import launcher, sources
-from fbv3.jvm.project import inspect, prompt_inventory
+from fbv3.jvm.launch import launcher
+from fbv3.jvm.project import inspect
 
 
 def test_project_inventory_respects_the_operation_deadline_and_stop(tmp_path):
@@ -28,7 +23,7 @@ def test_project_inventory_respects_the_operation_deadline_and_stop(tmp_path):
 def recipe():
     return {"build_sh": "javac", "target_class": "fuzz.Entry", "harness_path": "fuzz/Entry.java",
             "harness_code": "package fuzz; class Entry {}", "class_path": ["project.jar", "harness"],
-            "project_classes": ["project.jar"], "instrumentation_includes": ["org.example.**"]}
+            "project_classes": ["project.jar"], "instrumentation_includes": ["org.example.**"], "source_languages": ["java", "kotlin"]}
 
 
 def test_project_inventory_does_not_execute_builds_or_follow_outputs(tmp_path):
@@ -61,7 +56,7 @@ fun main(args: Array<String>) {}''')
     assert result["native_entry_candidates"] == [{"file": "App.kt", "line": 2}]
 
 
-def test_saved_recipe_keeps_legacy_sources_and_selects_compiled_kotlin(tmp_path):
+def test_a_recipe_selects_the_compiled_kotlin_source(tmp_path):
     from fbv3.jvm.evidence import coverage_xml, recipe_sources
     for name in ("main/org/example/Parser.java", "common/org/example/Parser.kt", "jvm/org/example/Parser.kt"):
         file = tmp_path / name
@@ -72,8 +67,6 @@ def test_saved_recipe_keeps_legacy_sources_and_selects_compiled_kotlin(tmp_path)
       <class name="org/example/ParserKt" sourcefilename="Parser.kt">
         <method name="read" desc="([B)V" line="12"><counter type="METHOD" missed="0" covered="1"/></method>
         <counter type="METHOD" missed="0" covered="1"/></class></package></report>''')
-    legacy = recipe_sources(tmp_path, recipe())
-    assert legacy == {"Parser.java": ["main/org/example/Parser.java"]}
     selected = {**recipe(), "source_languages": ["java", "kotlin"], "source_roots": ["main", "common", "jvm"]}
     assert not coverage_xml(xml, tmp_path, sources=recipe_sources(tmp_path, selected))["methods"]
     selected["source_excludes"] = ["common/org/example/Parser.kt"]
@@ -158,25 +151,12 @@ def test_selected_source_roots_resolve_duplicate_modules(tmp_path):
         source_index(tmp_path, selected=["../escape"])
 
 
-def test_large_project_prompt_prioritizes_existing_fuzz_entries():
-    original = {"modules": [{"path": str(i)} for i in range(100)],
-        "entry_candidates": [{"kind": "main", "file": str(i)} for i in range(200)] + [{"kind": "jazzer", "file": "Fuzzer.java"}]}
-    result = prompt_inventory(original)
-    assert result["entry_candidates"][0]["file"] == "Fuzzer.java"
-    assert result["omitted"] == {"modules": 20, "entry_candidates": 81}
-    assert len(original["entry_candidates"]) == 201
-    assert len(prompt_inventory(original, targeted=True)["entry_candidates"]) == 20
-
-
 @pytest.mark.parametrize("field,value", [
     ("runtime_files", ["../outside"]), ("runtime_files", ["."]), ("source_roots", ["/source"]),
-    ("harness_sources", {"fuzz/Entry.java": "replacement"}),
-    ("harness_sources", {"bad.txt": "source"}),
     ("jvm_args", ["-Djazzer.hooks=false"]), ("jvm_args", ["-javaagent:other.jar"]),
-    ("target_args", [""]),
     ("runtime_env", {"JAZZER_HOOKS": "0"}), ("runtime_env", {"JAVA_HOME": "/another-jdk"}),
     ("runtime_env", {"_JAVA_OPTIONS": "-Xmx9g"}), ("runtime_env", {42: "invalid"}),
-    ("native_sanitizers", ["unsupported"]), ("target_method", "test;exit"),
+    ("native_sanitizers", ["unsupported"]),
 ])
 def test_extended_recipe_rejects_invalid_contract(field, value):
     with pytest.raises(ConfigError):
@@ -185,35 +165,15 @@ def test_extended_recipe_rejects_invalid_contract(field, value):
 
 def test_launcher_retains_literal_properties_and_required_vm_limits():
     value = validate_recipe({**recipe(), "jvm_args": ["-Dtest.url=http://localhost:8080", "-Xmx9g"],
-        "target_args": ["has space", "literal$(echo no)"], "runtime_env": {"APP_DATA": "{runtime}/data"},
-        "runtime_files": ["data"], "workdir_files": ["data"], "runtime_setup_sh": "test -d data",
-        "target_method": "parse", "harness_sources": {"fuzz/Helper.java": "package fuzz; class Helper {}"}})
-    script = launcher(value, 512, 1)
+        "runtime_env": {"APP_DATA": "{runtime}/data"},
+        "runtime_files": ["data"], "workdir_files": ["data"], "runtime_setup_sh": "test -d data"})
+    script = launcher(value, "fuzz_parse", 512, 1)
     assert "http\\://localhost\\:8080" in script
     assert script.index("-Xmx9g") < script.index("-Xmx128m")
-    assert "--target_method=parse" in script and 'bash "$here/fbv3-jvm-setup.sh"' in script
-    assert set(sources(value)) == {"fuzz/Entry.java", "fuzz/Helper.java"}
+    assert 'bash "$here/fuzz_parse-setup.sh"' in script
 
 
 def test_explicit_gc_replaces_jazzer_default_without_selecting_two_collectors():
-    script = launcher(validate_recipe({**recipe(), "jvm_args": ["-XX:+UseG1GC"]}), 512, 1)
+    script = launcher(validate_recipe({**recipe(), "jvm_args": ["-XX:+UseG1GC"]}), "fuzz_parse", 512, 1)
     assert r"-XX\:-UseParallelGC" in script and r"-XX\:+UseG1GC" in script
     assert "UseSerialGC" not in script
-
-
-@pytest.mark.skipif(not shutil.which("javac"), reason="needs a real JDK")
-def test_selected_junit_inventory_includes_initializers_and_callbacks(tmp_path):
-    from fbv3.jvm.contracts import INVENTORY_SOURCE, inventory
-    tool = tmp_path / "Fbv3CatchInventory.java"
-    tool.write_text(INVENTORY_SOURCE)
-    source = tmp_path / "Cases.java"
-    source.write_text('''class Cases {
- static { initialize(); }
- static void initialize() { try {} catch (IllegalStateException e) {} }
- void selected() { Runnable callback = this::helper; callback.run(); }
- void helper() { try {} catch (IllegalArgumentException e) {} }
- void unrelated() { try {} catch (RuntimeException e) {} }
-}''')
-    result = subprocess.run(["java", str(tool), str(source), "selected"], capture_output=True, text=True, timeout=60)
-    assert result.returncode == 0, result.stderr
-    assert {row["exception"] for row in inventory(result.stdout)} == {"IllegalStateException", "IllegalArgumentException"}

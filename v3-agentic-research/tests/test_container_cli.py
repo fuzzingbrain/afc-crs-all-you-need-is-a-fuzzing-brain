@@ -1,7 +1,8 @@
-import json
 import base64
 import io
+import json
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -39,7 +40,7 @@ def test_windows_authored_task_paths_are_mapped_and_relative_to_task_file():
     data = {"source_dir": r"C:\work\lib", "output": "runs/result", "prebuilt": [{
         "asan_out": "../build", "harness_sources": [r"C:\work\harness.c"], "corpus_dirs": ["../seeds"]}],
         "directed": {"corpus_dirs": [r"C:\work\more-seeds"]},
-        "triage": {"security_proxy": "policy.yaml"}, "integrate": {"initial_build": "attempt.json"}}
+        "triage": {"security_proxy": "policy.yaml"}}
     got = container_cli.map_task_config(data, r"C:\work", Path("/workspace/config"))
     assert got["source_dir"] == "/workspace/lib"
     assert got["output"] == "/workspace/config/runs/result"
@@ -48,7 +49,6 @@ def test_windows_authored_task_paths_are_mapped_and_relative_to_task_file():
     assert got["prebuilt"][0]["corpus_dirs"] == ["/workspace/seeds"]
     assert got["directed"]["corpus_dirs"] == ["/workspace/more-seeds"]
     assert got["triage"]["security_proxy"] == "/workspace/config/policy.yaml"
-    assert got["integrate"]["initial_build"] == "/workspace/config/attempt.json"
     assert data["source_dir"] == r"C:\work\lib"
 
 
@@ -63,52 +63,50 @@ def test_container_login_uses_subscription_authentication(monkeypatch):
     assert calls[1][0] == ["claude", "auth", "login", "--claudeai"]
 
 
-def test_jvm_setup_installs_only_the_selected_toolchain(monkeypatch):
+def test_setup_prepares_only_what_every_project_shares(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(container_cli.image, "ensure_image", lambda: calls.append("workspace"))
+    monkeypatch.setattr(container_cli.subprocess, "call", lambda *a, **k: pytest.fail("setup prepared a project's image"))
+    assert container_cli.main(["setup"]) == 0
+    assert calls == ["workspace"] and "Ready" in capsys.readouterr().out
+
+
+@pytest.fixture
+def image_builds(monkeypatch):
+    """Every image build that Java asks for: its arguments, its files and its environment."""
+    from types import SimpleNamespace
     from fbv3.jvm import toolchain
     calls = []
-    monkeypatch.setattr(toolchain, "ensure_image", lambda: calls.append("jazzer"))
-    monkeypatch.setattr(container_cli.image, "ensure_image", lambda: calls.append("native"))
-    monkeypatch.setattr(container_cli.docker, "image_exists", lambda image: True)
-    assert container_cli.main(["setup", "--language", "jvm"]) == 0
-    assert calls == ["jazzer"]
-    assert container_cli.main(["setup", "--language", "all"]) == 0
-    assert calls == ["jazzer", "native", "jazzer"]
 
-
-def test_target_jdk_setup_uses_pinned_runtime_and_analysis_jdk(monkeypatch):
-    import subprocess
-    from fbv3.config import JvmConfig
-    from fbv3.jvm import jdks, toolchain
-    calls = []
-    monkeypatch.setattr(toolchain, "ensure_image", lambda: JvmConfig().image)
+    def build(argv, *, env, **_):
+        context = {p.name: p.read_text() for p in Path(argv[-1]).iterdir()}
+        calls.append(SimpleNamespace(argv=argv[:-1], files=context, env=env))
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+    monkeypatch.setattr(toolchain, "run_process", build)
     monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
+    monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (4096, 2))
     monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
-    monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
-        calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
-    assert container_cli.main(["setup", "--language", "jvm", "--jdk", "8"]) == 0
-    argv, options = calls[-1]
-    assert "JDK_IMAGE=" + jdks.IMAGES[8] in argv
-    assert "JAVA_TOOLS_HOME=/usr/lib/jvm/java-21-openjdk-amd64" in argv
-    assert argv[-3:] == ["-t", JvmConfig().image + "-jdk8", "-"]
-    assert "COPY --from=target_jdk /opt/java/openjdk" in options["input"]
-    assert container_cli.main(["setup", "--jdk", "8"]) == 2
-    assert jdks.ensure(21, JvmConfig().image) == JvmConfig().image
+    return calls
 
 
-def test_java27_setup_preserves_build_tools_with_the_new_coverage_engine(monkeypatch):
-    from fbv3.config import JvmConfig
+def test_a_target_jdk_is_added_to_the_pinned_jazzer(monkeypatch, image_builds):
     from fbv3.jvm import jdks, toolchain
-    calls = []
-    monkeypatch.setattr(toolchain, "ensure_java27_image", lambda: toolchain.JAVA27_IMAGE)
-    monkeypatch.setattr(toolchain, "_ensure", lambda tag, filename, **kwargs:
-                        calls.append((tag, filename, kwargs)) or tag)
-    assert jdks.ensure(27, JvmConfig().image) == toolchain.JAVA27_IMAGE + "-jdk27"
-    assert calls[-1][2]["build_args"]["BASE_IMAGE"] == toolchain.JAVA27_IMAGE
-    assert calls[-1][2]["build_args"]["JDK_IMAGE"] == jdks.IMAGES[27]
-    assert jdks.ensure(27, toolchain.BUILDER_IMAGE) == "fbv3-java-builder:jdk27-v7"
-    assert calls[-2][1] == "runtime-engine.Dockerfile"
-    assert calls[-2][2]["build_args"] == {"BASE_IMAGE": toolchain.BUILDER_IMAGE, "ENGINE_IMAGE": toolchain.JAVA27_IMAGE}
-    assert calls[-1][2]["build_args"]["BASE_IMAGE"] == calls[-2][0]
+    monkeypatch.setattr(toolchain, "ensure_image", lambda **_: toolchain.IMAGE)
+    assert jdks.ensure(8) == toolchain.IMAGE + "-jdk8"
+    call, = image_builds
+    assert "JDK_IMAGE=" + jdks.IMAGES[8] in call.argv and "BASE_IMAGE=" + toolchain.IMAGE in call.argv
+    assert "JAVA_TOOLS_HOME=/usr/lib/jvm/java-21-openjdk-amd64" in call.argv
+    assert call.argv[-2:] == ["-t", toolchain.IMAGE + "-jdk8"]
+    assert "COPY --from=target_jdk /opt/java/openjdk" in call.files["Dockerfile"]
+    assert jdks.ensure(21) == toolchain.IMAGE and len(image_builds) == 1
+
+
+def test_java27_has_an_engine_of_its_own(monkeypatch, image_builds):
+    from fbv3.jvm import jdks, toolchain
+    monkeypatch.setattr(toolchain, "ensure_java27_image", lambda **_: toolchain.JAVA27_IMAGE)
+    assert jdks.ensure(27) == toolchain.JAVA27_IMAGE + "-jdk27"
+    assert "BASE_IMAGE=" + toolchain.JAVA27_IMAGE in image_builds[0].argv
+    assert "JDK_IMAGE=" + jdks.IMAGES[27] in image_builds[0].argv
 
 
 def test_java27_build_budget_does_not_block_an_existing_image(monkeypatch):
@@ -122,12 +120,11 @@ def test_java27_build_budget_does_not_block_an_existing_image(monkeypatch):
 
 
 def test_existing_java27_engine_gets_log_upgrade_with_small_limits(monkeypatch):
-    from fbv3.config import JvmConfig
     from fbv3.jvm import toolchain
     calls = []
     monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: image == toolchain.JAVA27_BASE_IMAGE)
     monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (1024, 1))
-    monkeypatch.setattr(toolchain, "ensure_image", lambda: JvmConfig().image)
+    monkeypatch.setattr(toolchain, "ensure_image", lambda **_: toolchain.IMAGE)
     monkeypatch.setattr(toolchain, "_ensure", lambda tag, filename, **kwargs:
                         calls.append((tag, filename, kwargs)) or tag)
     assert toolchain.ensure_java27_image() == toolchain.JAVA27_IMAGE
@@ -136,55 +133,21 @@ def test_existing_java27_engine_gets_log_upgrade_with_small_limits(monkeypatch):
         (toolchain.JAVA27_UNSAFE_IMAGE, "unsafe-widths.Dockerfile", {
         "context": ("unsafe-widths.patch",), "build_args": {"BASE_IMAGE": toolchain.JAVA27_FAULT_IMAGE}}),
         (toolchain.JAVA27_IMAGE, "legacy-hook-overlay.Dockerfile", {"build_args": {
-            "BASE_IMAGE": toolchain.JAVA27_UNSAFE_IMAGE, "HOOKS_IMAGE": JvmConfig().image}})]
-
-
-def test_existing_builder_and_jni_images_retain_tools_when_engine_is_upgraded(monkeypatch):
-    from fbv3.config import JvmConfig
-    from fbv3.jvm import toolchain
-    calls = []
-    monkeypatch.setattr(toolchain, "ensure_image", lambda: JvmConfig().image)
-    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image:
-                        image in (toolchain.LEGACY_BUILDER_IMAGE, toolchain.LEGACY_NATIVE_IMAGE))
-    monkeypatch.setattr(toolchain, "_ensure", lambda tag, filename, **kwargs:
-                        calls.append((tag, filename, kwargs)) or tag)
-    assert toolchain.ensure_builder_image() == toolchain.BUILDER_IMAGE
-    assert toolchain.ensure_native_image() == toolchain.NATIVE_IMAGE
-    assert all(row[1] == "runtime-engine.Dockerfile" for row in calls)
-    assert calls[0][2]["build_args"] == {"BASE_IMAGE": toolchain.LEGACY_BUILDER_IMAGE, "ENGINE_IMAGE": JvmConfig().image}
-    assert calls[-1][2]["build_args"] == {"BASE_IMAGE": toolchain.LEGACY_NATIVE_IMAGE, "ENGINE_IMAGE": JvmConfig().image}
+            "BASE_IMAGE": toolchain.JAVA27_UNSAFE_IMAGE, "HOOKS_IMAGE": toolchain.IMAGE}})]
 
 
 def test_existing_java27_unsafe_engine_only_copies_corrected_hooks(monkeypatch):
-    from fbv3.config import JvmConfig
     from fbv3.jvm import toolchain
     base = toolchain.JAVA27_UNSAFE_IMAGE
     calls = []
     monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: image == base)
     monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (1024, 1))
-    monkeypatch.setattr(toolchain, "ensure_image", lambda: JvmConfig().image)
+    monkeypatch.setattr(toolchain, "ensure_image", lambda **_: toolchain.IMAGE)
     monkeypatch.setattr(toolchain, "_ensure", lambda tag, filename, **kwargs:
                         calls.append((tag, filename, kwargs)) or tag)
     assert toolchain.ensure_java27_image() == toolchain.JAVA27_IMAGE
     assert calls == [(toolchain.JAVA27_IMAGE, "legacy-hook-overlay.Dockerfile", {
-        "build_args": {"BASE_IMAGE": base, "HOOKS_IMAGE": JvmConfig().image}})]
-
-
-def test_optional_java_build_tools_are_explicit_and_packaged(monkeypatch):
-    import subprocess
-    from fbv3.jvm import toolchain
-    calls = []
-    monkeypatch.setattr(toolchain, "ensure_image", lambda: calls.append("jazzer"))
-    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
-    monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
-    monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
-        calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
-    assert container_cli.main(["setup", "--language", "jvm", "--build-tools"]) == 0
-    argv, options = calls[-1]
-    assert argv[-3:] == ["-t", toolchain.BUILDER_IMAGE, "-"]
-    assert "ant nodejs" in options["input"] and "BAZELISK_SHA256=" in options["input"]
-    assert "sha256sum -c -" in options["input"]
-    assert container_cli.main(["setup", "--build-tools"]) == 2
+        "build_args": {"BASE_IMAGE": base, "HOOKS_IMAGE": toolchain.IMAGE}})]
 
 
 def test_jvm_inventory_maps_windows_source_path(monkeypatch):
@@ -195,91 +158,41 @@ def test_jvm_inventory_maps_windows_source_path(monkeypatch):
     assert seen == ["/workspace/java-project"]
 
 
-def test_optional_jni_toolchain_is_explicit_and_packaged(monkeypatch):
-    import subprocess
+def test_the_jazzer_recipe_is_packaged_and_uses_the_selected_engine(monkeypatch, image_builds):
     from fbv3.jvm import toolchain
-    calls = []
-    monkeypatch.setattr(toolchain, "ensure_image", lambda: calls.append("jazzer"))
-    monkeypatch.setattr(toolchain, "ensure_builder_image", lambda: calls.append("builder"))
-    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
-    monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
-    monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
-        calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
-    assert container_cli.main(["setup", "--language", "jvm", "--native-libraries"]) == 0
-    argv, options = calls[-1]
-    assert argv[-3:] == ["-t", toolchain.NATIVE_IMAGE, "-"]
-    assert "libclang-rt-18-dev" in options["input"] and "ASAN_SYMBOLIZER_PATH=" in options["input"]
-    assert container_cli.main(["setup", "--native-libraries"]) == 2
-
-
-def test_jvm_toolchain_recipe_is_packaged_and_uses_selected_engine(monkeypatch):
-    import subprocess
-    import tarfile
-    from fbv3.config import JvmConfig
-    from fbv3.jvm import toolchain
-    calls = []
     monkeypatch.setenv("DOCKER_HOST", "unix:///selected-engine.sock")
-    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: False)
-    monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (4096, 2))
-    monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
-    monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
-        calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
-    assert toolchain.ensure_image() == JvmConfig().image
-    argv, options = calls[0]
-    assert argv == ["docker", "build", "--platform", "linux/amd64", "--memory=1024m", "-t", "fbv3-jazzer:0.30.0", "-"]
-    assert "sha256sum -c -" in options["input"] and "openjdk-21" in options["input"]
-    assert options["env"]["DOCKER_HOST"] == "unix:///selected-engine.sock"
-    argv, options = calls[1]
-    assert argv[-3:] == ["-t", toolchain.COVERAGE_IMAGE, "-"] and not options["text"]
-    with tarfile.open(fileobj=io.BytesIO(options["input"])) as archive:
-        assert set(archive.getnames()) == {"Dockerfile", "coverage-counters.patch"}
-        recipe = archive.extractfile("Dockerfile").read().decode()
-        patch = archive.extractfile("coverage-counters.patch").read().decode()
+    assert toolchain.ensure_image() == toolchain.IMAGE
+    upstream, coverage, utf8, faults, unsafe, hooks = image_builds
+    assert upstream.argv == ["docker", "build", "--platform", "linux/amd64", "--memory=1024m", "-t", "fbv3-jazzer:0.30.0"]
+    assert "sha256sum -c -" in upstream.files["Dockerfile"] and "openjdk-21" in upstream.files["Dockerfile"]
+    assert all(call.env["DOCKER_HOST"] == "unix:///selected-engine.sock" for call in image_builds)
+    assert coverage.argv[-1] == toolchain.COVERAGE_IMAGE and set(coverage.files) == {"Dockerfile", "coverage-counters.patch"}
+    recipe, patch = coverage.files["Dockerfile"], coverage.files["coverage-counters.patch"]
     assert "dd9416b74d263b56fc848cd782b061baf5f962a6" in recipe
     assert "sha256sum -c -" in recipe and "--jobs=2" in recipe
     assert "CountersTracker::CoverageId" in patch and "initialExecutionRecorded" in patch
-    argv, options = calls[2]
-    assert argv[-3:] == ["-t", toolchain.UTF8_IMAGE, "-"]
-    assert "BASE_IMAGE=" + toolchain.COVERAGE_IMAGE in argv
-    assert "ENV LANG=C.UTF-8 LC_ALL=C.UTF-8" in options["input"]
-    argv, options = calls[3]
-    assert argv[-3:] == ["-t", toolchain.FAULT_IMAGE, "-"]
-    assert "BASE_IMAGE=" + toolchain.UTF8_IMAGE in argv
-    with tarfile.open(fileobj=io.BytesIO(options["input"])) as archive:
-        assert set(archive.getnames()) == {"Dockerfile", "fault-types.patch"}
-        assert "LOG_SOURCE_SHA256=" in archive.extractfile("Dockerfile").read().decode()
-        assert "FBV3_THROWABLE_CHAIN" in archive.extractfile("fault-types.patch").read().decode()
-    argv, options = calls[4]
-    assert argv[-3:] == ["-t", toolchain.UNSAFE_IMAGE, "-"]
-    assert "BASE_IMAGE=" + toolchain.FAULT_IMAGE in argv
-    with tarfile.open(fileobj=io.BytesIO(options["input"])) as archive:
-        assert set(archive.getnames()) == {"Dockerfile", "unsafe-widths.patch"}
-        assert "UNSAFE_SOURCE_SHA256=" in archive.extractfile("Dockerfile").read().decode()
-        assert "checkByteSizedAccess(arguments, 8)" in archive.extractfile("unsafe-widths.patch").read().decode()
-    argv, options = calls[5]
-    assert argv[-3:] == ["-t", JvmConfig().image, "-"]
-    assert "BASE_IMAGE=" + toolchain.UNSAFE_IMAGE in argv
-    with tarfile.open(fileobj=io.BytesIO(options["input"])) as archive:
-        assert set(archive.getnames()) == {"Dockerfile", "coverage-counters.patch", "legacy-hooks.patch"}
-        assert "fbv3_legacy_hooks_shaded" in archive.extractfile("Dockerfile").read().decode()
-        assert "findSpecial" in archive.extractfile("legacy-hooks.patch").read().decode()
+    assert utf8.argv[-1] == toolchain.UTF8_IMAGE and "BASE_IMAGE=" + toolchain.COVERAGE_IMAGE in utf8.argv
+    assert "ENV LANG=C.UTF-8 LC_ALL=C.UTF-8" in utf8.files["Dockerfile"]
+    assert faults.argv[-1] == toolchain.FAULT_IMAGE and "BASE_IMAGE=" + toolchain.UTF8_IMAGE in faults.argv
+    assert set(faults.files) == {"Dockerfile", "fault-types.patch"} and "LOG_SOURCE_SHA256=" in faults.files["Dockerfile"]
+    assert "FBV3_THROWABLE_CHAIN" in faults.files["fault-types.patch"]
+    assert unsafe.argv[-1] == toolchain.UNSAFE_IMAGE and "BASE_IMAGE=" + toolchain.FAULT_IMAGE in unsafe.argv
+    assert set(unsafe.files) == {"Dockerfile", "unsafe-widths.patch"} and "UNSAFE_SOURCE_SHA256=" in unsafe.files["Dockerfile"]
+    assert "checkByteSizedAccess(arguments, 8)" in unsafe.files["unsafe-widths.patch"]
+    assert hooks.argv[-1] == toolchain.IMAGE and "BASE_IMAGE=" + toolchain.UNSAFE_IMAGE in hooks.argv
+    assert set(hooks.files) == {"Dockerfile", "coverage-counters.patch", "legacy-hooks.patch"}
+    assert "fbv3_legacy_hooks_shaded" in hooks.files["Dockerfile"] and "findSpecial" in hooks.files["legacy-hooks.patch"]
 
 
-def test_jvm_legacy_hooks_require_source_build_budget_even_with_old_coverage_image(monkeypatch):
-    import subprocess
-    from fbv3.config import JvmConfig
+def test_jazzer_needs_memory_unless_it_is_already_there(monkeypatch, image_builds):
     from fbv3.jvm import toolchain
-    calls = []
     monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: image == toolchain.COVERAGE_IMAGE)
     monkeypatch.setattr(toolchain.docker, "effective_limits", lambda memory, cpus: (1024, 1))
-    monkeypatch.setattr(toolchain.docker, "build_resource_args", lambda: ["--memory=1024m"])
-    monkeypatch.setattr(toolchain.subprocess, "run", lambda argv, **kw:
-        calls.append((argv, kw)) or subprocess.CompletedProcess(argv, 0))
-    with pytest.raises(ConfigError, match="legacy-hook.*4096 MiB"):
+    with pytest.raises(ConfigError, match="4096 MiB"):
         toolchain.ensure_image()
-    assert not calls
-    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: image == JvmConfig().image)
-    assert toolchain.ensure_image() == JvmConfig().image
+    assert not image_builds and not toolchain.can_install()
+    monkeypatch.setattr(toolchain.docker, "image_exists", lambda image: image == toolchain.IMAGE)
+    assert toolchain.ensure_image() == toolchain.IMAGE
 
 
 def test_jvm_coverage_build_fails_before_download_when_memory_cap_is_too_small(monkeypatch):

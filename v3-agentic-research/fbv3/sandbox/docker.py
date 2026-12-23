@@ -234,9 +234,3 @@ def kill_session_containers(run_id: str, session_id: str) -> int:
         run(["docker", "rm", "-f", "-v", *ids], timeout=60)
         logger.info("removed %d container(s) of session %s", len(ids), session_id)
     return len(ids)
-
-
-def chown_tree(path: str, image: str) -> None:
-    """Give a tree a root container wrote back to the host user."""
-    run(["docker", "run", "--rm", "--entrypoint", "", *resource_args(4096, 2.0), *bind_mount(path, "/t"), image,
-         "chown", "-R", uid_gid(), "/t"], timeout=600)
