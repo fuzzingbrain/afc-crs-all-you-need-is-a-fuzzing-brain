@@ -255,10 +255,8 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         if pool.over:
             result.update(status="incomplete", end_reason="stopped before every LG was chosen")
             break
-        window = time.monotonic() + constants.LG_SECONDS
-        if pool.deadline is not None:
-            window = min(window, pool.deadline)
-        if window - time.monotonic() < 5:
+        left = pool.deadline - time.monotonic() if pool.deadline is not None else None
+        if left is not None and left < 5:
             result.update(status="incomplete", end_reason="the run had no time left to choose more LGs")
             break
         number = len(result["lgs"]) + 1
@@ -266,7 +264,8 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         system, prompt = prompts.lg_discoverer(project=task.project, language=kind, fuzzers=fuzzers,
                                                known=known_lgs, number=number, wanted=want)
         session = pool.run("lg_discoverer", scope="lg_discovery", system=system, task=prompt,
-                           tools=DEFINED.tools("lg_discoverer"), deadline=window, min_runtime=5,
+                           tools=DEFINED.tools("lg_discoverer"), min_runtime=5,
+                           time_limit_s=min(DEFINED.timeout, left * constants.SESSION_SHARE) if left is not None else DEFINED.timeout,
                            session_root=workspace.path("sessions"), subject=f"{task.project}/lg-{number}",
                            ctx={"container": workspace.container, "ws_root": str(workspace.root),
                                 "run_id": run_id, "lg_retries": RETRIES})

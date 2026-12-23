@@ -20,7 +20,6 @@ PRICE_TABLE_SECONDS = 30  # download of the model prices
 
 # -- threat model discovery ----------------------------------------------------------------------
 MAX_LGS = 2  # the most new LGs one scan chooses
-LG_SECONDS = 300  # each round's session window
 
 # -- harness stage -------------------------------------------------------------------------------
 MAX_ROUNDS_BEFORE_ADVERSARIAL_PROBING = 5  # versions written before one builds
@@ -43,7 +42,8 @@ BREAKER = True
 BREAKER_MAX_ROUNDS = 0  # 0: until the deadline
 BREAKER_STAGNANT_ROUNDS = 2  # pause after this many measured no-gain pushes; 0 disables
 BREAKER_FINDER_INTERVAL = 12  # completed analyses between bounded plateau exploration; 0 disables
-BREAKER_SLICE_S = 120  # session ceiling when exploration interrupts a nonempty finder queue
+SESSION_SHARE = 0.4  # the most of a directed stage, or of the time left to choose LGs, that one session may take
+BREAKER_SLICE_S = 600  # session ceiling when exploration interrupts a nonempty finder queue
 PER_INPUT_TIMEOUT_S = 25
 JAVA_MAX_CRASHES = 20  # distinct failures after which one Jazzer engine starts again
 CONTEXT_GUIDANCE = False  # runtime seed/condition/mutator cooperation

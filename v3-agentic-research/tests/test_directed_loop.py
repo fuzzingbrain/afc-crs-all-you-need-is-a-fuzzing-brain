@@ -883,7 +883,7 @@ def test_a_session_that_cannot_finish_is_not_started(tmp_path):
     run, pool, store = make(tmp_path)
     roles = run.task.agents.roles
     run._deadline = time.monotonic() + 300  # less than a third of most budgets
-    assert not run._enough_time("breaker")  # 1200s budget -> needs 400s
+    assert not run._enough_time("breaker")  # 1800s budget -> needs 600s
     assert not run._enough_time("verifier")
     run._breaker()
     vh = store.create_vh("fuzz", function_name="f")
@@ -1109,7 +1109,7 @@ def test_partial_finder_hypotheses_still_receive_verification(tmp_path):
 
 
 def test_each_role_tells_the_pool_how_much_time_it_needs(tmp_path):
-    run, pool, store = make(tmp_path)
+    run, pool, store = make(tmp_path, duration_seconds=7200)
     run._monitor = FakeMonitor()
     pool.files["finder"] = {"vhs.jsonl": []}
     run._finder({"name": "f", "file": "/src/a.c", "start_line": 1, "end_line": 9})
@@ -1558,12 +1558,11 @@ def test_a_failing_seed_agent_does_not_take_the_stage_down(tmp_path, monkeypatch
 
 
 def test_the_stage_length_bounds_each_session_in_it(tmp_path):
-    """A role's configured timeout is written for a full-length stage. The
-    mapper's 1200s puts its bar at 400s, so a 600s stage spends everything on
-    the map and starts no finder at all: ten minutes of plain fuzzing."""
-    long_ = make(tmp_path / "a", duration_seconds=3600)[0]
-    assert long_._session_seconds("mapper") == 1200  # the configured timeout still stands
-    assert long_._bar("finder") == 300
+    """The timeout of an agent is written for a full-length stage. In a short one the
+    mapper alone could spend everything, and no finder would start at all."""
+    long_ = make(tmp_path / "a", duration_seconds=7200)[0]
+    assert long_._session_seconds("mapper") == 1800  # the configured timeout still stands
+    assert long_._bar("finder") == 600
 
     short = make(tmp_path / "b", duration_seconds=600)[0]
     assert short._session_seconds("mapper") == 240  # 0.4 of the stage

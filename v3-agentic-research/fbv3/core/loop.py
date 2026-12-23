@@ -95,10 +95,6 @@ class _WorkQueue(queue.PriorityQueue):
             self.not_full.notify()
             return item
 
-# The largest share of a directed stage one agent session may take. Four tenths
-# leaves room for the chain that follows it: a mapper, then a finder, then the
-# verifier that closes the hypothesis it raised.
-SESSION_SHARE = 0.4
 SAMPLE_S = 15.0
 PROGRESS_S = 60.0
 # A role's bar is how much time it needs to be worth starting. Guessed from a
@@ -258,15 +254,13 @@ class DirectedRun:
     def _session_seconds(self, role: str) -> float:
         """How long one session of this role may run in a stage this long.
 
-        A role's configured timeout is written for a full-length stage. In a
-        short one it is a promise the stage cannot keep: the mapper's 1200s puts
-        its bar at 400s, so a 600s stage spends everything on the map and starts
-        no finder at all -- the user asked for ten minutes and got ten minutes
-        of plain fuzzing. No single session may take more than this share of the
-        stage, which is also what stopped the seed agent from eating half of it.
+        The timeout of agents.yaml is written for a full-length stage. In a short
+        one a single session could spend everything on the map, and no finder
+        would start at all. SESSION_SHARE leaves room for the chain that follows:
+        a mapper, then a finder, then the verifier of the hypothesis it raised.
         """
         configured = float(self.task.agents.roles[role].timeout_s)
-        allowance = self._stage_seconds * SESSION_SHARE
+        allowance = self._stage_seconds * constants.SESSION_SHARE
         if self.task.agents.roles[role].backend in LOCAL_MODEL:
             # CPU inference can spend a minute just reading the first prompt.
             # Give a short local hunt one useful analysis instead of repeatedly

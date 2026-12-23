@@ -71,7 +71,7 @@ class ChatModelConfig:
 class AgentsConfig:
     """``agents.yaml`` with the backend, the model and the number of sessions of this scan."""
     roles: dict[str, RoleConfig] = field(default_factory=lambda: {
-        name: RoleConfig(agent.backend, agent.timeout, agent.max_turns) for name, agent in DEFINED.agents.items()})
+        name: RoleConfig(agent.backend, DEFINED.timeout, agent.max_turns) for name, agent in DEFINED.agents.items()})
     chat: ChatModelConfig = field(default_factory=ChatModelConfig)
     codex_daybreak: bool = False
     cost_limit: float = 0  # US dollars; 0: no limit
@@ -251,10 +251,9 @@ class Task:
         if self.cost_limit < 0:
             raise ConfigError("--cost-limit must be an amount in US dollars above 0")
         local = self.backend in LOCAL_MODEL
-        for name, role in self.agents.roles.items():
-            if "," not in self.backend:
+        if "," not in self.backend:
+            for role in self.agents.roles.values():
                 role.backend = self.backend
-            role.timeout_s = DEFINED.agents[name].timeout * (DEFINED.local_timeout_factor if local else 1)
         self.agents.codex_daybreak = self.daybreak
         self.agents.cost_limit = self.cost_limit
         if self.backend == "api":

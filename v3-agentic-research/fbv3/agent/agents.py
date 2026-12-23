@@ -31,7 +31,6 @@ class Agent:
     name: str
     purpose: str
     backend: str
-    timeout: int
     max_turns: int
     parallel: int
     steps: dict[str, Step]
@@ -44,7 +43,7 @@ class Agent:
 class Definitions:
     agents: dict[str, Agent]
     max_agents: dict[str, int]
-    local_timeout_factor: int
+    timeout: int
     local_model: dict
     cloud_model: dict
     guidance_tools: dict[str, tuple[str, ...]]
@@ -103,7 +102,7 @@ def _step(value, where: str, default: Step | None = None) -> Step:
 
 def _agent(name: str, value) -> Agent:
     where, step_keys = f"agents.{name}", {"tools", "submit", "saves"}
-    value = _mapping(value, where, {"purpose", "backend", "timeout", "max_turns", "parallel"},
+    value = _mapping(value, where, {"purpose", "backend", "max_turns", "parallel"},
                      step_keys | {"steps", "jvm", "guidance", "condition"})
     if value["backend"] not in BACKENDS:
         raise AgentsError(f"{where}.backend must be one of {', '.join(BACKENDS)}")
@@ -120,7 +119,7 @@ def _agent(name: str, value) -> Agent:
     if not isinstance(condition, dict):
         raise AgentsError(f"{where}.condition must be a mapping")
     return Agent(name, _text(value["purpose"], where + ".purpose"), value["backend"],
-                 _positive(value["timeout"], where + ".timeout"), _positive(value["max_turns"], where + ".max_turns"),
+                 _positive(value["max_turns"], where + ".max_turns"),
                  _positive(value["parallel"], where + ".parallel"), steps, jvm,
                  _names(value.get("guidance", []), where + ".guidance"),
                  {key: _step({"tools": [], **item}, f"{where}.condition.{key}") for key, item in condition.items()})
@@ -133,7 +132,7 @@ def load(path: Path = DEFINITIONS) -> Definitions:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
         raise AgentsError(f"cannot read {path}: {exc}") from exc
-    data = _mapping(data, path.name, {"max_agents", "local_timeout_factor", "local_model", "cloud_model", "guidance_tools", "agents"})
+    data = _mapping(data, path.name, {"max_agents", "timeout", "local_model", "cloud_model", "guidance_tools", "agents"})
     limits = _mapping(data["max_agents"], "max_agents", {"local", "small", "other"})
     guidance = _mapping(data["guidance_tools"], "guidance_tools", {"native", "jvm"})
     cloud = _mapping(data["cloud_model"], "cloud_model", {"max_output_tokens", "context_tokens"})
@@ -147,7 +146,7 @@ def load(path: Path = DEFINITIONS) -> Definitions:
         if unknown := set(agent.guidance) - set(guidance):
             raise AgentsError(f"agents.{agent.name}.guidance: unknown {', '.join(sorted(unknown))}")
     return Definitions(agents, {key: _positive(value, f"max_agents.{key}") for key, value in limits.items()},
-                       _positive(data["local_timeout_factor"], "local_timeout_factor"), data["local_model"],
+                       _positive(data["timeout"], "timeout"), data["local_model"],
                        {key: _positive(value, f"cloud_model.{key}") for key, value in cloud.items()},
                        {key: _names(value, f"guidance_tools.{key}") for key, value in guidance.items()})
 

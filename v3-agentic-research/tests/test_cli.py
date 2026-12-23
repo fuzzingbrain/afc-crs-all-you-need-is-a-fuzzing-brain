@@ -163,12 +163,12 @@ def test_a_time_needs_a_number_and_a_unit(value):
         scan(*IMAGE, "--time-limit=" + value)
 
 
-@pytest.mark.parametrize("backend,agents,timeout", [("claude", 10, 900), ("codex", 10, 900), ("local", 1, 1800)])
-def test_one_backend_takes_every_agent_with_its_own_limits(monkeypatch, backend, agents, timeout):
+@pytest.mark.parametrize("backend,agents", [("claude", 10), ("codex", 10), ("local", 1)])
+def test_one_backend_takes_every_agent_with_its_own_limits(monkeypatch, backend, agents):
     monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "standard")
     task = scan(*IMAGE, "--backend", backend)
     assert {role.backend for role in task.agents.roles.values()} == {backend}
-    assert task.agents.max_agents == agents and task.agents.roles["finder"].timeout_s == timeout
+    assert task.agents.max_agents == agents and {role.timeout_s for role in task.agents.roles.values()} == {1800}
     assert scan(*IMAGE, "--backend", backend, "--max-agents", "3").agents.max_agents == 3
 
 

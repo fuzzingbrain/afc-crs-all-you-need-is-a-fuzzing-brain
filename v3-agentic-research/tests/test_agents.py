@@ -32,8 +32,8 @@ def test_a_queued_condition_has_its_own_submission():
 
 
 @pytest.mark.parametrize("path,value,message", [
-    (("agents", "poc", "timeout"), 0, "agents.poc.timeout must be a positive"),
-    (("agents", "poc", "timeout"), "20m", "agents.poc.timeout must be a positive"),
+    (("timeout",), 0, "timeout must be a positive"),
+    (("timeout",), "20m", "timeout must be a positive"),
     (("agents", "poc", "backend"), "gemini", "agents.poc.backend must be one of"),
     (("agents", "poc", "typo"), 1, "agents.poc has unknown key.*typo"),
     (("agents", "poc", "tools"), "exec", "agents.poc.tools must be a list"),

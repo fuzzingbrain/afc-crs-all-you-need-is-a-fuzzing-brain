@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -107,7 +108,7 @@ def test_the_cache_is_the_known_lgs(tmp_path, cache):
     assert [(r["name"], r["origin"]) for r in rows] == [("byte buffer parsing", "cache")]
 
 
-def _discover(tmp_path, monkeypatch, max_lgs, script, **task_fields):
+def _discover(tmp_path, monkeypatch, max_lgs, script, deadline=None, **task_fields):
     root = tmp_path / "run"
     ws = Workspace(root / "shared", run_id="run").layout()
     source(ws.path("src"))
@@ -118,12 +119,11 @@ def _discover(tmp_path, monkeypatch, max_lgs, script, **task_fields):
     store.start_run("p", task.to_dict())
 
     class Pool:
-        deadline = None
         stopped = threading.Event()
         over = False
 
         def __init__(self):
-            self.calls = []
+            self.calls, self.deadline = [], deadline
 
         def run(self, role, **kwargs):
             number = len(self.calls)
@@ -165,6 +165,12 @@ def test_each_lg_is_chosen_in_its_own_session_and_cached_at_once(tmp_path, monke
     # Nothing new is left, so the LGs of earlier runs are explored again.
     assert [item["name"] for item in result["lgs"]] == ["byte buffer parsing"] and result["status"] == "completed"
     assert len((cache / "p/lgs.jsonl").read_text().splitlines()) == 2
+
+
+@pytest.mark.parametrize("left,limit", [(None, 1800), (43200, 1800), (1000, 400)])
+def test_choosing_an_lg_has_the_time_of_every_agent_but_not_all_of_a_short_scan(tmp_path, monkeypatch, left, limit):
+    _, pool, _ = _discover(tmp_path, monkeypatch, 1, [submit(lg())], deadline=left and time.monotonic() + left)
+    assert pool.calls[0]["time_limit_s"] == pytest.approx(limit, abs=5)
 
 
 def test_a_session_may_correct_five_rejections(tmp_path, monkeypatch):

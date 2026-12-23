@@ -1,7 +1,6 @@
 # The only definition of FBv3's agents. Their prompts are in prompts.py.
 #
 #   backend    who runs it when the user picked `claude,codex`; otherwise it runs on what the user picked
-#   timeout    seconds one session may take (`local_timeout_factor` times as long on a local model)
 #   max_turns  model turns of one session
 #   parallel   sessions of this agent at the same time: of one harness in the directed stage,
 #              of the whole run everywhere else
@@ -16,7 +15,7 @@ max_agents:            # sessions at the same time in one run, unless --max-agen
   local: 1
   small: 1             # on the small profile, whatever the model
   other: 10
-local_timeout_factor: 2
+timeout: 1800          # seconds one session of any agent may take, whatever the model
 
 local_model:           # how a local model is asked; the user picks its URL and name
   family: auto
@@ -44,7 +43,6 @@ agents:
   lg_discoverer:
     purpose: Choose one logic group worth exploring
     backend: codex
-    timeout: 600
     max_turns: 60
     parallel: 1
     tools: [exec]
@@ -54,7 +52,6 @@ agents:
   security_rules_reader:
     purpose: Read what the upstream project says is, or is not, a security problem
     backend: codex
-    timeout: 600
     max_turns: 60
     parallel: 1
     tools: [exec]
@@ -64,7 +61,6 @@ agents:
   researcher:
     purpose: Research the API of one logic group for its harness
     backend: codex
-    timeout: 1200
     max_turns: 60
     parallel: 10
     tools: [exec]
@@ -74,7 +70,6 @@ agents:
   harness:
     purpose: Write, test and review one harness in one conversation
     backend: claude
-    timeout: 1800
     max_turns: 80
     parallel: 10
     steps:
@@ -99,7 +94,6 @@ agents:
   builder:
     purpose: Choose the base and write the build recipe of the project and its harnesses
     backend: claude
-    timeout: 1800
     max_turns: 80
     parallel: 1
     steps:
@@ -115,7 +109,6 @@ agents:
   seed:
     purpose: Write the first inputs of a harness
     backend: claude
-    timeout: 900
     max_turns: 40
     parallel: 1
     tools: [exec, run_target, reach_probe, create_seed]
@@ -128,7 +121,6 @@ agents:
   mapper:
     purpose: Choose the functions of a harness to analyse first
     backend: codex
-    timeout: 1200
     max_turns: 60
     parallel: 1
     tools: [exec, reach_probe, submit_functions]
@@ -136,7 +128,6 @@ agents:
   breaker:
     purpose: Get fuzzing past the code it is stuck at
     backend: claude
-    timeout: 1200
     max_turns: 60
     parallel: 1
     tools: [exec, run_target, reach_probe, coverage_frontier, create_seed]
@@ -152,7 +143,6 @@ agents:
   finder:
     purpose: Look for vulnerabilities in one function
     backend: codex
-    timeout: 900
     max_turns: 40
     parallel: 1
     tools: [exec, run_target, reach_probe, submit_vh]
@@ -167,7 +157,6 @@ agents:
   verifier:
     purpose: Check one hypothesis against the source
     backend: claude
-    timeout: 1200
     max_turns: 60
     parallel: 1
     tools: [exec, run_target, reach_probe]
@@ -180,7 +169,6 @@ agents:
   poc:
     purpose: Trigger one verified hypothesis
     backend: claude
-    timeout: 1500
     max_turns: 80
     parallel: 1
     tools: [exec, run_target, reach_probe, create_seed, create_poc]
@@ -195,7 +183,6 @@ agents:
   fp_seed:
     purpose: Turn a rejected hypothesis into inputs that reach its code
     backend: claude
-    timeout: 900
     max_turns: 40
     parallel: 1
     tools: [exec, run_target, reach_probe, create_seed]
@@ -204,7 +191,6 @@ agents:
   triager:
     purpose: Find the root cause of a crash and reproduce it in production use
     backend: claude
-    timeout: 1200
     max_turns: 80
     parallel: 1
     tools: [exec, run_target, verify_reproducer]
@@ -214,7 +200,6 @@ agents:
   crash_auditor:
     purpose: Audit the harness and the path of one crash
     backend: claude
-    timeout: 900
     max_turns: 50
     parallel: 1
     tools: [exec, run_target]
@@ -224,7 +209,6 @@ agents:
   production_reviewer:
     purpose: Review the submitted reproduction independently
     backend: claude
-    timeout: 900
     max_turns: 50
     parallel: 1
     tools: [exec]
@@ -234,7 +218,6 @@ agents:
   security_reviewer:
     purpose: Judge attacker control and impact independently
     backend: claude
-    timeout: 900
     max_turns: 50
     parallel: 1
     tools: [exec]
