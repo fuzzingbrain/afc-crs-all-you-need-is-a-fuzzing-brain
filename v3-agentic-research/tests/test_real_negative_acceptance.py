@@ -33,7 +33,7 @@ def test_real_nonsecurity_event_is_replayed_and_resolved_without_false_impact():
     backend = case["backend"]
     assert backend in {"claude", "codex", "local"}
     assert not case.get("daybreak") or backend == "codex"
-    minutes = case.get("budget_minutes", 20)
+    minutes = case.get("time_limit_minutes", 20)
     assert type(minutes) is int and 0 < minutes <= 120
     expected = case["expected_statuses"]
     assert isinstance(expected, list) and expected and set(expected) <= {

@@ -149,7 +149,7 @@ def test_launchers_preserve_paths_arguments_and_exit_codes(fake_docker, launcher
     env["GH_TOKEN"] = "test-secret-not-for-argv"
     env["FBV3_TEST_COMMAND_CONTEXT_LOG"] = str(workspace / "command-context.json")
     p = subprocess.run([*prefix, "--workspace", str(workspace), "--instance", "portable-test",
-        "scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--dry-run"],
+        "scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--check-only"],
         env=env, capture_output=True, text=True, timeout=30)
     assert p.returncode == 7, p.stdout + p.stderr
     calls = [json.loads(line) for line in commands.read_text().splitlines()]
@@ -159,7 +159,7 @@ def test_launchers_preserve_paths_arguments_and_exit_codes(fake_docker, launcher
         assert forwarded[0] == "--encoded-argv"
         forwarded = json.loads(base64.b64decode(forwarded[1]))
         assert "FBV3_COMMAND_SHELL=powershell" in invocation
-    assert forwarded == ["scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--dry-run"]
+    assert forwarded == ["scan", "target with spaces", "--describe", 'a "quoted" value\nsecond line', "--check-only"]
     assert any("up" in a and "--no-build" in a and "--no-recreate" in a for a in calls)
     assert invocation[invocation.index("--env") + 1] == "GH_TOKEN"
     assert "test-secret-not-for-argv" not in commands.read_text()
@@ -232,7 +232,7 @@ def test_powershell_legacy_argument_mode_reads_existing_workspace_labels(fake_do
     script = str(ROOT / "fbv3.ps1").replace("'", "''")
     bootstrap.write_text("$PSNativeCommandArgumentPassing = 'Legacy'\n& '" + script + "' @args\nexit $LASTEXITCODE\n", encoding="utf-8")
     env.update(FBV3_TEST_EXISTING="container-id", FBV3_TEST_MOUNTED=str(workspace))
-    expected = ["scan", "target with spaces", "--describe", 'a "quoted" value', "--dry-run"]
+    expected = ["scan", "target with spaces", "--describe", 'a "quoted" value', "--check-only"]
     result = subprocess.run([executable, "-NoProfile", "-File", str(bootstrap), "--workspace", str(workspace), *expected],
                             env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr

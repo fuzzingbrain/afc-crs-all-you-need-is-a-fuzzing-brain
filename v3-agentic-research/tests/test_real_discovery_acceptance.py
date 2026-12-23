@@ -33,7 +33,7 @@ def test_real_known_defect_is_discovered_without_a_supplied_crash():
         path = (case_path.parent / item["path"]).resolve(strict=True)
         with path.open("rb") as stream:
             assert hashlib.file_digest(stream, "sha256").hexdigest() == item["sha256"]
-    minutes = float(case.get("budget_minutes", 20))
+    minutes = float(case.get("time_limit_minutes", 20))
     assert math.isfinite(minutes) and minutes > 0
     output = Path(os.environ.get("FBV3_TEST_DISCOVERY_OUTPUT", "runs/discovery-tests")).resolve()
     root = output / ("discovery-" + uuid.uuid4().hex[:12])

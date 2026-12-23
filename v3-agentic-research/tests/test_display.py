@@ -98,7 +98,7 @@ def test_windows_command_hints_round_trip_through_powershell(monkeypatch, host, 
         pytest.skip("PowerShell is not installed")
     monkeypatch.setenv("FBV3_HOST_WORKSPACE", host)
     monkeypatch.setenv("FBV3_COMMAND_SHELL", selected_shell)
-    arguments = ["verify-bundle", "/workspace/reports with 'quotes' 中文/$(throw 'unexpected').tar.gz", ""]
+    arguments = ["findings", "/workspace/reports with 'quotes' 中文/$(throw 'unexpected').tar.gz", ""]
     script = ("[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
               "function fbv3 { ConvertTo-Json -InputObject @($args) -Compress }; " + cli_command(*arguments))
     result = subprocess.run([shell, "-NoLogo", "-NoProfile", "-Command", script],

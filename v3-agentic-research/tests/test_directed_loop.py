@@ -646,7 +646,7 @@ def test_seed_sessions_are_counted_in_the_store(tmp_path):
     assert store.seed_count("fuzz") == 2
 
 
-def test_a_stop_ends_the_time_budget_immediately(tmp_path):
+def test_a_stop_ends_the_hunt_immediately(tmp_path):
     run, _, _ = make(tmp_path)
     assert run._left() > 1000
     run.stop_flag.set()

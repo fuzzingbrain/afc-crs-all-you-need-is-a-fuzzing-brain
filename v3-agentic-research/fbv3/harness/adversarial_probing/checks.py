@@ -227,7 +227,6 @@ def report_text(report: dict, language: str) -> str:
 # -- single-point tests and the review decision ----------------------------------------
 
 RESULTS = ("passed", "harness_fault", "library_crash", "inconclusive")
-DECISIONS = ("submit", "change", "continue")
 
 
 def point_test_errors(tests, language: str) -> list[str]:

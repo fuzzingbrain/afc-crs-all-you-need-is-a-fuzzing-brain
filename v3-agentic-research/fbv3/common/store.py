@@ -415,8 +415,8 @@ class Store:
                           (" WHERE harness=?" if harness else "") + " ORDER BY created_at",
                           (harness,) if harness else ())
         for r in rows:
-            r["top_frames"] = json.loads(r.get("top_frames") or "[]")
-            r["cycle"] = json.loads(r.get("cycle") or "[]")
+            r["top_frames"] = json.loads(r["top_frames"])
+            r["cycle"] = json.loads(r["cycle"])
             context = json.loads(r.pop("context_data") or "{}")
             for key in ("recursion_locations", "source_frames", "jvm_recursion_cycle", "in_harness"):
                 if key in context:
