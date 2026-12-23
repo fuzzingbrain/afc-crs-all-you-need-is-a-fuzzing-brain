@@ -540,7 +540,7 @@ class Runner:
                     if found["status"] != "completed":
                         status, end_reason = "incomplete", found["end_reason"] or "threat_model_discovery did not finish"
                     if not harnesses:
-                        raise StageIncomplete("threat_model_discovery found no LG. See results/threat_model/lgs.json")
+                        raise StageIncomplete(f"threat_model_discovery found no LG: {found['end_reason']}. See results/threat_model/lgs.json")
             rules.lgs_chosen.set()
             # Triage runs from the first harness that can crash until directed ends.
             from fbv3.triage.triage_worker import TriageWorker

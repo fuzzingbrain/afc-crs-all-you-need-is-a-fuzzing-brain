@@ -108,7 +108,7 @@ def test_the_cache_is_the_known_lgs(tmp_path, cache):
     assert [(r["name"], r["origin"]) for r in rows] == [("byte buffer parsing", "cache")]
 
 
-def _discover(tmp_path, monkeypatch, max_lgs, script, deadline=None, **task_fields):
+def _discover(tmp_path, monkeypatch, max_lgs, script, deadline=None, status="completed", error="", **task_fields):
     root = tmp_path / "run"
     ws = Workspace(root / "shared", run_id="run").layout()
     source(ws.path("src"))
@@ -132,7 +132,7 @@ def _discover(tmp_path, monkeypatch, max_lgs, script, deadline=None, **task_fiel
             (session / "out").mkdir(parents=True)
             monkeypatch.setattr(server, "CTX", {"ws_root": str(ws.root), "session_dir": str(session), **kwargs["ctx"]})
             script[number](server)
-            return SimpleNamespace(session_id=str(number + 1), out_dir=session / "out", status="completed")
+            return SimpleNamespace(session_id=str(number + 1), out_dir=session / "out", status=status, error=error)
 
     pool = Pool()
     result = threat_model_discovery.run(task, store, pool, ws, run_id=store.run_id, run_dir=root)
@@ -193,6 +193,14 @@ def test_the_loop_ends_when_nothing_is_left_or_after_five_empty_rounds(tmp_path,
     (cache / "p/lgs.jsonl").unlink()
     result, pool, _ = _discover(tmp_path / "b", monkeypatch, 3, [lambda srv: None] * 5)
     assert len(pool.calls) == 5 and result["status"] == "incomplete" and not result["harnesses"]
+
+
+def test_lgs_of_earlier_runs_are_not_explored_again_when_every_agent_failed(tmp_path, monkeypatch, cache):
+    _discover(tmp_path / "a", monkeypatch, 1, [submit(lg())])
+    result, pool, _ = _discover(tmp_path / "b", monkeypatch, 1, [lambda srv: None] * 5, status="error",
+                                error="WARNING: noise\nError: the model is not available\n")
+    assert len(pool.calls) == 5 and result["status"] == "incomplete" and not result["harnesses"]
+    assert result["end_reason"].endswith("failed: Error: the model is not available")
 
 
 def test_names_that_turn_into_the_same_directory_get_a_suffix(tmp_path, monkeypatch):

@@ -17,6 +17,8 @@ max_agents:            # sessions at the same time in one run, unless --max-agen
   other: 10
 timeout: 1800          # seconds one session of any agent may take, whatever the model
 
+codex_daybreak_model: gpt-6-sol  # with --daybreak, which the default model of Codex does not offer to every account
+
 local_model:           # how a local model is asked; the user picks its URL and name
   family: auto
   reasoning_format: auto

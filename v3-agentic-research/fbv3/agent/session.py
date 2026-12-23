@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Callable
 
 from fbv3.agent import auth
+from fbv3.agent.agents import DEFINED
 from fbv3.common.files import atomic_text
 
 logger = logging.getLogger(__name__)
@@ -259,8 +260,8 @@ class Session:
             "-c", "mcp_servers.fb.tool_timeout_sec=1000",
             "-c", 'mcp_servers.fb.default_tools_approval_mode="approve"',
         ]
-        if self.model:
-            argv += ["-c", f"model={json.dumps(self.model)}"]
+        if model := DEFINED.codex_daybreak_model if self.daybreak else self.model:
+            argv += ["-c", f"model={json.dumps(model)}"]
         if resuming:
             argv.append(self.conversation.history_id)
         argv.append(f"{self.system_prompt}\n\n---\n\n{self.budgeted_task()}")

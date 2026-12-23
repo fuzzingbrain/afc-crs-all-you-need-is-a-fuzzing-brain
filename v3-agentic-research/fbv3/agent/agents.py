@@ -44,6 +44,7 @@ class Definitions:
     agents: dict[str, Agent]
     max_agents: dict[str, int]
     timeout: int
+    codex_daybreak_model: str
     local_model: dict
     cloud_model: dict
     guidance_tools: dict[str, tuple[str, ...]]
@@ -132,7 +133,8 @@ def load(path: Path = DEFINITIONS) -> Definitions:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
         raise AgentsError(f"cannot read {path}: {exc}") from exc
-    data = _mapping(data, path.name, {"max_agents", "timeout", "local_model", "cloud_model", "guidance_tools", "agents"})
+    data = _mapping(data, path.name, {"max_agents", "timeout", "codex_daybreak_model", "local_model", "cloud_model",
+                                    "guidance_tools", "agents"})
     limits = _mapping(data["max_agents"], "max_agents", {"local", "small", "other"})
     guidance = _mapping(data["guidance_tools"], "guidance_tools", {"native", "jvm"})
     cloud = _mapping(data["cloud_model"], "cloud_model", {"max_output_tokens", "context_tokens"})
@@ -146,7 +148,8 @@ def load(path: Path = DEFINITIONS) -> Definitions:
         if unknown := set(agent.guidance) - set(guidance):
             raise AgentsError(f"agents.{agent.name}.guidance: unknown {', '.join(sorted(unknown))}")
     return Definitions(agents, {key: _positive(value, f"max_agents.{key}") for key, value in limits.items()},
-                       _positive(data["timeout"], "timeout"), data["local_model"],
+                       _positive(data["timeout"], "timeout"),
+                       _text(data["codex_daybreak_model"], "codex_daybreak_model"), data["local_model"],
                        {key: _positive(value, f"cloud_model.{key}") for key, value in cloud.items()},
                        {key: _names(value, f"guidance_tools.{key}") for key, value in guidance.items()})
 

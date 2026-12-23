@@ -251,6 +251,7 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
               "known": len(known_lgs), "sessions": []}
     store.emit("lg_discovery_started", wanted=want, known=len(known_lgs), fuzzers=len(fuzzers))
     quiet = 0
+    finished, failure = False, ""  # whether any session ran to its end, and why the last failed one did not
     while len(result["lgs"]) < want:
         if pool.over:
             result.update(status="incomplete", end_reason="stopped before every LG was chosen")
@@ -270,6 +271,10 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
                            ctx={"container": workspace.container, "ws_root": str(workspace.root),
                                 "run_id": run_id, "lg_retries": RETRIES})
         result["sessions"].append({"id": session.session_id, "status": session.status})
+        if session.status == "completed":
+            finished = True
+        else:
+            failure = (session.error.strip().splitlines() or [session.status])[-1][:300]
         try:
             picked = json.loads((session.out_dir / "lg.json").read_text()) if session.session_id else {}
         except (OSError, ValueError):
@@ -295,7 +300,9 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         remember(task.project, lg, run_id=run_id, source_content_sha256=digest)
         store.emit("lg_selected", name=lg["name"], entry_functions=lg["entry_functions"], chosen=number, wanted=want)
         logger.info("LG %d/%d: %s (%s)", number, want, lg["name"], ", ".join(lg["entry_functions"]))
-    if not result["lgs"] and result["end_reason"] and not pool.stopped.is_set():
+    if not result["lgs"] and quiet >= QUIET_ROUNDS and not finished:
+        result.update(status="incomplete", end_reason=f"every agent that chooses LGs failed: {failure}")
+    elif not result["lgs"] and result["end_reason"] and not pool.stopped.is_set():
         # A small project runs out of new LGs. Explore the ones of earlier runs again.
         for row in _read_lgs(folder / "lgs.jsonl", "cache"):
             lg, _ = check(row, source, [], deadline=pool.deadline)

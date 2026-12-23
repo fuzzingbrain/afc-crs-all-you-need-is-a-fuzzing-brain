@@ -141,6 +141,7 @@ def test_daybreak_is_forwarded_without_loading_user_configuration(tmp_path):
         argv = s.codex_argv(s.dir / "ctx.json")
         assert "--ignore-user-config" in argv
         assert "daybreak=" + str(enabled).lower() in argv
+        assert ('model="gpt-6-sol"' in argv) is enabled  # without it Codex picks its default model
 
 
 @pytest.mark.parametrize("version,accepted", [("codex-cli 0.162.0", False), ("codex-cli 0.163.0", True),

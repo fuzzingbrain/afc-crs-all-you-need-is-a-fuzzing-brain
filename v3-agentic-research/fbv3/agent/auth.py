@@ -19,6 +19,7 @@ import subprocess
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from fbv3.agent.agents import DEFINED
 from fbv3.common.time_limit import remaining_timeout
 
 _DEADLINE = ContextVar("fbv3_auth_deadline", default=None)
@@ -139,7 +140,7 @@ def check_codex_daybreak() -> str:
     match = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", out)
     if rc or not match or tuple(map(int, match.groups())) < (0, 163, 0):
         raise SubscriptionError("Daybreak requires Codex CLI 0.163.0 or later; update Codex or rebuild the toolbox")
-    return out.strip() + "; Daybreak requested (provider verifies account access)"
+    return f"{out.strip()}; Daybreak requested with {DEFINED.codex_daybreak_model} (provider verifies account access)"
 
 
 CHECKS = {"claude": check_claude_login, "codex": check_codex_login}
