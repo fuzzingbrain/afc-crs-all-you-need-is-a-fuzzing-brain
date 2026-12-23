@@ -3,6 +3,7 @@
 import json
 import base64
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -395,3 +396,13 @@ def test_import_login_reads_selected_unicode_file_through_stdin(fake_docker, lau
     expected = ["import-login", "codex"] + (["--encoded-stdin"] if launcher == "powershell" else [])
     assert next(a for a in calls if "fbv3-container" in a)[-len(expected):] == expected
     assert base64.b64encode(payload.encode()).decode() not in commands.read_text()
+
+
+@pytest.mark.parametrize("script,assign", [("fbv3.sh", r"export [^\n]*\b{}="), ("fbv3.ps1", r"\$env:{}\s*=")])
+def test_every_toolbox_command_gives_compose_the_variables_it_needs(script, assign):
+    """`stop`, `down`, `status` and `logs` run before the sizes are worked out."""
+    root = Path(__file__).parents[1]
+    needed = set(re.findall(r"\$\{(FBV3_[A-Z_]+)(?:\}|:\?)", (root / "compose.yaml").read_text()))
+    text = (root / script).read_text()
+    before = text[:re.search(r"(?m)^\s*(stop\)|'stop' \{)", text).start()]
+    assert needed and [name for name in sorted(needed) if not re.search(assign.format(name), before)] == []

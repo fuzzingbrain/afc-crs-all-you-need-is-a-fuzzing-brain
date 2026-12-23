@@ -7,9 +7,9 @@ services:
     platform: linux/amd64
     privileged: true
     init: true
-    mem_limit: ${FBV3_MEMORY}
-    memswap_limit: ${FBV3_MEMORY}
-    cpus: ${FBV3_CPUS}
+    mem_limit: ${FBV3_MEMORY:-8192m}
+    memswap_limit: ${FBV3_MEMORY:-8192m}
+    cpus: ${FBV3_CPUS:-2}
     pids_limit: 4096
     extra_hosts:
       - "host.docker.internal:host-gateway"
