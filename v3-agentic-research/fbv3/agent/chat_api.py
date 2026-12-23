@@ -374,7 +374,8 @@ def _unreachable(url: str, exc: Exception) -> Exception:
         if toolbox and exc.status == 403:
             return RuntimeError(f"the server at {url} refuses requests from the toolbox; "
                                 f"let it accept the host name {HOST_FROM_TOOLBOX} (llama.cpp does, unless --cors-origins is set)")
-        return RuntimeError(f"{url} is not the API of a model server: {exc}")
+        # A model server explains itself in JSON; the page of some other program helps nobody.
+        return RuntimeError(f"no model server at {url}: " + (str(exc) if exc.details else f"it answers HTTP {exc.status}"))
     where = "; the toolbox reaches this computer through Docker, so the server must listen there too" if toolbox else ""
     return ConnectionError(f"no server answers at {url}: {getattr(exc, 'reason', exc)}{where}")
 

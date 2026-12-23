@@ -114,7 +114,8 @@ def test_every_command_that_starts_agents_takes_the_same_choice(command):
     ("http://127.0.0.1:8080/v1", urllib.error.URLError("refused"), "no server answers at http://127.0.0.1:8080/v1: refused$"),
     ("http://host.docker.internal:8080/v1", urllib.error.URLError("refused"), "must listen there too"),
     ("http://host.docker.internal:8080/v1", chat_api.ChatAPIError(403, "no"), "refuses requests from the toolbox"),
-    ("http://127.0.0.1:8080/v1", chat_api.ChatAPIError(404, "model HTTP 404"), "not the API of a model server: model HTTP 404"),
+    ("http://127.0.0.1:8080/v1", chat_api.ChatAPIError(404, "model HTTP 404: <html>"), "no model server at http://127.0.0.1:8080/v1: it answers HTTP 404$"),
+    ("http://127.0.0.1:8080/v1", chat_api.ChatAPIError(401, "model HTTP 401: bad key", {"error": "bad key"}), "model HTTP 401: bad key"),
 ])
 def test_a_local_model_that_cannot_be_reached_says_why(monkeypatch, url, failure, said):
     def fail(*args, **kwargs):

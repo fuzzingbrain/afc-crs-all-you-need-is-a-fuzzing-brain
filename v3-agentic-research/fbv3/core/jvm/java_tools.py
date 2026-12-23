@@ -31,7 +31,7 @@ feature() {
   case "$value" in ''|*[!0-9]*) echo "Cannot determine Java version: $1" >&2; return 2;; esac
   printf '%s' "$value"
 }
-target_java=$(command -v java)
+target_java=$(command -v java || true)
 if [ -n "${JAVA_HOME:-}" ]; then target_java="$JAVA_HOME/bin/java"; fi
 tools_java="$target_java"
 if [ -n "${FBV3_JAVA_TOOLS_HOME:-}" ]; then
