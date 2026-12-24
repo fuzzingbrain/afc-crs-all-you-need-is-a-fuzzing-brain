@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from fbv3.common import constants
 from fbv3.common.config import AgentsConfig, RoleConfig
 from fbv3.agent.pool import AgentPool
 from fbv3.agent.session import Conversation, SessionResult
-from fbv3.common.time_limit import ProviderRefusal
 
 
 def role(backend):
@@ -124,19 +124,25 @@ def test_daybreak_only_reaches_codex_sessions():
     assert [item["daybreak"] for item in created] == [True, False]
 
 
-def test_a_content_filter_stops_the_whole_pool():
+def test_a_refused_session_is_not_tried_again_and_the_others_go_on():
     p, store = pool()
     FakeSession.script = {("finder", "codex"): ["content_filtered"]}
-    cleaned = []
-    p.on_refusal = lambda: cleaned.append(True)
-    with pytest.raises(ProviderRefusal, match="codex / finder"):
-        go(p)
-    assert p.stopped.is_set() and cleaned == [True]
-    assert store.refusal["backend"] == "codex"
-    assert FakeSession.calls == [("finder", "codex")]
-    go(p, role="poc")
-    assert FakeSession.calls == [("finder", "codex")]
-    assert store.recorded[0][2] == "content_filtered"
+    assert go(p, subject="parse/f").status == "content_filtered"
+    assert FakeSession.calls == [("finder", "codex")] and store.recorded[0][2] == "content_filtered"
+    assert {k: store.refusal[k] for k in ("backend", "subject", "count", "reached")} == {
+        "backend": "codex", "subject": "parse/f", "count": 1, "reached": False}
+    assert not p.over and go(p, role="poc").status == "completed"
+
+
+def test_too_many_refusals_end_the_agents_but_not_the_run():
+    p, store = pool()
+    FakeSession.script = {("finder", "codex"): ["content_filtered"]}
+    for number in range(constants.MAX_REFUSALS):
+        assert not p.over and go(p).status == "content_filtered"
+    assert p.agents_over.is_set() and not p.stopped.is_set() and store.refusal["reached"]
+    after = go(p, role="poc")
+    assert after.status == "cancelled" and "refused 5 sessions" in after.error
+    assert len(FakeSession.calls) == constants.MAX_REFUSALS
 
 
 @pytest.mark.parametrize("status", ["rate_limited", "error", "auth_error", "timeout"])

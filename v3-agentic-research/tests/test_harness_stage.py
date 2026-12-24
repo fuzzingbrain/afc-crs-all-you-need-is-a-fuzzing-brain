@@ -5,6 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from fbv3.agent.pool import ProviderRefusal
+from fbv3.agent.session import SessionResult
 from fbv3.common import constants
 from fbv3.common.time_limit import TimeLimitReached
 from fbv3.harness.model import Harness, LogicGroup
@@ -237,3 +239,27 @@ def test_each_harness_ends_by_its_own_build_failure(tmp_path):
     world = World(tmp_path, ("a", "b"), build={"a": [INFRA], "b": [RECIPE]})
     a, b = world.run()
     assert (a.status, b.status) == ("deferred", "failed") and world.count("recipe") == 6
+
+
+REFUSED = ProviderRefusal(SessionResult("s", "harness", "codex", "content_filtered", error="flagged"))
+
+
+@pytest.mark.parametrize("step,kind", [("research", "research"), ("code", "code"), ("tests", "tests")])
+def test_a_refused_harness_is_left_out_and_the_others_go_on(tmp_path, step, kind):
+    usual = {"research": {"api": {}}, "code": "code", "tests": PASS}[step]
+    world = World(tmp_path, ("a", "b"), **{step: {"a": [REFUSED], "b": [usual]}})
+    a, b = world.run()
+    assert a.status == "failed" and "flagged" in a.reason and b.status == "accepted"
+    assert world.count(kind, "a") == 1
+
+
+def test_a_refused_build_is_not_asked_again(tmp_path):
+    world = World(tmp_path, recipe=[REFUSED])
+    [h] = world.run()
+    assert h.status == "failed" and "flagged" in h.reason and world.count("recipe") == 1
+
+
+def test_a_refusal_after_a_good_build_keeps_that_build(tmp_path):
+    world = World(tmp_path, tests=[PASS, REFUSED], decision=["continue"])
+    [h] = world.run()
+    assert h.status == "accepted" and world.finalised == 1 and world.count("tests", "a") == 2

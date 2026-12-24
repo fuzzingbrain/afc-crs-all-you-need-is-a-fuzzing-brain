@@ -132,7 +132,7 @@ def _discover(tmp_path, monkeypatch, max_lgs, script, deadline=None, status="com
             (session / "out").mkdir(parents=True)
             monkeypatch.setattr(server, "CTX", {"ws_root": str(ws.root), "session_dir": str(session), **kwargs["ctx"]})
             script[number](server)
-            return SimpleNamespace(session_id=str(number + 1), out_dir=session / "out", status=status, error=error)
+            return SimpleNamespace(session_id=str(number + 1), out_dir=session / "out", status=status, error=error, role=role, backend="codex")
 
     pool = Pool()
     result = threat_model_discovery.run(task, store, pool, ws, run_id=store.run_id, run_dir=root)
@@ -219,3 +219,10 @@ def test_written_lgs_are_kept_as_given_without_a_session(tmp_path, monkeypatch):
     assert result["harnesses"][1].entries == ("parse_bytes", "decode_frame")
     saved = json.loads((root / "results/threat_model/lgs.json").read_text())
     assert saved["source"] == "lgs" and [lg["harness"] for lg in saved["lgs"]] == ["parse_bytes", "parse_bytes_2"]
+
+
+def test_a_refused_choice_is_not_asked_again_and_no_earlier_lg_takes_its_place(tmp_path, monkeypatch, cache):
+    lg_discovery.remember("p", lg(), run_id="r1")
+    result, pool, _ = _discover(tmp_path, monkeypatch, 2, [lambda srv: None] * 3, status="content_filtered", error="flagged")
+    assert len(pool.calls) == 1 and not result["lgs"]
+    assert result["status"] == "incomplete" and "flagged" in result["end_reason"]

@@ -46,7 +46,6 @@ from fbv3.core import exploration
 from fbv3.agent import prompts
 from fbv3.agent.agents import DEFINED
 from fbv3.common.config import Task
-from fbv3.common.time_limit import ProviderRefusal
 from fbv3.core.fuzz import coverage, symbols
 from fbv3.core.fuzz.fuzzer import CrashMonitor, Fuzzer, FuzzerSpec, is_afl_target
 from fbv3.harness.model import Harness
@@ -193,6 +192,8 @@ class DirectedRun:
         self._breaker_no_progress = 0
         self._last_push_at = float("-inf")
         self._breaker_runs = 0
+        self._refused: set[str] = set()  # functions and hypotheses the provider refused: left out, never asked again
+        self._breaker_refused = False
         self._pending_coverage_push: tuple[str, tuple, float] | None = None
         self._last_coverage_gain = now
         self._last_breaker_analysed = 0
@@ -386,6 +387,10 @@ class DirectedRun:
                             deadline=self._deadline, min_runtime=minimum,
                             time_limit_s=seconds)
         self._observe(role, res)
+        if role == "breaker" and res.status == "content_filtered":
+            with self._lock:  # every later one would ask the same; the handoff no longer waits for it
+                self._breaker_refused = True
+                self._breaker_no_progress = max(self._breaker_no_progress, constants.BREAKER_STAGNANT_ROUNDS)
         return res
 
     def _prompt(self, role: str, **kw) -> tuple[str, str]:
@@ -949,6 +954,9 @@ class DirectedRun:
                 self._analysed_fns.add(function_key or fn["name"])
             self._save_progress()
         else:
+            if res.status == "content_filtered":
+                with self._lock:
+                    self._refused.add(function_key or fn["name"])
             self.store.emit("finder_incomplete", harness=self.harness.name, function=fn["name"],
                             session=res.session_id, status=assessment_status, hypotheses=len(raws),
                             remaining=assessment.get("remaining", ""))
@@ -994,6 +1002,9 @@ class DirectedRun:
         reproduced = self._harvest_crashes(res, vh_id)
         verdict = _json(res.out_dir / "verdict.json") if res.session_id else {}
         if not verdict:
+            if res.status == "content_filtered":
+                with self._lock:
+                    self._refused.add(vh_id)
             self.store.update_vh(vh_id, verifier_session=res.session_id)
             self.store.move_vh(vh_id, "pending_verify", session=res.session_id,
                                reason=f"the verifier submitted no verdict (session {res.status})")
@@ -1064,11 +1075,13 @@ class DirectedRun:
             self.store.move_vh(vh_id, "poc_generated", session=res.session_id,
                                reason=f"reproduced {crash['signature']}: {crash['describe']}")
             return
-        if attempt + 1 < constants.MAX_POC_ATTEMPTS and self._left() > 200 and not self.stop_flag.is_set():
+        refused = res.status == "content_filtered"
+        if not refused and attempt + 1 < constants.MAX_POC_ATTEMPTS and self._left() > 200 and not self.stop_flag.is_set():
             self._enqueue(PRIO_POC, self._poc, vh_id, attempt + 1)
         else:
             self.store.move_vh(vh_id, "poc_failed", frm=("generating_poc", "pending_poc"),
-                               session=res.session_id, reason="PoC attempts exhausted")
+                               session=res.session_id,
+                               reason="the provider refused the PoC session" if refused else "PoC attempts exhausted")
 
     def _confirm_poc(self, vh_id: str, res, pocs_dir: Path) -> dict | None:
         """Reproduce the agent's candidates ourselves; the agent's claim alone is not a PoC.
@@ -1247,7 +1260,7 @@ class DirectedRun:
             sample = self._flat_sample
             if sample is None:
                 return False
-            complete = self._analysed_fns | self._previously_analysed_fns
+            complete = self._analysed_fns | self._previously_analysed_fns | self._refused
             # A full finder queue can hide a newly reached function, so every
             # reached function counts, not only the queued ones.
             analysed_all = (bool(complete) and self._queued_fns.issubset(complete) and all(
@@ -1259,7 +1272,7 @@ class DirectedRun:
                 measurement_complete=not self._coverage_lock.locked(),
                 analysed_all=analysed_all,
                 work_pending=self._pending_coverage_push is not None or any(
-                    vh["status"] in ("pending_verify", "verifying", "pending_poc", "generating_poc")
+                    vh["status"] in ("pending_verify", "verifying", "pending_poc", "generating_poc") and vh["id"] not in self._refused
                     for vh in self.store.vhs(self.harness.name)))
             if not exploration.plateaued(state, rounds=constants.BREAKER_STAGNANT_ROUNDS,
                                          stagnation_s=constants.STAGNATION_S,
@@ -1276,6 +1289,8 @@ class DirectedRun:
         return True
 
     def _frontier_ready(self) -> bool:
+        if self._breaker_refused:
+            return False
         repair = self._context_repair_pending()
         condition = self._condition_pending()
         with self._lock:
@@ -1530,8 +1545,6 @@ class DirectedRun:
             else:
                 while self._left() > 0:  # baseline: just let the fuzzer work
                     self._fuzzer_failed.wait(min(1.0, max(0.0, self._left())))
-        except ProviderRefusal:
-            self.stop_flag.set()
         finally:
             # The seed agent writes into the live corpus, so it has to be done
             # before _finish() stops the workspace it writes through.

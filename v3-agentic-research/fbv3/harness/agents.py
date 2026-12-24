@@ -18,6 +18,7 @@ from fbv3.harness.adversarial_probing.checks import attack_text, report_text, re
 from fbv3.harness.build.environment import bases
 from fbv3.harness.adversarial_probing.principles import principles_text
 from fbv3.harness.build.sources import is_part
+from fbv3.agent.pool import ProviderRefusal
 from fbv3.agent.session import Conversation
 
 logger = logging.getLogger(__name__)
@@ -202,7 +203,7 @@ class HarnessAgents:
     # -- sessions ------------------------------------------------------------------------
 
     def _run(self, role, step, system, task, subject, *, tools=(), ctx=None, conversation=None, image=""):
-        return self.pool.run(
+        result = self.pool.run(
             role, scope="harness", system=system, task=task, subject=subject, deadline=self.deadline,
             tools=(*DEFINED.tools(step, self.task.language), *tools),
             session_root=self.ws.path("sessions"), conversation=conversation,
@@ -210,6 +211,9 @@ class HarnessAgents:
                  "language": self.task.language, "submission_role": step,
                  "probe_memory_mb": self.task.limits.ws_memory_mb, "probe_cpus": self.task.limits.ws_cpus,
                  "probe_pids": self.task.limits.ws_pids, **(ctx or {})})
+        if result.status == "content_filtered":
+            raise ProviderRefusal(result)
+        return result
 
     @staticmethod
     def _submitted(result, name: str) -> dict | None:

@@ -216,7 +216,6 @@ class Runner:
         self.pool = AgentPool(task.agents, self.store)
         self.stop = self.pool.stopped
         self.run_id = ""
-        self.pool.on_refusal = lambda: docker.kill_run_containers(self.run_id)
         self.shared: Workspace | None = None
         self._t0 = time.monotonic()
         self._deadline = deadline
@@ -574,7 +573,7 @@ class Runner:
             if triage_worker.incomplete:
                 status, end_reason = "incomplete", " | ".join(filter(None, (end_reason, *triage_worker.incomplete)))
             if self.pool.agents_over.is_set():
-                status, end_reason = "incomplete", " | ".join(filter(None, ("the cost limit was reached", end_reason)))
+                status, end_reason = "incomplete", " | ".join(filter(None, (self.pool.over_reason, end_reason)))
             if self.stop.is_set():
                 status, end_reason = "cancelled", end_reason or "stopped by a signal"
         except (TimeLimitReached, StageIncomplete) as exc:
@@ -597,9 +596,6 @@ class Runner:
                 status, end_reason, error = "incomplete", storage.reason, ""
             if self.pool.unusable:
                 status, end_reason, error = "incomplete", self.pool.unusable, ""
-            if self.pool.refusal:
-                from fbv3.common.time_limit import ProviderRefusal
-                status, end_reason, error = "incomplete", str(ProviderRefusal(self.pool.refusal)), ""
             try:
                 summary = self._finish(status, end_reason, error)
             finally:

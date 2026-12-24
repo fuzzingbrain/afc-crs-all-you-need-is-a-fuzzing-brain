@@ -6,7 +6,7 @@ import logging
 import threading
 import time
 
-from fbv3.common.time_limit import TimeLimitReached, ProviderRefusal, StageIncomplete
+from fbv3.common.time_limit import TimeLimitReached, StageIncomplete
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +41,8 @@ class TriageWorker:
         if exc_type is None and self._failure is not None:
             raise self._failure
         if exc_type is None and not self.pool.stopped.is_set() and self._next() is not None:
-            what = "cost" if self.pool.agents_over.is_set() else "time"
-            self.incomplete.append(f"the {what} limit was reached before every crash was reviewed; `fbv3 triage` continues")
+            why = self.pool.over_reason or "the time limit was reached"
+            self.incomplete.append(f"{why} before every crash was reviewed; `fbv3 triage` continues")
 
     def idle(self) -> bool:
         """Whether triage has nothing to do: every crash is reviewed, or no agent may review any more."""
@@ -90,8 +90,6 @@ class TriageWorker:
                         stage.run(harness, only_id=fid)
                     if stage.interrupted:
                         self.incomplete.append(f"{fid}: report triage did not finish")
-                except ProviderRefusal:
-                    raise
                 except Exception as exc:
                     self.incomplete.append(f"{fid}: {type(exc).__name__}: {exc}")
                     if isinstance(exc, TimeLimitReached):

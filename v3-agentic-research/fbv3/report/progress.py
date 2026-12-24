@@ -162,7 +162,10 @@ def _event_text(item: dict) -> str:
     if kind == "cost_limit_reached":
         from fbv3.common.display import cost_notice
         return cost_notice(item)
-    if kind in ("provider_refusal", "time_limit_reached", "fuzzer_failed"):
+    if kind == "provider_refusal":
+        from fbv3.common.display import refusal_notice
+        return refusal_notice(item)
+    if kind in ("time_limit_reached", "fuzzer_failed"):
         return str(item.get("reason") or item.get("message") or kind.replace("_", " "))[:300]
     if kind in ("activity_started", "activity_finished"):
         return str(item.get("label") or "") + (" · finished" if kind.endswith("finished") else "")
@@ -543,10 +546,9 @@ def render_html(value: dict) -> str:
                + text(cli_command("watch", value["run_dir"], "--live", "--once")) + '</code></div></section>' if value["active"] else '')
     refusal = value.get("provider_refusal") or {}
     if refusal:
-        stopped += ('<section class="notice danger" role="alert"><div><h2>Scan stopped by the provider</h2><p>'
-            + text(role_label(refusal.get("role", "")) + ' · ' + refusal.get("backend", ""))
-            + '</p><details><summary>Provider response</summary><div class="prose">' + text(refusal.get("message", ""))
-            + '</div></details><p>Existing evidence and reports are preserved.</p></div></section>')
+        from fbv3.common.display import refusal_notice
+        stopped += ('<section class="notice danger" role="alert"><div><h2>Security refusals</h2><p>' + text(refusal_notice(refusal))
+                    + '</p></div></section>')
     from fbv3.common.display import extra_usage_notice
     stopped += "".join('<section class="notice danger" role="alert"><div><h2>Extra charges</h2><p>' + text(extra_usage_notice(item))
                        + '</p></div></section>' for item in value.get("extra_usage") or [])

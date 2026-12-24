@@ -23,7 +23,7 @@ def finished(name="fuzz", binary="fuzz", runtime="/out", *, coverage="", sources
 
 class PoolState:
     """What a stage asks a pool besides running an agent: whether any may still run."""
-    deadline = None
+    deadline, over_reason = None, ""
 
     def __init__(self, stopped=None, deadline=None):
         self.stopped, self.agents_over = stopped or threading.Event(), threading.Event()

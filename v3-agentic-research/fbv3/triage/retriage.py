@@ -51,7 +51,6 @@ def _saved(run_dir: Path, args) -> tuple[dict, int]:
 
 
 def _triage(args, resources) -> int:
-    from fbv3.triage.finding_updates import refresh_report
     from fbv3.common.operations import finish as finish_operation, start as start_operation
     from fbv3.discovery.policy import VERIFICATION_VERSION
     from fbv3.common.resources import environment
@@ -98,7 +97,6 @@ def _triage(args, resources) -> int:
         if not pre.ok:
             return 2
         pool = AgentPool(task.agents, store)
-        pool.on_refusal = lambda: docker.kill_run_containers(store.run_id)
         if deadline is not None:
             pool.deadline = deadline
             def expired():
@@ -162,8 +160,6 @@ def _triage(args, resources) -> int:
             docker.kill_run_containers(store.run_id)
         if operation is not None:
             finish_operation(store, operation, operation_status)
-        if pool is not None and pool.refusal:
-            refresh_report(store, run_dir)
         store.close()
         for sig, previous in handlers.items():
             signal.signal(sig, previous)

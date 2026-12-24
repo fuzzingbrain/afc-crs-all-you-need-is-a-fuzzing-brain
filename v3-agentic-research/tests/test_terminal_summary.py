@@ -186,7 +186,9 @@ def test_summary_explains_unfinished_work_and_copyable_commands(tmp_path, monkey
     output = terminal_summary.render(summary, width=60)
     assert "WORK REMAINING" in output and "the time limit was reached" in output
     assert all(terminal_summary._width(line) <= 60 for line in output.splitlines() if line.startswith(("|", "+")))
-    summary["provider_refusal"] = {"backend": "codex"}
+    summary["provider_refusal"] = {"backend": "codex", "reached": False}
+    assert len(terminal_summary.data(summary)["next_steps"]) == len(commands)
+    summary["provider_refusal"]["reached"] = True
     commands = [item["command"] for item in terminal_summary.data(summary)["next_steps"]]
     assert len(commands) == 1 and shlex.split(commands[0])[1] == "open"
     summary["exported_findings"] = ["finding"]

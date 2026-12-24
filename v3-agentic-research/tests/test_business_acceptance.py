@@ -20,6 +20,7 @@ import pytest
 
 from business_helpers import assert_git_source, inspect_archive, only_read_rules, run_cli, silent_claude
 from build_helpers import build_harness
+from fbv3.common import constants
 from fbv3.common.sandbox import docker
 from fbv3.common.sandbox.workspace import Workspace
 
@@ -37,25 +38,13 @@ def _no_model(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(silent_claude(tmp_path / "silent-claude")) + os.pathsep + os.environ["PATH"])
 
 
-@pytest.mark.parametrize("backend", ["codex", "claude"])
-def test_provider_refusal_stops_the_public_scan_without_fallback(tmp_path, monkeypatch, backend):
-    if not docker.image_exists(IMAGE):
-        if os.environ.get("FBV3_TEST_IMAGE"):
-            pytest.fail(f"required Docker test image is unavailable: {IMAGE}")
-        pytest.skip(f"{IMAGE} is not pulled")
-    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
-    run_id = "refusal-" + uuid.uuid4().hex[:12]
-    owned_runs = [run_id]
-    try:
-        workspace = Workspace(root=tmp_path / "workspace", run_id=run_id).layout()
-        source = workspace.extract_source(IMAGE) / "zlib"
-        assert_git_source(source, REVISION)
-        commands = tmp_path / "provider-calls.jsonl"
-        providers = tmp_path / "providers"
-        providers.mkdir()
-        # Exercise the actual subprocess protocol with an independently fixed
-        # provider error. The real provider is never asked to induce a refusal.
-        program = '''import json, os, sys, time
+def _refusing_providers(tmp_path, commands) -> dict:
+    """The environment in which every model request gets the provider's fixed refusal.
+
+    It uses the actual subprocess protocol; the real provider is never asked to induce a refusal."""
+    providers = tmp_path / "providers"
+    providers.mkdir()
+    program = '''import json, os, sys, time
 from pathlib import Path
 name = Path(sys.argv[0]).name
 args = sys.argv[1:]
@@ -74,30 +63,100 @@ else:
     print(json.dumps(event), flush=True)
     time.sleep(30)
 '''
-        for name in ("codex", "claude"):
-            executable = providers / name
-            executable.write_text(f"#!{sys.executable}\n" + program)
-            executable.chmod(0o755)
-        env = {**os.environ, "PATH": str(providers) + os.pathsep + os.environ.get("PATH", ""),
-               "FBV3_TEST_PROVIDER_CALLS": str(commands)}
+    for name in ("codex", "claude"):
+        executable = providers / name
+        executable.write_text(f"#!{sys.executable}\n" + program)
+        executable.chmod(0o755)
+    return {**os.environ, "PATH": str(providers) + os.pathsep + os.environ.get("PATH", ""),
+            "FBV3_TEST_PROVIDER_CALLS": str(commands)}
+
+
+@pytest.mark.parametrize("backend", ["codex", "claude"])
+def test_a_refused_request_is_not_repeated_or_moved_to_another_backend(tmp_path, monkeypatch, backend):
+    if not docker.image_exists(IMAGE):
+        if os.environ.get("FBV3_TEST_IMAGE"):
+            pytest.fail(f"required Docker test image is unavailable: {IMAGE}")
+        pytest.skip(f"{IMAGE} is not pulled")
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    run_id = "refusal-" + uuid.uuid4().hex[:12]
+    owned_runs = [run_id]
+    try:
+        workspace = Workspace(root=tmp_path / "workspace", run_id=run_id).layout()
+        source = workspace.extract_source(IMAGE) / "zlib"
+        assert_git_source(source, REVISION)
+        commands = tmp_path / "provider-calls.jsonl"
+        env = _refusing_providers(tmp_path, commands)
         run = tmp_path / "refused scan"
         shown = run_cli("scan", source, "--project", "zlib", "--language", "c", "--image", IMAGE,
             "--stage", "threat_model_discovery", "--backend", backend, "--profile", "small", "--time-limit", "20m", "-o", run, cwd=tmp_path, env=env, timeout=120,
             log_path=tmp_path / "commands.log", expected=1)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])
-        assert result["status"] == "incomplete" and "provider security refusal" in result["end_reason"]
+        assert result["status"] == "incomplete" and "for security reasons" in result["end_reason"]
         assert result["provider_refusal"]["backend"] == backend
-        assert result["sessions"]["total"] == 1
-        assert result["sessions"]["by_status"].get("content_filtered") == 1
-        assert [json.loads(line)["backend"] for line in commands.read_text().splitlines()] == [backend]
-        assert "SCAN STOPPED" in shown.stdout and "Existing evidence" in shown.stdout
+        assert set(result["sessions"]["by_status"]) == {"content_filtered"}
+        assert set(result["sessions"]["by_role"].values()) == {1}  # nothing was asked twice
+        assert {json.loads(line)["backend"] for line in commands.read_text().splitlines()} == {backend}
+        assert "SECURITY REFUSAL" in shown.stdout
         assert "flagged for possible cybersecurity risk" in (run / "report.md").read_text()
         assert_git_source(run / "shared/src", REVISION)
         archive = tmp_path / "refusal report.tar.gz"
         run_cli("export", run, "-o", archive, cwd=tmp_path)
         assert inspect_archive(archive)["documents"]["result.json"]["provider_refusal"]["backend"] == backend
     finally:
+        for owned in owned_runs:
+            docker.kill_run_containers(owned)
+
+
+def test_real_fuzzing_goes_on_after_the_last_agent_was_refused(tmp_path, monkeypatch):
+    if not docker.image_exists(IMAGE):
+        if os.environ.get("FBV3_TEST_IMAGE"):
+            pytest.fail(f"required Docker test image is unavailable: {IMAGE}")
+        pytest.skip(f"{IMAGE} is not pulled")
+    monkeypatch.setenv("FBV3_RESOURCE_PROFILE", "small")
+    run_id = "refused-fuzz-" + uuid.uuid4().hex[:12]
+    owned_runs, process = [run_id], None
+    try:
+        source_root = Workspace(root=tmp_path / "workspace", run_id=run_id).layout().extract_source(IMAGE)
+        harness, builds = source_root / "compress_fuzzer.c", {}
+        for sanitizer in ("address", "coverage"):
+            built = build_harness(builder_image=IMAGE, harness_path="/src/compress_fuzzer.c",
+                source=harness.read_text(), build_dir=tmp_path / sanitizer, run_id=run_id,
+                sanitizer=sanitizer, timeout_s=180, memory_mb=1024, cpus=1)
+            assert built.ok, built.feedback()
+            builds[sanitizer] = built.out_dir
+        commands, run = tmp_path / "provider-calls.jsonl", tmp_path / "refused fuzzing"
+        argv = ["timeout", "400", sys.executable, "-m", "fbv3", "scan", "--project", "zlib", "--language", "c", "--image", IMAGE,
+            "--prebuilt", builds["address"], "--binary", "compress_fuzzer", "--coverage-build", builds["coverage"],
+            "--src", source_root / "zlib", "--harness", harness, "--backend", "codex", "--profile", "small",
+            "--time-limit", "30m", "-o", run]
+        with (tmp_path / "commands.log").open("w") as output:
+            process = subprocess.Popen([str(item) for item in argv], cwd=tmp_path, stdout=output, stderr=subprocess.STDOUT,
+                                       env=_refusing_providers(tmp_path, commands), start_new_session=True)
+
+        def events(kind):
+            lines = (run / "events.jsonl").read_text().splitlines() if (run / "events.jsonl").is_file() else []
+            return [event for event in map(json.loads, lines) if event["event"] == kind]
+        deadline = time.monotonic() + 180
+        while len(events("provider_refusal")) < constants.MAX_REFUSALS:
+            assert process.poll() is None and time.monotonic() < deadline, (tmp_path / "commands.log").read_text()[-3000:]
+            time.sleep(0.5)
+        fuzzer_log = run / "harnesses/compress_fuzzer/fuzz/global/fuzzer.log"
+        size = fuzzer_log.stat().st_size
+        time.sleep(20)
+        assert process.poll() is None and fuzzer_log.stat().st_size > size, "fuzzing ended with the agents"
+        run_cli("cancel", run, cwd=tmp_path, timeout=60)
+        process.wait(timeout=90)
+        refused = events("provider_refusal")
+        assert len(refused) == len({(event["role"], event["subject"]) for event in refused}) == constants.MAX_REFUSALS
+        assert len(commands.read_text().splitlines()) == constants.MAX_REFUSALS and refused[-1]["reached"]
+        result = json.loads((run / "result.json").read_text())
+        owned_runs.append(result["run_id"])
+        assert "refused 5 sessions" in result["end_reason"] and not result["harness_runs"][0].get("fuzzer_errors")
+        assert "SECURITY REFUSAL 5 of 5" in (run / "report.md").read_text()
+    finally:
+        if process is not None and process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
         for owned in owned_runs:
             docker.kill_run_containers(owned)
 

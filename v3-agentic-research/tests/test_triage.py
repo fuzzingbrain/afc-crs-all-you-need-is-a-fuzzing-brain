@@ -521,9 +521,20 @@ def test_interrupted_triage_keeps_an_established_upstream_issue_link(tmp_path, m
     assert not records[0]["production_verified"] and summary["reportable_bugs"] == 0
 
 
+def test_a_refused_review_leaves_the_finding_unreviewed_and_is_not_repeated(tmp_path, monkeypatch):
+    from fbv3.agent.session import SessionResult
+    asked = []
+    def refuse(self, role, **kw):
+        asked.append(role)
+        raise triage.ProviderRefusal(SessionResult("s", role, "codex", "content_filtered", error="flagged"))
+    monkeypatch.setattr(triage.TriageStage, "_ask", refuse)
+    records, _ = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review", refused=True)
+    assert asked == ["crash_auditor"] and "flagged" in records[0]["reason"] and records[0]["triage_state"] == "interrupted"
+
+
 def test_stopping_during_stability_replays_retains_the_incomplete_report(tmp_path, monkeypatch):
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review", stop_after_replay=2)
-    assert "triage was stopped, or its time" in records[0]["reason"]
+    assert "triage was stopped, its time" in records[0]["reason"]
     assert records[0]["triage_state"] == "interrupted"
     assert not records[0]["production_verified"] and summary["reportable_bugs"] == 0
     replays = tmp_path / "run/results/findings" / records[0]["id"] / "replays"
@@ -790,7 +801,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                     production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0,
                     replay_matches=True, original_trace=TRACE, replay_traces=None,
                     replay_failure=None, production_failure="", stop_after_submission=False,
-                    missing_later_submission=False, impact_review=None, prior_path_audit=None):
+                    missing_later_submission=False, impact_review=None, prior_path_audit=None, refused=False):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -912,7 +923,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     assert records[0]["status"] == expected
     if expected == "duplicate":
         assert records[0]["duplicate_of"] == "prior"
-    early = audit != "pass" or flaky or bool(stop_after_replay) or not replay_matches or bool(replay_failure) or stop_after_submission
+    early = audit != "pass" or flaky or bool(stop_after_replay) or not replay_matches or bool(replay_failure) or stop_after_submission or refused
     assert len(replay_calls) == (0 if early else 1)
     dest = run_dir / "results/findings" / records[0]["id"]
     assert (dest / "crash_input.bin").read_bytes() == art.read_bytes()

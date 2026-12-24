@@ -50,12 +50,12 @@ def test_html_readiness_distinguishes_known_and_resolved_findings():
     assert 'data-label="Readiness">Needs review</td>' in output
 
 
-def test_refusal_has_a_prominent_escaped_stop_notice():
+def test_refusal_has_a_prominent_escaped_notice():
     output = html_report.render({"name": "tinyexpr", "status": "incomplete", "stages": ["directed"],
         "provider_refusal": {"backend": "codex", "role": "finder", "message": "<img src=x> denied"}})
     parser = Elements()
     parser.feed(output)
-    assert 'role="alert"' in output and "Scan stopped by the provider" in output
+    assert 'role="alert"' in output and "Security refusals" in output
     assert "&lt;img src=x&gt; denied" in output
     assert not any(tag == "img" for tag, _ in parser.tags)
     assert 'aria-label="Scan stages"' in output

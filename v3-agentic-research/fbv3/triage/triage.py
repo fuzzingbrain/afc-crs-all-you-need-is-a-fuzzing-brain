@@ -18,13 +18,14 @@ from pathlib import Path, PurePosixPath
 from fbv3.common import constants
 from fbv3.agent import prompts
 from fbv3.agent.agents import DEFINED
+from fbv3.agent.pool import ProviderRefusal
 from fbv3.triage.security_impact import (
     bound_to as security_impact_bound,
     record_narrative as security_impact_narrative,
     passed as security_impact_passed,
 )
 from fbv3.discovery import policy as upstream
-from fbv3.common.time_limit import TimeLimitReached, ProviderRefusal, remaining_timeout
+from fbv3.common.time_limit import TimeLimitReached, remaining_timeout
 from fbv3.common.config import ConfigError
 from fbv3.agent.auth import LOCAL_MODEL
 from fbv3.common.files import atomic_text
@@ -1091,8 +1092,14 @@ class TriageStage:
         deadline = self.deadline
         remaining = int(deadline - time.monotonic()) if deadline is not None else limit
         if self.pool.over or remaining < 1:
-            raise _TimeLimitReached("Not reviewed: triage was stopped, or its time or cost limit was reached. Saved evidence is retained.")
+            raise _TimeLimitReached("Not reviewed: triage was stopped, its time was over, or no agent may run any more. Saved evidence is retained.")
         return min(limit, remaining)
+
+    def _ask(self, role: str, **session):
+        result = self.pool.run(role, **session)
+        if result.status == "content_filtered":
+            raise ProviderRefusal(result)
+        return result
 
     def run(self, harness, *, skip_ids=frozenset(), only_id: str = "") -> list[dict]:
         from fbv3.core.loop import link_tree
@@ -1141,8 +1148,6 @@ class TriageStage:
             for crashes in groups:
                 self._timeout(1)
                 records.append(self._finding(harness, crashes, ws, env, image, runner_image))
-        except ProviderRefusal:
-            raise
         except (_TimeLimitReached, TimeLimitReached):
             self.interrupted = True
             logger.info("triage time ended before the next finding in %s", harness.name)
@@ -1252,7 +1257,7 @@ class TriageStage:
             audit, audit_result = {}, None
             for audit_no in range(constants.TRIAGE_MAX_ROUNDS):
                 self._timeout(1)
-                audit_result = self.pool.run("crash_auditor", scope="triage", system=audit_system, deadline=self.deadline,
+                audit_result = self._ask("crash_auditor", scope="triage", system=audit_system, deadline=self.deadline,
                     task=audit_prompt, tools=DEFINED.tools("crash_auditor"),
                     session_root=ws.path("sessions"), subject=fid,
                     ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
@@ -1330,7 +1335,7 @@ class TriageStage:
             feedback, data, selected_result = "", {}, None
             for attempt_no in range(1, constants.TRIAGE_MAX_ROUNDS + 1):
                 self._timeout(1)
-                result = self.pool.run("triager", scope="triage", system=system, task=prompt + feedback, deadline=self.deadline,
+                result = self._ask("triager", scope="triage", system=system, task=prompt + feedback, deadline=self.deadline,
                     tools=DEFINED.tools("triager"), session_root=ws.path("sessions"), subject=fid,
                     ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
                          "target_bin": "/ws/out/address/" + harness.binary, "harness_names": harness.own_names(),
@@ -1406,7 +1411,7 @@ class TriageStage:
                         review = {}
                         for review_no in range(constants.TRIAGE_MAX_ROUNDS):
                             self._timeout(1)
-                            reviewed = self.pool.run("production_reviewer", scope="triage", system=review_system, deadline=self.deadline,
+                            reviewed = self._ask("production_reviewer", scope="triage", system=review_system, deadline=self.deadline,
                                 task=review_prompt, tools=DEFINED.tools("production_reviewer"),
                                 session_root=ws.path("sessions"), subject=fid,
                                 ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
@@ -1439,7 +1444,7 @@ class TriageStage:
                 impact, impact_session = {}, None
                 for impact_no in range(constants.TRIAGE_MAX_ROUNDS):
                     self._timeout(1)
-                    impact_session = self.pool.run("security_reviewer", scope="triage", system=impact_system,
+                    impact_session = self._ask("security_reviewer", scope="triage", system=impact_system,
                         task=impact_prompt, deadline=self.deadline, tools=DEFINED.tools("security_reviewer"),
                         session_root=ws.path("sessions"), subject=fid,
                         ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
@@ -1485,11 +1490,7 @@ class TriageStage:
                 rec["status"], rec["reason"] = "harness_only", data["production_notes"]
             elif data.get("production_notes") and not rec.get("production_review"):
                 rec["reason"] = data["production_notes"]
-        except ProviderRefusal as exc:
-            rec["status"], rec["reason"] = "needs_review", str(exc)
-            rec["triage_state"], self.interrupted = "interrupted", True
-            raise
-        except (_TimeLimitReached, TimeLimitReached) as exc:
+        except (_TimeLimitReached, TimeLimitReached, ProviderRefusal) as exc:
             rec["status"], rec["reason"] = "needs_review", str(exc)
             rec["triage_state"], self.interrupted = "interrupted", True
             logger.info("triage interrupted for %s: %s", fid, exc)

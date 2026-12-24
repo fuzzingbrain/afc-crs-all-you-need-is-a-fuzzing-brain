@@ -60,36 +60,21 @@ def lg_panel(plan: dict) -> str:
 
 def run_overview(summary: dict) -> str:
     status = str(summary.get("status", "unknown"))
-    refusal = summary.get("provider_refusal") or {}
-    filtered = (summary.get("sessions") or {}).get("by_status", {}).get("content_filtered", 0)
     reason = summary.get("end_reason") or summary.get("error") or ""
     alert = ""
     from fbv3.common.display import extra_usage_notice
-    charged = "".join('<section class="notice danger" role="alert"><div class="notice-icon">$</div><div>'
+    notices = "".join('<section class="notice danger" role="alert"><div class="notice-icon">$</div><div>'
                       '<h2>Extra charges</h2><p>' + escape(extra_usage_notice(item)) + '</p></div></section>'
                       for item in summary.get("extra_usage") or [])
     if (summary.get("model_cost") or {}).get("reached"):
         from fbv3.common.display import cost_notice
-        charged += ('<section class="notice danger" role="alert"><div class="notice-icon">$</div><div>'
+        notices += ('<section class="notice danger" role="alert"><div class="notice-icon">$</div><div>'
                     '<h2>Cost limit reached</h2><p>' + escape(cost_notice(summary["model_cost"])) + '</p></div></section>')
-    if refusal:
-        alert = ('<section class="notice danger" role="alert"><div class="notice-icon">!</div><div>'
-                 '<h2>Scan stopped by the provider</h2><p>A security refusal ended this run. '
-                 'No baseline continuation was started.</p><p><strong>'
-                 + escape(str(refusal.get("backend", ""))) + '</strong> · '
-                 + escape(str(refusal.get("role", ""))) + '</p><details><summary>Provider response</summary>'
-                 '<div class="prose">' + escape(str(refusal.get("message", "")))
-                 + '</div></details><p class="notice-foot">Your source snapshot, completed builds, '
-                 'and existing evidence remain available.</p>'
-                 + ('<p class="notice-foot">For Codex, check your approved Daybreak access. '
-                    'Use <code>--daybreak</code> when starting a new run with an eligible account.</p>'
-                    if refusal.get("backend") == "codex" else '') + '</div></section>')
-    elif filtered:
-        alert = ('<section class="notice danger" role="alert"><div class="notice-icon">!</div><div>'
-                 '<h2>Provider refusals limited this scan</h2><p>' + escape(str(filtered))
-                 + ' agent session(s) were refused. Read the session history before relying on the analysis.</p>'
-                 '<p class="notice-foot">This report retains the original run status and evidence.</p></div></section>')
-    elif status in ("incomplete", "error", "cancelled"):
+    if summary.get("provider_refusal"):
+        from fbv3.common.display import refusal_notice
+        notices += ('<section class="notice danger" role="alert"><div class="notice-icon">!</div><div>'
+                    '<h2>Security refusals</h2><p>' + escape(refusal_notice(summary["provider_refusal"])) + '</p></div></section>')
+    if status in ("incomplete", "error", "cancelled"):
         alert = ('<section class="notice" role="status"><div class="notice-icon">!</div><div>'
                  '<h2>This scan did not finish</h2><p>' + escape(str(reason or status))
                  + '</p><p class="notice-foot">Review the completed stages and saved evidence below.</p></div></section>')
@@ -98,7 +83,7 @@ def run_overview(summary: dict) -> str:
              if stage in stages or stage in ("harness", "directed", "triage")]
     order.append("report")
     last = stages[-1] if stages else ""
-    failed_stage = last if refusal or status in ("cancelled", "error") else ""
+    failed_stage = last if status in ("cancelled", "error") else ""
     if not failed_stage and status == "incomplete":
         failures = [item for item in summary.get("harnesses", []) if item.get("status") in ("failed", "deferred")]
         failed_stage = "harness" if failures else last
@@ -113,7 +98,7 @@ def run_overview(summary: dict) -> str:
             state = "done"
         label = {"directed": "Fuzzing", "harness": "Harness", "report": "Report"}.get(stage, stage.title())
         chips.append(f'<li class="step {state}"><span class="step-number">{i:02}</span><span>{label}</span></li>')
-    return charged + alert + '<nav aria-label="Scan stages"><ol class="steps">' + ''.join(chips) + '</ol></nav>'
+    return notices + alert + '<nav aria-label="Scan stages"><ol class="steps">' + ''.join(chips) + '</ol></nav>'
 
 
 CSS = '''

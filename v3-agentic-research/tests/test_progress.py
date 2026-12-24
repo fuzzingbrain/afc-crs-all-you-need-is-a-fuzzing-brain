@@ -335,15 +335,14 @@ def test_saved_live_view_keeps_corpus_counts_and_links_only_local_evidence(tmp_p
 def test_live_view_explains_a_provider_refusal_without_hiding_its_message(tmp_path):
     root = tmp_path / "run"
     store = begin(root)
-    refusal = {"backend": "codex", "role": "builder", "message": "Rejected <request>"}
+    refusal = {"backend": "codex", "role": "builder", "message": "Rejected <request>", "count": 1, "limit": 5, "reached": False}
     store._x("INSERT INTO run_metadata(key,value) VALUES ('provider_refusal',?)", (json.dumps(refusal),))
-    store.end_run("incomplete", end_reason="provider security refusal")
     try:
         value = progress.snapshot(root)
-        assert value["provider_refusal"] == refusal and not value["active"]
-        assert "SCAN STOPPED · SECURITY REFUSAL" in progress.render(value)
+        assert value["provider_refusal"] == refusal
+        assert "SECURITY REFUSAL 1 of 5" in progress.render(value)
         assert "Rejected &lt;request&gt;" in progress.render_html(value)
-        assert "Scan stopped by the provider" in progress.render_html(value)
+        assert "Security refusals" in progress.render_html(value)
     finally:
         store.close()
 

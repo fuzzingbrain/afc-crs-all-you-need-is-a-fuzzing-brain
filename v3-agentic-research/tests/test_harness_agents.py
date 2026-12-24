@@ -11,6 +11,7 @@ from fbv3.common.config import Task
 from fbv3.harness.agents import HarnessAgents
 from fbv3.harness.model import Harness
 from fbv3.harness.model import LogicGroup
+from fbv3.agent.pool import ProviderRefusal
 from fbv3.agent.session import SessionResult
 
 
@@ -136,3 +137,10 @@ def test_the_review_sees_crashes_by_place_with_an_input_to_run(agents):
     assert "Crashing inputs this round: 4, already reported for triage" in text
     assert "- 3x ABRT in consume (h.c:51), for example /ws/0.bin" in text and "- 1x segv in parse (p.c:7), for example /ws/3.bin" in text
     assert "Inputs that ended in timeout: 2, for example /ws/slow0" in text
+
+
+def test_refused_research_is_not_asked_a_second_time(agents):
+    stage, pool = agents(("content_filtered", "chat1", "", None))
+    with pytest.raises(ProviderRefusal, match="researcher"):
+        stage.research(harness())
+    assert len(pool.calls) == 1

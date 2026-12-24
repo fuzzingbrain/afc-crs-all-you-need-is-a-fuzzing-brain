@@ -110,6 +110,7 @@ Frontier: {frontier}
 class _SessionFailure(RuntimeError):
     def __init__(self, result, detail=""):
         self.result = result
+        self.refused = result.status == "content_filtered"  # this work is left out, never asked again
         super().__init__(f"{result.role} session {result.status}: {detail or result.error}")
 
 
@@ -184,6 +185,8 @@ class JavaDirectedRun:
         self.first: dict = {}
         self.current: dict = {}
         self.handoff: dict = {}
+        self.refused: set[str] = set()  # hypotheses the provider refused: left out, never asked again
+        self.breaker_refused = False
         self.ledger = self.worker = self.graph = self.runtime = self.monitor = None
         self.ctx: dict = {}
 
@@ -331,6 +334,8 @@ class JavaDirectedRun:
                 self.store.add_seeds(self.name, result.session_id, role,
                                      [json.loads(line) for line in path.read_text().splitlines() if line.strip()])
         if not result.ok:
+            if role == "breaker" and result.status == "content_filtered":
+                self.breaker_refused = True  # every later one would ask the same
             raise _SessionFailure(result)
         expected = DEFINED.step(role, "jvm", (ctx or {}).get("condition_kind", "")).saves
         if (result.status == "max_turns" or role == "finder") and expected and not (result.out_dir / expected).is_file():
@@ -371,8 +376,15 @@ class JavaDirectedRun:
         if self.left() < MIN_SESSION_S:
             return
         self.store.move_vh(vid, "verifying")
-        result = self._session("verifier", VERIFIER_TASK.format(hypothesis=json.dumps(vh)), vid,
-                               ctx={"function": function, "vh_id": vid}, min_runtime=MIN_SESSION_S)
+        try:
+            result = self._session("verifier", VERIFIER_TASK.format(hypothesis=json.dumps(vh)), vid,
+                                   ctx={"function": function, "vh_id": vid}, min_runtime=MIN_SESSION_S)
+        except _SessionFailure as exc:
+            if not exc.refused:
+                raise
+            self.refused.add(vid)
+            self.store.move_vh(vid, "pending_verify", reason=str(exc))
+            return
         verdict = json.loads((result.out_dir / "verdict.json").read_text())
         self.store.update_vh(vid, **{k: verdict[k] for k in ("score", "evidence", "verification_notes", "poc_guidance")
                                      if k in verdict})
@@ -383,7 +395,12 @@ class JavaDirectedRun:
         if self.left() < MIN_SESSION_S:
             return
         self.store.move_vh(vid, "generating_poc")
-        self._prove(vid, vh, function, verdict)
+        try:
+            self._prove(vid, vh, function, verdict)
+        except _SessionFailure as exc:
+            if not exc.refused:
+                raise
+            self.store.move_vh(vid, "poc_failed", reason=str(exc))
 
     def _prove(self, vid: str, vh: dict, function: dict, verdict: dict) -> None:
         from fbv3.core.jvm.poc_evidence import checked_probe
@@ -413,7 +430,7 @@ class JavaDirectedRun:
 
     def _guide(self, deadline: float) -> None:
         """One bounded coverage session; its mutators then run beside Jazzer."""
-        if not self.ledger or not constants.BREAKER or time.monotonic() >= deadline - 15:
+        if not self.ledger or not constants.BREAKER or self.breaker_refused or time.monotonic() >= deadline - 15:
             return
         frontier = rank_frontier(self.measured, self.harness.entries, self.graph)
         self._session("breaker", BREAKER_TASK.format(
@@ -423,7 +440,8 @@ class JavaDirectedRun:
 
     def _condition(self, deadline: float) -> bool:
         from fbv3.core.conditions import ConditionQueue, task_prompt
-        if not self.ledger or not constants.BREAKER or self.left() < 15 or time.monotonic() >= deadline - MIN_SESSION_S:
+        if (not self.ledger or not constants.BREAKER or self.breaker_refused or self.left() < 15
+                or time.monotonic() >= deadline - MIN_SESSION_S):
             return False
         queue = ConditionQueue(self.ledger.path, self.ledger.identity).initialize()
         item = queue.claim(min(constants.BREAKER_SLICE_S, deadline - time.monotonic()) + 30)
@@ -439,6 +457,8 @@ class JavaDirectedRun:
             self.store.emit("condition_work", harness=self.name, task=item["id"], state=queue.get(item["id"])["state"])
         except BaseException as exc:
             queue.release(item["id"], item["lease_token"], str(exc))
+            if self.breaker_refused:
+                return False
             raise
         return True
 
@@ -480,11 +500,12 @@ class JavaDirectedRun:
             except _SessionFailure as exc:
                 # Hypotheses it already handed in stay useful without the assessment.
                 submitted = self._collect(exc.result, function, required=False) if exc.result.session_id else []
-                failures += 1
+                failures += not exc.refused
                 self.state.setdefault("session_failures", []).append(
                     {"function": function["name"], "session_id": exc.result.session_id, "status": exc.result.status,
                      "reason": str(exc)})
-                if (exc.result.status not in ("completed", "max_turns", "timeout") or self.left() < MIN_SESSION_S
+                if not exc.refused and (
+                        exc.result.status not in ("completed", "max_turns", "timeout") or self.left() < MIN_SESSION_S
                         or index + 1 == len(functions) or failures >= MAX_CONSECUTIVE_FINDER_FAILURES):
                     raise
                 self.store.emit("jvm_finder_incomplete", harness=self.name, function=function["name"],
@@ -499,7 +520,7 @@ class JavaDirectedRun:
         flat = time.monotonic() - self.gained_at
         if (not self.reserve_successor or not constants.STAGNATION_S or flat < constants.STAGNATION_S
                 or stagnant < max(1, constants.BREAKER_STAGNANT_ROUNDS)
-                or any(vh["status"] in OPEN_STATES[:4] for vh in self.store.vhs(self.name))
+                or any(vh["status"] in OPEN_STATES[:4] and vh["id"] not in self.refused for vh in self.store.vhs(self.name))
                 or not self.reserve_successor()):
             return False
         self.handoff = {"reason": "coverage_plateau", "stagnant_rounds": stagnant, "flat_seconds": round(flat, 1)}

@@ -11,7 +11,9 @@ The pool
 * adds up what a cloud API charges and, at the user's cost limit, stops every
   agent and starts no other one, while fuzzing goes on.
 
-A provider security refusal stops the entire operation immediately.
+A session that the provider's security check refuses is never run again: its caller
+leaves that piece of work out and goes on. After ``MAX_REFUSALS`` of them every agent
+stops and no other one starts, while fuzzing goes on.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from typing import Callable
 from dataclasses import asdict
 from fbv3.common import constants
 from fbv3.common.config import AgentsConfig
-from fbv3.common.display import cost_notice, extra_usage_notice
+from fbv3.common.display import cost_notice, extra_usage_notice, refusal_notice
 from fbv3.agent import prices
 from fbv3.agent.auth import LOCAL_MODEL, OWN_AGENT
 from fbv3.agent.session import Conversation, Session, SessionResult, default_tool_python
@@ -49,6 +51,14 @@ class _AnyOf:
         return any(event.is_set() for event in self._events)
 
 
+class ProviderRefusal(RuntimeError):
+    """The provider refused this piece of work; it is left out, not tried again."""
+
+    def __init__(self, result: SessionResult):
+        super().__init__(f"left out, because {result.backend} refused the {result.role} session for security reasons: "
+                         + (result.error or result.final_text)[:300])
+
+
 class AgentPool:
     def __init__(self, cfg: AgentsConfig, store, *, tool_python: Path | None = None,
                  session_factory: Callable[..., Session] = Session, sleep=None,
@@ -62,12 +72,12 @@ class AgentPool:
         self._make = session_factory
         self._now = clock
         self.stopped = threading.Event()
-        self.agents_over = threading.Event()  # the cost limit is reached: no agent runs any more
+        self.agents_over = threading.Event()  # no agent runs any more, while fuzzing goes on
+        self.over_reason = ""  # why
         self.spent = 0.0  # US dollars this run paid a cloud API
-        self.refusal: dict | None = None
+        self.refusals = 0
         self.unusable = ""  # why the picked backend cannot go on; the run then stops
         self._extra_usage: set[str] = set()
-        self.on_refusal: Callable[[], None] | None = None
         self.deadline: float | None = None
         self._context: int | None = None  # the model's context, asked for once
         self._sleep = sleep or self.stopped.wait
@@ -94,7 +104,7 @@ class AgentPool:
             reached = bool(limit) and self.spent >= limit
             first = reached and not self.agents_over.is_set()
             if first:
-                self.agents_over.set()
+                self._end_agents("the cost limit was reached")
             detail = {"model": self.cfg.chat.model, "url": self.cfg.chat.base_url, "known": bool(self.cfg.price),
                       "dollars": round(self.spent, 6), "limit": limit, "reached": reached, "prices_of": self.cfg.price_date}
             self.store.record_cost(detail)
@@ -102,21 +112,21 @@ class AgentPool:
             self.store.emit("cost_limit_reached", **detail)
             logger.warning("%s", cost_notice(detail))
 
-    def _refused(self, result: SessionResult) -> None:
+    def _refused(self, result: SessionResult, subject: str) -> None:
         with self._lock:
-            if self.refusal is not None:
-                return
-            self.refusal = {"backend": result.backend, "role": result.role,
-                            "session_id": result.session_id, "message": result.error or result.final_text}
-            self.stopped.set()
-        self.store.record_refusal(self.refusal)
-        logger.error("Security refusal from %s (%s). Stopping the run; existing evidence will be preserved.",
-                     result.backend, result.role)
-        if self.on_refusal is not None:
-            try:
-                self.on_refusal()
-            except Exception as exc:
-                logger.warning("refusal cleanup failed: %s", exc)
+            self.refusals += 1
+            reached = self.refusals >= constants.MAX_REFUSALS
+            if reached and not self.agents_over.is_set():
+                self._end_agents(f"the provider refused {self.refusals} sessions for security reasons")
+            detail = {"backend": result.backend, "role": result.role, "subject": subject, "session_id": result.session_id,
+                      "message": result.error or result.final_text, "count": self.refusals,
+                      "limit": constants.MAX_REFUSALS, "reached": reached}
+            self.store.record_refusal(detail)
+        logger.warning("%s", refusal_notice(detail))
+
+    def _end_agents(self, reason: str) -> None:
+        self.over_reason = reason
+        self.agents_over.set()
 
     def run(self, role: str, *, scope: str, system: str, task: str, tools: tuple[str, ...], ctx: dict,
             session_root: Path, subject: str = "", deadline: float | None = None,
@@ -175,8 +185,6 @@ class AgentPool:
                 session.on_spawn = lambda pid, sid=session.session_id: self.store.record_session_process(sid, pid)
                 try:
                     last = session.run()
-                    if last.status == "content_filtered":
-                        self._refused(last)
                 except BaseException as exc:
                     self.store.record_session(SessionResult(session.session_id, role, backend, "error",
                         error=f"{type(exc).__name__}: {exc}", session_dir=str(session.dir)), scope, subject)
@@ -194,11 +202,10 @@ class AgentPool:
                 self.stopped.set()
                 return last
             if last.status == "content_filtered":
-                from fbv3.common.time_limit import ProviderRefusal
-                raise ProviderRefusal(self.refusal)
+                self._refused(last, subject)
             return last
         if last is None:
-            last = (SessionResult("", role, backend, "cancelled", error="no session ran (the cost limit was reached)")
+            last = (SessionResult("", role, backend, "cancelled", error=f"no session ran ({self.over_reason})")
                     if self.agents_over.is_set() else
                     SessionResult("", role, backend, "error", error="no session ran (stopped or out of time)"))
         return last

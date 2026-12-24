@@ -327,7 +327,7 @@ def render(summary: dict) -> str:
             lines[:0] = ["\n" + cost_notice(s["model_cost"]) + "\n"]
     if s.get("provider_refusal"):
         from fbv3.common.display import refusal_notice
-        lines.insert(0, refusal_notice(s["provider_refusal"]))
+        lines.insert(0, "\n" + refusal_notice(s["provider_refusal"]) + "\n")
     if (s.get("source") or {}).get("source_commit"):
         source = s["source"]
         lines.append("source: " + (source.get("source_repository") or source.get("source_repository_url") or "local checkout") + " at " + source["source_commit"]
@@ -451,11 +451,8 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
         L.extend(["", "> **" + cost_notice(summary["model_cost"]) + "**", ""] if summary["model_cost"].get("reached") else
                  ["- Model cost: " + cost_line(summary["model_cost"])])
     if summary.get("provider_refusal"):
-        refusal = summary["provider_refusal"]
-        L.extend(["", "## Scan stopped: provider security refusal", "",
-                  f"Backend: `{refusal['backend']}`. Role: `{refusal['role']}`. Session: `{refusal['session_id']}`.",
-                  "", "No baseline continuation was started. Existing evidence is retained.",
-                  "", "> " + str(refusal.get("message", "")).replace("\n", "\n> "), ""])
+        from fbv3.common.display import refusal_notice
+        L.extend(["", "> **" + refusal_notice(summary["provider_refusal"]) + "**", ""])
     if (summary.get("source") or {}).get("source_commit"):
         source = summary["source"]
         L.append(f"- source: `{source.get('source_repository') or source.get('source_repository_url') or 'local checkout'}` at `{source['source_commit']}`"

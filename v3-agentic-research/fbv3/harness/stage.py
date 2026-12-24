@@ -15,8 +15,9 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+from fbv3.agent.pool import ProviderRefusal
 from fbv3.common import constants
-from fbv3.common.time_limit import TimeLimitReached, ProviderRefusal, remaining_timeout
+from fbv3.common.time_limit import TimeLimitReached, remaining_timeout
 from fbv3.harness.adversarial_probing.checks import submission_gaps
 from fbv3.harness.build.environment import EnvironmentUnavailable
 from fbv3.harness.model import ACCEPTED, ADVERSARIAL_PROBING, BUILD, CHANGE, DEFERRED, FAILED, PENDING, WRITE, Harness
@@ -71,8 +72,11 @@ class HarnessStage:
 
         def one(harness):
             try:
-                action(harness)
-            except TimeLimitReached:  # includes a provider refusal: the whole stage ends
+                try:
+                    action(harness)
+                except ProviderRefusal as exc:
+                    self._refused(harness, str(exc))
+            except TimeLimitReached:
                 raise
             except Exception as exc:  # noqa: BLE001 -- recorded as this harness's reason
                 logger.exception("harness %s failed", harness.name)
@@ -86,7 +90,7 @@ class HarnessStage:
                 except TimeLimitReached as exc:
                     ended.append(exc)
         if ended:
-            raise next((exc for exc in ended if isinstance(exc, ProviderRefusal)), ended[0])
+            raise ended[0]
 
     # -- the whole stage -----------------------------------------------------------
 
@@ -99,8 +103,6 @@ class HarnessStage:
                 self._each([h for h in pending if h.next_step != BUILD], self._advance)
                 for group in batches([h for h in harnesses if h.status == PENDING and h.next_step == BUILD], constants.MAX_HARNESSES_PER_BUILD):
                     self._build(group)
-        except ProviderRefusal:
-            raise
         except TimeLimitReached as exc:
             for harness in harnesses:
                 if harness.status == PENDING:
@@ -161,6 +163,10 @@ class HarnessStage:
                     logger.warning("the build agent has no container: %s", exc)
                     kinds, unavailable = {h.name: INFRA for h in group}, str(exc)
                     continue
+                except ProviderRefusal as exc:
+                    reason = str(exc)
+                    self._each(group, lambda harness: self._refused(harness, reason))
+                    return
                 kinds, unavailable = {h.name: RECIPE for h in group}, ""
                 if recipe is None:
                     feedback = feedback or "The last session ended without submit_recipe."
@@ -231,11 +237,20 @@ class HarnessStage:
             harness.next_step = then
             self.store.save_harness(harness)
             return
+        self._settle(harness, f"no version met the submission threshold in {constants.MAX_ADVERSARIAL_PROBING_ROUNDS} Adversarial Probing rounds")
+
+    def _settle(self, harness: Harness, otherwise: str) -> None:
+        """No further round: the best build counts, or there is no harness."""
         self._apply_faults(harness)
         if harness.best_build is not None:
             self._finish(harness)
         else:
-            self._end(harness, FAILED, f"no version met the submission threshold in {constants.MAX_ADVERSARIAL_PROBING_ROUNDS} Adversarial Probing rounds")
+            self._end(harness, FAILED, otherwise)
+
+    def _refused(self, harness: Harness, reason: str) -> None:
+        """The provider refused work on this harness: nothing more is asked about it."""
+        logger.warning("harness %s: %s", harness.name, reason)
+        self._settle(harness, reason)
 
     def _adversarial_probing_round(self, harness: Harness) -> None:
         version = harness.version(harness.last_good_build)

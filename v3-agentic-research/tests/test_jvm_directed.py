@@ -349,3 +349,22 @@ def test_a_condition_waits_for_enough_time(java, tmp_path):
     assert not run._condition(time.monotonic() + 31)
     assert queue.get(key)["state"] == "pending" and queue.get(key)["attempts"] == 0 and not run.calls
     assert run._condition(time.monotonic() + 61) and queue.get(key)["state"] == "complete"
+
+
+@pytest.mark.parametrize("role,status", [("finder", None), ("verifier", "pending_verify"), ("poc", "poc_failed")])
+def test_refused_work_is_left_out_and_the_queue_goes_on(java, role, status):
+    def sessions(asked, subject, out, kw):
+        if asked == "finder":
+            if subject == "p.Parser.m0()V" and role != "finder":
+                lead(out, .9)
+            save(out / "finder_assessment.json", ASSESSED)
+        if asked == "verifier":
+            save(out / "verdict.json", {"score": .9})
+        if asked == role and (role != "finder" or subject != "p.Parser.m4()V"):
+            return "content_filtered"
+    run = java(sessions, [method(f"m{i}", i + 1) for i in range(5)])
+    summary = run.run()
+    assert [s for r, s in run.calls if r == "finder"] == [f"p.Parser.m{i}()V" for i in range(5)]
+    assert "stage_incomplete_reason" not in summary
+    if status:
+        assert sum(r == role for r, _ in run.calls) == 1 and summary["vhs_by_status"] == {status: 1}

@@ -234,6 +234,7 @@ def check(item, source: Path, known_lgs: list[dict], *, deadline=None) -> tuple[
 def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     """Choose up to ``task.max_lgs`` new LGs; returns them under ``lgs``."""
     from fbv3.agent import prompts
+    from fbv3.agent.pool import ProviderRefusal
     kind = family(task.language)
     source = workspace.path("src")
     want = task.max_lgs
@@ -251,6 +252,7 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
               "known": len(known_lgs), "sessions": []}
     store.emit("lg_discovery_started", wanted=want, known=len(known_lgs), fuzzers=len(fuzzers))
     quiet = 0
+    refused = ""
     finished, failure = False, ""  # whether any session ran to its end, and why the last failed one did not
     while len(result["lgs"]) < want:
         if pool.over:
@@ -271,6 +273,10 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
                            ctx={"container": workspace.container, "ws_root": str(workspace.root),
                                 "run_id": run_id, "lg_retries": RETRIES})
         result["sessions"].append({"id": session.session_id, "status": session.status})
+        if session.status == "content_filtered":  # the next request would be the same one
+            refused = str(ProviderRefusal(session))
+            result.update(status="incomplete", end_reason="choosing LGs was " + refused)
+            break
         if session.status == "completed":
             finished = True
         else:
@@ -302,7 +308,7 @@ def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
         logger.info("LG %d/%d: %s (%s)", number, want, lg["name"], ", ".join(lg["entry_functions"]))
     if not result["lgs"] and quiet >= QUIET_ROUNDS and not finished:
         result.update(status="incomplete", end_reason=f"every agent that chooses LGs failed: {failure}")
-    elif not result["lgs"] and result["end_reason"] and not pool.stopped.is_set():
+    elif not result["lgs"] and result["end_reason"] and not refused and not pool.stopped.is_set():
         # A small project runs out of new LGs. Explore the ones of earlier runs again.
         for row in _read_lgs(folder / "lgs.jsonl", "cache"):
             lg, _ = check(row, source, [], deadline=pool.deadline)

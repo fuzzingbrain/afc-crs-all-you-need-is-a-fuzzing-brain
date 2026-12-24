@@ -16,6 +16,7 @@ RESERVE_DECISION_SECONDS = 300  # so long before that reserve starts, fuzzing ge
 RATE_LIMIT_BACKOFF_S = 300  # first wait when a backend is rate limited; it doubles
 RATE_LIMIT_BACKOFF_MAX_S = 3600
 MODEL_RETRIES = 5  # of one request, when a model service is busy or does not answer; the wait starts at 2 s and doubles
+MAX_REFUSALS = 5  # sessions a provider's security check may refuse in one scan before no agent runs any more
 PRICE_TABLE_SECONDS = 30  # download of the model prices
 
 # -- threat model discovery ----------------------------------------------------------------------

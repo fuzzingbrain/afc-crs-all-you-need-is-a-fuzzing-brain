@@ -50,14 +50,6 @@ class StageIncomplete(RuntimeError):
     """A stage could not produce what the next one needs; the work done so far is kept."""
 
 
-class ProviderRefusal(TimeLimitReached):
-    """The provider declined security work; the whole operation must stop."""
-
-    def __init__(self, detail: dict):
-        self.detail = detail
-        super().__init__(f"provider security refusal: {detail['backend']} / {detail['role']}")
-
-
 def remaining_timeout(limit: int, deadline: float | None = None, stopped=None) -> int:
     remaining = deadline - time.monotonic() if deadline is not None else limit
     if (stopped is not None and stopped.is_set()) or remaining <= 0 or limit <= 0:

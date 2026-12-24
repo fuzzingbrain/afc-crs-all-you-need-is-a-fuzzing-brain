@@ -343,24 +343,29 @@ def test_a_run_writes_a_result_even_when_a_stage_explodes(tmp_path, stub, monkey
     assert json.loads((tmp_path / "run" / "result.json").read_text())["status"] == "error"
 
 
-def test_security_refusal_stops_and_preserves_a_readable_report(tmp_path, stub, monkeypatch):
-    from fbv3.common.time_limit import ProviderRefusal
+@pytest.mark.parametrize("refusals,status", [(1, "completed"), (constants.MAX_REFUSALS, "incomplete")])
+def test_a_scan_goes_on_after_security_refusals_and_reports_them(tmp_path, stub, monkeypatch, refusals, status):
     from fbv3.agent.session import SessionResult
     t = task(tmp_path, output=str(tmp_path / "refused"))
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")
-    removed = []
-    monkeypatch.setattr(runmod.docker, "kill_run_containers", lambda rid: removed.append(rid) or 0)
-    def refused(task, harness, store, pool, **kwargs):
-        pool._refused(SessionResult("s1", "finder", "codex", "content_filtered", error="Provider denied the request"))
-        raise ProviderRefusal(pool.refusal)
-    monkeypatch.setattr(runmod, "DirectedRun", refused)
+
+    class RefusedStage:
+        def __init__(self, task, harness, store, pool, **kw):
+            self.pool = pool
+        def extend_deadline(self, end):
+            return False
+        def run(self):
+            for _ in range(refusals):
+                self.pool._refused(SessionResult("s1", "finder", "codex", "content_filtered", error="Provider denied the request"), "parse/f")
+            assert not self.pool.stopped.is_set()
+            return {"harness": "fuzz", "crashes": 0}
+    monkeypatch.setattr(runmod, "DirectedRun", RefusedStage)
     result = runmod.Runner(t).run()
-    assert result["status"] == "incomplete" and "provider security refusal" in result["end_reason"]
-    assert result["provider_refusal"]["session_id"] == "s1"
-    assert removed and set(removed) == {result["run_id"]}
-    assert "SCAN STOPPED" in report.render(result)
-    assert "Provider denied the request" in (tmp_path / "refused/report.md").read_text()
+    assert result["status"] == status and result["provider_refusal"]["session_id"] == "s1"
+    assert ("refused 5 sessions" in result["end_reason"]) is (status == "incomplete")
+    text = (tmp_path / "refused/report.md").read_text()
+    assert f"SECURITY REFUSAL {refusals} of 5" in report.render(result) and "Provider denied the request" in text
 
 
 def test_whole_run_budget_stops_work_preserves_report_and_restores_signals(tmp_path, stub, monkeypatch):

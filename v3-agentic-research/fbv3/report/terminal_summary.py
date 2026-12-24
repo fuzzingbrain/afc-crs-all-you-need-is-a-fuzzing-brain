@@ -104,8 +104,8 @@ def data(summary: dict) -> dict:
     if editable and summary.get("status") != "running" and not operation.get("running"):
         from fbv3.common.display import absolute_path, cli_command
         location = absolute_path(root)
-        if summary.get("provider_refusal"):
-            actions.append({"reason": "Review the stopped provider session before starting another run",
+        if (summary.get("provider_refusal") or {}).get("reached"):
+            actions.append({"reason": "Review the refused sessions before starting another run",
                             "command": cli_command("open", location, "--report")})
         else:
             if work["raw_inputs"] or work["triage"]:

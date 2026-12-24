@@ -1936,3 +1936,32 @@ def test_handoff_finishes_without_waiting_or_signalling_other_groups(tmp_path, m
     result = run.run()
     assert result["handoff"]["reason"] == "coverage_plateau"
     assert not run.stop_flag.is_set()
+
+
+def test_a_refused_poc_is_not_attempted_again(tmp_path):
+    run, pool, store = make(tmp_path)
+    run._monitor = FakeMonitor()
+    vh = store.create_vh(run.harness.name, function_name="f", function_file="a.c", description="d", finder_score=.9)
+    store.move_vh(vh, "pending_poc")
+    pool.status["poc"] = "content_filtered"
+    run._poc(vh, 0)
+    assert not queued(run) and store.get_vh(vh)["status"] == "poc_failed"
+
+
+def test_a_refused_breaker_is_not_started_again(tmp_path):
+    run, pool, store = make(tmp_path)
+    run._last_push_at = float("-inf")
+    assert run._frontier_ready()
+    pool.status["breaker"] = "content_filtered"
+    run._session("breaker", system="s", task="t")
+    assert not run._frontier_ready() and run._breaker_no_progress >= constants.BREAKER_STAGNANT_ROUNDS
+
+
+def test_a_refused_function_and_hypothesis_do_not_keep_the_harness_from_its_handoff(tmp_path):
+    run, pool, store = make(tmp_path)
+    run._monitor = FakeMonitor()
+    pool.status.update(finder="content_filtered", verifier="content_filtered")
+    run._finder(dict(FN))
+    vh = store.create_vh(run.harness.name, function_name="f", function_file="a.c", description="d", finder_score=.9)
+    run._verify(vh)
+    assert run._refused >= {vh} and len(run._refused) == 2 and store.get_vh(vh)["status"] == "pending_verify"

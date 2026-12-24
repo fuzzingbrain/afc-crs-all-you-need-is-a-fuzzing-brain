@@ -9,7 +9,6 @@ import re
 import shlex
 import logging
 import sys
-import textwrap
 import threading
 import time
 from contextlib import contextmanager
@@ -50,13 +49,16 @@ def cost_notice(detail: dict) -> str:
 
 
 def refusal_notice(detail: dict) -> str:
+    """What the provider refused, what the scan does now, and what the provider said."""
     message = re.sub(r"[\x00-\x1f\x7f]", " ", str(detail.get("message") or "The provider declined this security request."))
-    access = ("Codex access: https://chatgpt.com/cyber. Approved accounts can start a new run with --daybreak.\n"
-              if detail.get("backend") == "codex" else "")
-    return ("\nSCAN STOPPED · SECURITY REFUSAL\n"
-            f"Provider: {detail.get('backend', '?')}   Role: {detail.get('role', '?')}\n"
-            + textwrap.fill(message, width=88) + "\n"
-            "Existing evidence and reports are preserved. Review the saved session before starting another run.\n" + access)
+    count, limit = detail.get("count", 1), detail.get("limit", 0)
+    what = f"{detail.get('role', '?')} session" + (f" on {detail['subject']}" if detail.get("subject") else "")
+    after = ("Every agent was stopped and none will start; fuzzing goes on until the time limit. Crashes found from now on "
+             "stay unreviewed; review them later with `fbv3 triage`." if detail.get("reached") else
+             f"This work is left out and not sent again; everything else goes on. After {limit} refusals no agent runs any more.")
+    access = (" Codex access: https://chatgpt.com/cyber; approved accounts can use --daybreak." if detail.get("backend") == "codex" else "")
+    return (f"SECURITY REFUSAL {count} of {limit}: {detail.get('backend', '?')} refused the {what}. {after}{access} "
+            f"The provider said: {message}")
 
 
 class ConsoleFormatter(logging.Formatter):
