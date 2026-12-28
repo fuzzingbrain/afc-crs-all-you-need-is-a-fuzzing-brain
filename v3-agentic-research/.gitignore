@@ -5,6 +5,7 @@
 
 .venv/
 runs/
+/docs/data/
 reproductions/
 minimizations/
 fix-verifications/
