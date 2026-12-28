@@ -19,7 +19,6 @@ def test_indexed_triage_preserves_complete_fields_and_previous_contexts(tmp_path
         "replay_output": "real complete stack\n" * 5000,
         "crash": {"crash_class": "java.lang.OutOfMemoryError", "top_frames": [["Parser.read", "Parser.java", 7]],
                   "source_frames": [["Parser.read", "Parser.java", i] for i in range(40)]},
-        "path_audit": {"principles": {"P1": {"verdict": "pass", "evidence": "source proof " * 1000}}},
         "stable_replay": {"passed": True, "attempts": [{"matched": True, "output": "complete log " * 1000}] * 3},
         "security_proxy": {"active_rules": [{"id": "TB-1", "statement": "full binding rule " * 1000}], "inactive_rules": []},
         "upstream_lookup": {"repository": "o/r", "candidates": [{"url": "https://github.com/o/r/issues/1",
@@ -58,7 +57,7 @@ def test_indexed_triage_preserves_complete_fields_and_previous_contexts(tmp_path
 def test_portable_triage_context_rechecks_every_field_before_copying(tmp_path):
     from fbv3.triage.triage_context import retain
     ws = workspace(tmp_path / "shared")
-    value = {"language": "jvm", "input": "/ws/input", "path_audit": {"principles": {}},
+    value = {"language": "jvm", "input": "/ws/input",
              "upstream_lookup": {"candidates": []}}
     index = _model_evidence(ws, "finding", "triage", value, compact_fields=True)
     destination = tmp_path / "finding/model-context"

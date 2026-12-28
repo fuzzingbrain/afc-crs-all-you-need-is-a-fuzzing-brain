@@ -24,7 +24,7 @@ def saved_report(tmp_path):
     (finding / "sanitizer.log").write_text(TRACE)
     triage._json(finding / "triage.json", {"id": "f", "input_sha256": triage.sha256(finding / "crash_input.bin"),
         "verification_environment": {"runner": image, "toolchain": image},
-        "production_review": {"bundle_sha256": triage.bundle_fingerprint(finding / "reproducer")}})
+        "reproducer_sha256": triage.bundle_fingerprint(finding / "reproducer")})
     triage._json(finding / "build_recipe.json", {"binary": "fuzz",
         "runtime_sha256": triage.bundle_fingerprint(finding / "runtime")})
     environment = root / "results/environment"

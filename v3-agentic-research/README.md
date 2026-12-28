@@ -100,8 +100,8 @@ such.
 
 To prepare one submission, use `export RUN --finding FINDING_ID --require-reportable
 -o finding.tar.gz`. The archive keeps everything needed to inspect and reproduce
-that finding. Inside `results/findings/<id>/`, use `issue.md` as the maintainer
-submission draft and `report.md` for the full verification history. A [fillable Markdown template](../examples/fbv3/bug-report-template.md) is also available. FBv3 does
+that finding. Inside `results/findings/<id>/`, `package/` is what the maintainer gets
+(`issue.md`, `repro.sh`, the input and the sources), and `report.md` has the full verification history. FBv3 does
 not automatically publish issues or contact maintainers.
 
 ## More workflows

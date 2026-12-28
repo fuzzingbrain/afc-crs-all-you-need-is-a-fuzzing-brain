@@ -46,15 +46,14 @@ LOCAL_SUBMISSIONS = {"exec": "Preparing a workspace command", "submit_lg": "Prep
     "submit_vh": "Preparing a vulnerability hypothesis",
     "submit_assessment": "Recording completed and remaining analysis",
     "submit_verdict": "Preparing the hypothesis verdict", "create_poc": "Preparing a reproduction input",
-    "submit_triage": "Preparing the bug report", "submit_security_impact": "Preparing the security impact assessment"}
+    "submit_triage": "Preparing the bug report", "submit_package": "Preparing the report package"}
 ROLE_LABELS = {
     "lg_discoverer": "LG discovery", "security_rules_reader": "Upstream security rules",
     "researcher": "API research", "harness": "Harness development", "builder": "Project build", "seed": "Corpus preparation",
     "corpus": "Corpus writing",
     "mapper": "Exploration planning", "breaker": "Coverage exploration", "finder": "Code analysis",
     "verifier": "Hypothesis verification", "poc": "Reproduction", "fp_seed": "Follow-up fuzzing",
-    "triager": "Crash triage", "crash_auditor": "Crash-path review",
-    "production_reviewer": "Production review", "security_reviewer": "Security impact review",
+    "triager": "Crash triage", "reporter": "Bug report",
 }
 
 

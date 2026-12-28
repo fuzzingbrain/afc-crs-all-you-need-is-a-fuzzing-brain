@@ -67,7 +67,7 @@ def refresh_metadata(store, root: Path, *, rewrite_reports: bool = False) -> lis
             raise ConfigError("saved finding metadata leaves the results directory")
         if not dest.is_dir():
             continue
-        reports_present = all((dest / name).is_file() for name in ("report.md", "issue.md", "VERIFY.md", "vuln.yaml", "crash.json"))
+        reports_present = all((dest / name).is_file() for name in ("report.md", "VERIFY.md", "vuln.yaml", "crash.json"))
         if not rewrite_reports and reports_present and _read(dest / "triage.json") == record:
             continue
         crash = crashes.get((record.get("crash_ids") or [None])[0])

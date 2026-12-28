@@ -73,28 +73,6 @@ def _model_evidence(ws, finding: str, phase: str, value: dict, *, compact_fields
             "complete_evidence_sha256": hashlib.sha256(saved.read_bytes()).hexdigest()}
 
 
-def _review_model_evidence(ws, finding: str, phase: str, value: dict, destination: Path) -> tuple[dict, dict]:
-    """Keep the exact review input available for checked citations and export."""
-    from fbv3.common.files import atomic_bytes
-    evidence = _model_evidence(ws, finding, phase, value)
-    raw = ws.to_host(evidence["complete_evidence_path"]).read_bytes()
-    identity = hashlib.sha256(raw).hexdigest()
-    if identity != evidence["complete_evidence_sha256"]:
-        raise ValueError("review evidence changed before publication")
-    relative = "review-evidence/" + phase + "-" + identity + ".json"
-    atomic_bytes(destination / relative, raw)
-    return evidence, {"path": relative, "sha256": identity, "workspace_path": evidence["complete_evidence_path"]}
-
-
-def _review_evidence_unchanged(ws, receipt: dict) -> bool:
-    try:
-        path = ws.to_host(receipt["workspace_path"])
-        return (not path.is_symlink() and path.resolve().is_relative_to(ws.path("state").resolve())
-                and hashlib.sha256(path.read_bytes()).hexdigest() == receipt["sha256"])
-    except (OSError, ValueError, KeyError):
-        return False
-
-
 def _read(path: Path) -> dict:
     try:
         value = json.loads(path.read_text())
@@ -254,20 +232,14 @@ def verification_checks(record: dict) -> dict[str, bool]:
             "production_reproduction": record.get("production_verified") is True,
             "crash_path_audit": audit_passed(record.get("path_audit") or {}),
             "stable_replay": object_field("stable_replay").get("passed") is True,
-            "production_review": production_review_passed(record.get("production_review") or {}),
             "security_impact": security_impact_passed(record.get("security_impact") or {}) and
                 security_impact_bound(record.get("security_impact"), input_sha256=record.get("input_sha256"),
-                                      bundle_sha256=object_field("production_review").get("bundle_sha256")),
+                                      bundle_sha256=record.get("reproducer_sha256")),
             "security_scope": object_field("security_gate").get("decision") == "in_scope",
             "upstream_lookup": upstream.existing_issue_lookup_completed(lookup),
             "upstream_comparisons": not bool(upstream.evaluate_existing_issues(lookup,
-                analysis.get("existing_issues") or [])["unresolved"])}
-
-
-def production_review_passed(review: dict) -> bool:
-    checks = review.get("checks") if isinstance(review, dict) else None
-    return (isinstance(checks, dict) and set(checks) == upstream.PRODUCTION_CHECKS
-            and all(_review_item_passed(item) for item in checks.values()))
+                analysis.get("existing_issues") or [])["unresolved"]),
+            "report_package": object_field("report_package").get("complete") is True}
 
 
 def bundle_fingerprint(directory: Path, *, deadline: float | None = None,
@@ -361,24 +333,29 @@ def snapshot_bundle(source: Path, destination: Path) -> None:
     shutil.copytree(source, destination, symlinks=False)
 
 
-def write_reproducer_sources(destination: Path, build_sh: str, run_sh: str,
-                             files: dict[str, str] | None = None) -> None:
-    """Create a fresh reproduction package from explicitly submitted source text."""
-    if not build_sh.strip() or not run_sh.strip():
-        raise ValueError("provide both build_sh and run_sh")
-    reserved = {"build.sh", "run.sh", "reproduce.sh", "poc.bin", "generate_poc.py",
-                ".fbv3-default-generator.py", ".fbv3-reproducer.json", ".fbv3-runtime-dependencies.json",
-                ".fbv3-oracle.json", ".fbv3-http-observer.py"}
+def checked_sources(files: dict[str, str] | None, reserved) -> dict[str, str]:
+    """The submitted files, when every name is a plain relative path that takes no reserved one."""
     sources = {}
     for name, content in (files or {}).items():
         path = PurePosixPath(name)
         if (not name or not path.parts or "\0" in name or "\\" in name or ":" in name
                 or path.is_absolute() or ".." in path.parts or path.as_posix() != name
                 or path.parts[0] in reserved or not isinstance(content, str)):
-            raise ValueError(f"invalid extra source path {name!r}; use a relative file name and let FBv3 supply the input generator")
+            raise ValueError(f"invalid extra source path {name!r}; use a relative file name and choose a name FBv3 does not use itself")
         sources[name] = content
     if any(parent.as_posix() in sources for name in sources for parent in PurePosixPath(name).parents):
         raise ValueError("extra source paths cannot be both files and directories")
+    return sources
+
+
+def write_reproducer_sources(destination: Path, build_sh: str, run_sh: str,
+                             files: dict[str, str] | None = None) -> None:
+    """Create a fresh reproducer from explicitly submitted source text."""
+    if not build_sh.strip() or not run_sh.strip():
+        raise ValueError("provide both build_sh and run_sh")
+    sources = checked_sources(files, {"build.sh", "run.sh", "reproduce.sh", "poc.bin", "generate_poc.py",
+                ".fbv3-default-generator.py", ".fbv3-reproducer.json", ".fbv3-runtime-dependencies.json",
+                ".fbv3-oracle.json", ".fbv3-http-observer.py"})
     destination.mkdir(parents=True, exist_ok=False)
     from fbv3.common.files import atomic_create_text
     for name, content in {"build.sh": build_sh.replace("\r\n", "\n"),
@@ -795,7 +772,6 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     lines = [f"# {title}", "", f"Triage status: **{record['status']}**", "", "## Summary", "",
              data.get("summary") or "A crash was observed; the security impact still needs review.",
              "", "## Details", "", "### Root Cause", "", data.get("root_cause") or "Not established.",
-             "", "### Harness and entry-point validity", "", data.get("harness_review") or "Not reviewed.",
              "", "### Affected code and version", "", f"Commit: `{environment.get('source_commit') or 'unknown'}`.",
              *source_references,
              data.get("affected_component") or "", data.get("feature_validity") or "",
@@ -812,7 +788,9 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
              "## Evidence", "", "- `triage.json`: analysis and independent verification results",
              "- `sanitizer.log`: complete replay output", "- `runtime/`: tested fuzzer and runtime dependencies",
              "- `build_recipe.json`: original build settings and harness provenance",
-             "- `inputs/`: preserved crash variants", "- `../../environment/`: source snapshot and image identities", ""]
+             "- `inputs/`: preserved crash variants",
+             *(["- `package/`: the report for the maintainer (`issue.md`), its commands (`repro.sh`), input, sources and harness"]
+               if (dest / "package/issue.md").is_file() else []), "- `../../environment/`: source snapshot and image identities", ""]
     audit = record.get("path_audit") or {}
     for attempt in record.get("reproduction_attempts") or []:
         lines += [f"- `{attempt['directory']}/`: saved reproduction attempt and logs "
@@ -825,20 +803,18 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
             lines.append("  Sources: " + ", ".join(f"`{c}`" for c in item["citations"]))
     stable = record.get("stable_replay") or {}
     lines += ["", "### Reproduction stability", "", f"Matching harness replays: **{sum(bool(a.get('matched')) for a in stable.get('attempts', []))}/{len(stable.get('attempts', []))}**.",
-              "", "### Independent production review", ""]
-    production_review = record.get("production_review") or {}
-    for key in sorted(upstream.PRODUCTION_CHECKS):
-        item = (production_review.get("checks") or {}).get(key, {})
-        lines.append(f"- {key}: **{item.get('verdict', 'not recorded')}** — {item.get('evidence', '')}")
-        if item.get("citations"):
-            lines.append("  Sources: " + ", ".join(f"`{c}`" for c in item["citations"]))
-    if production_review.get("bundle_sha256"):
-        lines += ["", f"Reviewed bundle SHA-256: `{production_review['bundle_sha256']}`."]
+              "", "### Production reproducer", ""]
+    package = record.get("report_package") or {}
+    lines.append(f"Rebuilt and replayed: **{'matched' if record.get('production_verified') else 'not verified'}**.")
+    if record.get("reproducer_sha256"):
+        lines.append(f"Bundle SHA-256: `{record['reproducer_sha256']}`.")
+    lines += ["", "### Report package", "", "Complete: its commands reproduced the fault." if package.get("complete") else
+              "Not complete. " + (package.get("reason") or "It is written once the finding is confirmed.")]
     impact = record.get("security_impact") or {}
-    lines += ["", "### Independent security impact", "",
+    lines += ["", "### Security impact", "",
               f"Decision: **{impact.get('decision', 'not established')}**.",
               "Evidence binding: **" + ("verified" if security_impact_bound(impact,
-                  input_sha256=record.get("input_sha256"), bundle_sha256=production_review.get("bundle_sha256"))
+                  input_sha256=record.get("input_sha256"), bundle_sha256=record.get("reproducer_sha256"))
                   else "not verified") + "**."]
     for key, label in (("impact_types", "Consequences"), ("attacker_input", "Attacker control"),
             ("entry_point", "Production entry"), ("trust_boundary", "Trust boundary"),
@@ -895,42 +871,7 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
     lines.append("")
     text = "\n".join(lines)
     atomic_text(dest / "report.md", text)
-    atomic_text(dest / "issue.md", _issue_draft(dest, record, crash, environment, title, source_references))
     _json(dest / "triage.json", record)
-
-
-def _issue_draft(dest: Path, record: dict, crash: dict, environment: dict, title: str,
-                 source_references: list[str]) -> str:
-    from fbv3.report.report import reportability
-
-    data = record.get("analysis") or {}
-    readiness = reportability(record)["readiness"].replace("_", " ")
-    command = f"fbv3 reproduce . --finding {record['id']}"
-    draft = [f"# {title}", "", "## Summary", "",
-             data.get("summary") or record.get("reason") or "The finding is awaiting analysis.",
-             "", f"Submission status: **{readiness}** (triage: {record['status']}).",
-             "", "## Tested version", "", f"{record['project']}, commit `{environment.get('source_commit') or 'unknown'}`.",
-             *source_references, "", "## Steps to reproduce", ""]
-    commands = []
-    has_input = (dest / "crash_input.bin").is_file()
-    if has_input and (dest / "reproducer/reproduce.sh").is_file():
-        commands.append(f"Standalone reproducer: `{command}`.")
-    if has_input and (dest / "runtime").is_dir():
-        commands.append(f"Harness replay: `{command} --harness`.")
-    if commands:
-        draft += ["From the unpacked report root, with Docker available:", "", *["- " + cmd for cmd in commands]]
-    else:
-        draft.append("No runnable reproducer is attached.")
-    if record.get("production_verified") is True:
-        observed = data.get("production_notes") or crash.get("signature")
-        if observed:
-            draft += ["", "Observed in the standalone reproduction:", "", observed]
-    draft += ["", "## Root cause", "", data.get("root_cause") or "Not established.",
-              "", "## Impact", "", security_impact_narrative(record)]
-    attachments = [name for name in ("crash_input.bin", "reproducer/", "sanitizer.log") if (dest / name).exists()]
-    if attachments:
-        draft += ["", "## Attachments", "", *[f"- `{name}`" for name in attachments]]
-    return "\n".join(draft) + "\n"
 
 
 def needs_retriage(record: dict) -> bool:
@@ -941,7 +882,8 @@ def needs_retriage(record: dict) -> bool:
     if (record.get("status") or "needs_review") not in ("needs_review", "confirmed", "duplicate"):
         return False
     return any(not checks[key] for key in ("current_policy", "evidence_packaging", "harness_replay", "production_reproduction",
-        "crash_path_audit", "stable_replay", "production_review", "security_impact", "upstream_lookup", "upstream_comparisons"))
+        "crash_path_audit", "stable_replay", "security_impact", "upstream_lookup", "upstream_comparisons",
+        *(("report_package",) if record.get("status") == "confirmed" else ())))
 
 
 def triage_priority(record: dict) -> int:
@@ -1024,7 +966,7 @@ def previous_triage_sessions(store, workspace: Workspace, finding: str) -> list[
     return saved
 
 
-def previous_reviewed_reproducer(run_dir: Path, first: Path, finding: str, input_sha256: str,
+def previous_verified_reproducer(run_dir: Path, first: Path, finding: str, input_sha256: str,
                                  source_sha256: str, *, limit=32, deadline=None):
     """Find intact prior production work through this finding's revision chain."""
     if not all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
@@ -1051,9 +993,7 @@ def previous_reviewed_reproducer(run_dir: Path, first: Path, finding: str, input
         if record.get("id") != finding:
             break
         bundle = path / "reproducer"
-        review = record.get("production_review")
-        review = review if isinstance(review, dict) else {}
-        fingerprint = review.get("bundle_sha256", "")
+        fingerprint = record.get("reproducer_sha256", "")
         environment = record.get("verification_environment")
         environment = environment if isinstance(environment, dict) else {}
         replay = record.get("production_replay")
@@ -1062,7 +1002,7 @@ def previous_reviewed_reproducer(run_dir: Path, first: Path, finding: str, input
                 and environment.get("source_sha256") == source_sha256
                 and record.get("production_verified") is True
                 and replay.get("matched") is True
-                and production_review_passed(review) and isinstance(fingerprint, str)
+                and isinstance(fingerprint, str)
                 and re.fullmatch(r"[0-9a-f]{64}", fingerprint)
                 and bundle.is_dir() and not bundle.is_symlink()
                 and (bundle / "reproduce.sh").is_file()
@@ -1213,6 +1153,9 @@ class TriageStage:
             evidence = {"crash": agent_crash, "language": self.task.language, "input": ws.to_container(state), "source_commit": env.get("source_commit"),
                         "harness_files": ["/ws/harness/" + name for name in harness.source_layout()],
                         "replay_output": output, "replay_log": ws.to_container(replay_log)}
+            if len(crashes) > 1:
+                evidence["crashes_in_the_same_function"] = [{"signature": other["signature"], "top_frames": other["top_frames"]}
+                                                            for other in crashes[1:]]
             if ws.path("state/jvm-runtime-dependencies.json").is_file():
                 evidence["runtime_dependencies"] = "/ws/state/jvm-runtime-dependencies.json"
             if self.task.language in ("java", "jvm") and ws.path("state/jvm-runtime.json").is_file():
@@ -1221,23 +1164,16 @@ class TriageStage:
                 previous = _read(previous_dir / "triage.json")
                 rec["previous_version"] = str(previous_dir.relative_to(self.run_dir))
                 evidence["previous_analysis"] = previous.get("analysis") or {}
-                previous_environment = previous.get("verification_environment") or {}
-                if (previous.get("path_audit") and previous.get("input_sha256") == rec.get("input_sha256")
-                        and env.get("source_sha256") and previous_environment.get("source_sha256") == env["source_sha256"]):
-                    saved_audit = ws.path("state") / f"{fid}-previous-audit-{uuid.uuid4().hex[:8]}.json"
-                    _json(saved_audit, {"source_sha256": env["source_sha256"], "input_sha256": rec["input_sha256"],
-                                        "audit": previous["path_audit"]})
-                    evidence["previous_path_audit_path"] = ws.to_container(saved_audit)
-                reviewed_previous = previous_reviewed_reproducer(self.run_dir, previous_dir, fid,
+                verified_previous = previous_verified_reproducer(self.run_dir, previous_dir, fid,
                     rec.get("input_sha256", ""), env.get("source_sha256", ""), deadline=self.deadline)
-                previous_bundle = reviewed_previous[0] if reviewed_previous else previous_dir / "reproducer"
+                previous_bundle = verified_previous[0] if verified_previous else previous_dir / "reproducer"
                 if (previous_bundle / "reproduce.sh").is_file():
                     saved = ws.path("state") / f"{fid}-previous-{uuid.uuid4().hex[:8]}"
                     snapshot_bundle(previous_bundle, saved)
                     evidence["previous_reproducer"] = ws.to_container(saved)
-                    if reviewed_previous:
-                        rec["previous_reproducer_origin"] = reviewed_previous[1]
-                        evidence["previous_reproducer_origin"] = reviewed_previous[1]
+                    if verified_previous:
+                        rec["previous_reproducer_origin"] = verified_previous[1]
+                        evidence["previous_reproducer_origin"] = verified_previous[1]
             prior_sessions = previous_triage_sessions(self.store, ws, fid)
             if prior_sessions:
                 evidence["previous_triage_sessions"] = prior_sessions
@@ -1252,34 +1188,6 @@ class TriageStage:
             _json(dest / "security_proxy.yaml", contract)
             evidence["security_proxy"] = {"active_rules": contract["active_rules"],
                                             "inactive_rules": contract["inactive_rules"]}
-            audit_system, audit_prompt = prompts.crash_auditor(project=self.task.project, binary=harness.binary,
-                evidence=_model_evidence(ws, fid, "path-audit", evidence))
-            audit, audit_result = {}, None
-            for audit_no in range(constants.TRIAGE_MAX_ROUNDS):
-                self._timeout(1)
-                audit_result = self._ask("crash_auditor", scope="triage", system=audit_system, deadline=self.deadline,
-                    task=audit_prompt, tools=DEFINED.tools("crash_auditor"),
-                    session_root=ws.path("sessions"), subject=fid,
-                    ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
-                         "target_bin": "/ws/out/address/" + harness.binary, "harness_names": harness.own_names()})
-                audit = _read(audit_result.out_dir / "path_audit.json") if audit_result.session_id else {}
-                if audit.get("principles") or not audit_result.session_id or self.pool.over:
-                    break
-                audit_prompt += f"\nPrevious audit did not submit its result: {audit_result.final_text}. Call submit_path_audit."
-            if self.pool.agents_over.is_set():
-                self._timeout(1)  # not reviewed, rather than reviewed without a result
-            rec["path_audit"] = audit
-            rec["audit_session_id"] = audit_result.session_id if audit_result else ""
-            _json(dest / "path_audit.json", audit)
-            if not audit_passed(audit):
-                failures = [key for key, value in (audit.get("principles") or {}).items()
-                            if isinstance(value, dict) and value.get("verdict") == "fail"]
-                rec["status"] = "harness_issue" if failures else "needs_review"
-                rec["reason"] = ("Crash-path audit failed " + ", ".join(failures) if failures
-                                 else "The four-principles crash-path audit is incomplete.")
-                return rec
-            evidence["path_audit"] = audit
-            checkpoint()
             replays, baseline = [], None
             for replay_no in range(1, constants.REPLAY_ATTEMPTS + 1):
                 with self.store.working("replay", f"Check stable replay {replay_no}/{constants.REPLAY_ATTEMPTS} for {fid}", finding=fid):
@@ -1356,10 +1264,11 @@ class TriageStage:
                 if submitted:
                     data, selected_result = submitted, result
                     rec["analysis"], rec["session_id"] = data, result.session_id
+                    rec["path_audit"] = {key: data.get(key) for key in ("principles", "call_path", "entry_point")}
                     rec["session_directory"] = str(result.out_dir.parent.relative_to(self.run_dir))
                     rec["basic_verified"] = bool(replayed and data.get("verdict") == "library_bug"
-                        and audit_passed(audit) and rec["stable_replay"]["passed"]
-                        and data.get("root_cause") and data.get("harness_review"))
+                        and audit_passed(rec["path_audit"]) and rec["stable_replay"]["passed"]
+                        and data.get("root_cause"))
                     existing = upstream.evaluate_existing_issues(lookup, data.get("existing_issues") or [])
                     if lookup.get("error"):
                         existing["lookup_error"] = lookup["error"]
@@ -1383,7 +1292,8 @@ class TriageStage:
                             f"Previous answer: {result.final_text}\n"
                             f"Previous submission: {json.dumps(submitted)}\n")
             if data.get("verdict") == "harness_issue":
-                rec["status"], rec["reason"] = "harness_issue", data.get("harness_review", "")
+                rec["status"], rec["reason"] = "harness_issue", "The harness is at fault. " + " ".join(
+                    f"{key}: {item['evidence']}" for key, item in (data.get("principles") or {}).items() if item["verdict"] == "fail")
             rid = data.get("reproduction_id", "")
             if selected_result is not None and re.fullmatch(r"[0-9a-f]{32}", rid):
                 attempt = selected_result.out_dir / "reproductions" / rid
@@ -1396,80 +1306,20 @@ class TriageStage:
                     rec["production_replay"] = verified
                     self._production_script(dest, image)
                     checkpoint()
-                    if verified["matched"] and rec["basic_verified"]:
-                        review_bundle = ws.path("state") / f"{fid}-production-{uuid.uuid4().hex[:8]}"
-                        shutil.copytree(dest / "reproducer", review_bundle)
-                        fingerprint = bundle_fingerprint(review_bundle)
-                        review_evidence = {"crash": agent_crash, "language": self.task.language, "bundle": ws.to_container(review_bundle),
-                            "bundle_sha256": fingerprint, "replay": verified, "analysis": data,
-                            "path_audit": audit, "source_commit": env.get("source_commit")}
-                        review_model_evidence, review_receipt = _review_model_evidence(
-                            ws, fid, "production-review", review_evidence, dest)
-                        review_system, review_prompt = prompts.production_reviewer(
-                            project=self.task.project, binary=harness.binary,
-                            evidence=review_model_evidence)
-                        review = {}
-                        for review_no in range(constants.TRIAGE_MAX_ROUNDS):
-                            self._timeout(1)
-                            reviewed = self._ask("production_reviewer", scope="triage", system=review_system, deadline=self.deadline,
-                                task=review_prompt, tools=DEFINED.tools("production_reviewer"),
-                                session_root=ws.path("sessions"), subject=fid,
-                                ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
-                                     "production_bundle": str(review_bundle), "review_evidence": review_receipt})
-                            review = _read(reviewed.out_dir / "production_review.json") if reviewed.session_id else {}
-                            if review.get("checks") or not reviewed.session_id or self.pool.over:
-                                break
-                            review_prompt += "\nThe previous review did not submit its result. Call submit_production_review."
-                        if (bundle_fingerprint(review_bundle) != fingerprint
-                                or not _review_evidence_unchanged(ws, review_receipt)):
-                            review["error"] = "The review changed the submitted bundle or supplied evidence."
-                            review["checks"] = {}
-                        review["bundle_sha256"] = fingerprint
-                        review["evidence_file"] = review_receipt
-                        rec["production_review"] = review
-                        rec["production_review_session_id"] = reviewed.session_id
-                        _json(dest / "production_review.json", review)
-                        rec["production_verified"] = production_review_passed(review)
-                        if not rec["production_verified"]:
-                            rec["reason"] = "The standalone production reproducer did not pass independent validity review."
+                    rec["production_verified"] = verified["matched"] and rec["basic_verified"]
             if rec["production_verified"]:
-                checkpoint()
-                impact_evidence = {**review_evidence, "production_review": review,
-                    "security_proxy": evidence["security_proxy"]}
-                impact_model_evidence, impact_receipt = _review_model_evidence(
-                    ws, fid, "security-impact", impact_evidence, dest)
-                impact_system, impact_prompt = prompts.security_reviewer(
-                    project=self.task.project, binary=harness.binary,
-                    evidence=impact_model_evidence)
-                impact, impact_session = {}, None
-                for impact_no in range(constants.TRIAGE_MAX_ROUNDS):
-                    self._timeout(1)
-                    impact_session = self._ask("security_reviewer", scope="triage", system=impact_system,
-                        task=impact_prompt, deadline=self.deadline, tools=DEFINED.tools("security_reviewer"),
-                        session_root=ws.path("sessions"), subject=fid,
-                        ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id,
-                             "production_bundle": str(review_bundle), "review_evidence": impact_receipt})
-                    impact = _read(impact_session.out_dir / "security_impact.json") if impact_session.session_id else {}
-                    if impact.get("checks") or not impact_session.session_id or self.pool.over:
-                        break
-                    impact_prompt += "\nThe previous review did not submit its result. Call submit_security_impact."
-                if (bundle_fingerprint(review_bundle) != fingerprint
-                        or not _review_evidence_unchanged(ws, impact_receipt)):
-                    impact["error"] = "The security review changed the submitted bundle or supplied evidence."
-                    impact["checks"] = {}
-                impact["bundle_sha256"] = fingerprint
-                impact["evidence_file"] = impact_receipt
-                impact["input_sha256"] = rec["input_sha256"]
-                rec["security_impact"] = impact
-                rec["security_review_session_id"] = impact_session.session_id if impact_session else ""
+                rec["reproducer_sha256"] = bundle_fingerprint(dest / "reproducer")
+                impact = rec["security_impact"] = {**(data.get("security_impact") or {}),
+                    "bundle_sha256": rec["reproducer_sha256"], "input_sha256": rec["input_sha256"]}
                 _json(dest / "security_impact.json", impact)
+                checkpoint()
                 security = upstream.evaluate(contract, expected, data.get("security_assessment") or {}, impact)
                 rec["security_gate"] = security
                 existing = rec["existing_issue_gate"]
                 rec["status"] = "confirmed" if security["decision"] == "in_scope" else security["decision"]
                 rec["reason"] = security["reason"]
                 if rec["status"] == "confirmed" and not security_impact_passed(impact):
-                    rec["status"], rec["reason"] = "needs_review", "Independent security-impact review did not establish a feasible attacker-controlled consequence."
+                    rec["status"], rec["reason"] = "needs_review", "The security impact assessment did not establish a feasible attacker-controlled consequence."
                 if rec["status"] == "confirmed" and existing["unresolved"]:
                     rec["status"], rec["reason"] = "needs_review", "Potential upstream duplicates were not resolved."
                 if rec["status"] == "confirmed" and not upstream.existing_issue_lookup_completed(lookup):
@@ -1484,11 +1334,14 @@ class TriageStage:
                         rec["status"], rec["duplicate_of"] = "duplicate", prior["id"]
                         rec["reason"] = f"Independently reproduced; the same fault is recorded as {prior['id']}."
                         break
+                else:
+                    checkpoint()
+                    self._report(harness, rec, dest, ws, env, image, expected, agent_crash)
             elif (rec.get("production_replay") or {}).get("incomplete_reason"):
                 rec["status"], rec["reason"] = "needs_review", "The production reproduction did not complete: " + rec["production_replay"]["incomplete_reason"] + "."
             elif data.get("production_exhausted") and rec.get("production_replay") and not rec["production_replay"].get("matched") and data.get("production_notes"):
                 rec["status"], rec["reason"] = "harness_only", data["production_notes"]
-            elif data.get("production_notes") and not rec.get("production_review"):
+            elif data.get("production_notes"):
                 rec["reason"] = data["production_notes"]
         except (_TimeLimitReached, TimeLimitReached, ProviderRefusal) as exc:
             rec["status"], rec["reason"] = "needs_review", str(exc)
@@ -1507,6 +1360,51 @@ class TriageStage:
             journal.unlink(missing_ok=True)
             logger.info("triage %s: %s", fid, rec["status"])
         return rec
+
+    def _report(self, harness, rec: dict, dest: Path, ws: Workspace, env: dict, image: str,
+                expected: dict, agent_crash: dict) -> None:
+        """Have the reporter write the package of a confirmed finding. It cannot change what triage found."""
+        from fbv3.common.provenance import source_web_links
+        from fbv3.triage.package import signature
+        fid, cfg = rec["id"], self.task.triage
+        package = rec["report_package"] = {"complete": False, "reason": "The report package is not written yet."}
+        reproducer = ws.path("state") / f"{fid}-production-{uuid.uuid4().hex[:8]}"
+        shutil.copytree(dest / "reproducer", reproducer)
+        replay = (dest / "production/output.log").read_text(errors="replace")
+        evidence = {"crash": agent_crash, "language": self.task.language, "analysis": rec["analysis"],
+                    "source_commit": env.get("source_commit"), "reproducer": ws.to_container(reproducer),
+                    "harness_files": ["/ws/harness/" + name for name in harness.source_layout()], "replay_output": replay}
+        context = {"project": self.task.project, "commit": env.get("source_commit") or "",
+                   "repository": source_web_links(env).get("repository", ""), "input": str(dest / "crash_input.bin"),
+                   "harness": str(dest / "harness"), "reproducer": str(dest / "reproducer"),
+                   "replay_output": replay, "signature": signature()}
+        try:
+            system, prompt = prompts.reporter(project=self.task.project, binary=harness.binary,
+                evidence=_model_evidence(ws, fid, "report", evidence,
+                    compact_fields=self.task.agents.roles["reporter"].backend in LOCAL_MODEL))
+            for _ in range(constants.TRIAGE_MAX_ROUNDS):
+                self._timeout(1)
+                result = self._ask("reporter", scope="triage", system=system, task=prompt, deadline=self.deadline,
+                    tools=DEFINED.tools("reporter"), session_root=ws.path("sessions"), subject=fid,
+                    ctx={"container": ws.container, "ws_root": str(ws.root), "run_id": self.run_id, "package": context,
+                         "repro_image": image, "repro_source": str(self.source), "repro_expected": expected,
+                         "repro_timeout_s": self._timeout(constants.REPRODUCE_TIMEOUT_S), "repro_deadline": self.deadline,
+                         "repro_memory_mb": cfg.memory_mb, "repro_cpus": cfg.cpus})
+                submitted = _read(result.out_dir / "package.json") if result.session_id else {}
+                written = result.out_dir / "packages" / submitted.get("id", "") / "package"
+                if submitted.get("matched") and bundle_fingerprint(written) == submitted["package_sha256"]:
+                    shutil.copytree(written, dest / "package")
+                    rec["report_package"] = {"complete": True, "sha256": submitted["package_sha256"], "session_id": result.session_id}
+                    return
+                if not result.session_id:
+                    break
+                prompt += "\nThe previous session ended without a package whose commands reproduce the fault: " + result.final_text
+            package["reason"] = "The reporter did not hand in a package whose commands reproduce the fault."
+        except ProviderRefusal as exc:
+            package["reason"] = str(exc)
+        except (_TimeLimitReached, TimeLimitReached) as exc:
+            package["reason"] = str(exc)
+            rec["triage_state"], self.interrupted = "interrupted", True
 
     def _production_script(self, dest: Path, image: str) -> None:
         cfg = self.task.triage

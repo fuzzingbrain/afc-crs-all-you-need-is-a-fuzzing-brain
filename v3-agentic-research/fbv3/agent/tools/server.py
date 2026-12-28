@@ -162,20 +162,26 @@ class PathPrinciples(BaseModel):
     P4: ReviewCheck
 
 
-class ProductionChecks(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    public_entry: ReviewCheck
-    api_contract: ReviewCheck
-    unchanged_target: ReviewCheck
-    authentic_fault: ReviewCheck
-
-
 class ImpactChecks(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     attacker_control: ReviewCheck
     production_path: ReviewCheck
     security_consequence: ReviewCheck
     feasibility: ReviewCheck
+
+
+class SecurityImpact(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    decision: Literal["demonstrated", "credible", "needs_review", "not_security"]
+    impact_types: list[Literal["memory_corruption", "invalid_memory_read", "information_disclosure", "denial_of_service",
+                               "code_execution", "authorization_bypass", "integrity_violation"]]
+    attacker_input: str
+    entry_point: str
+    trust_boundary: str
+    preconditions: str
+    observed_effect: str
+    limitations: str
+    checks: ImpactChecks
 
 
 class ProductionFileOracle(BaseModel):
@@ -1319,113 +1325,15 @@ def _review_citation(location, roots: list[Path]) -> set[int]:
     return allowed
 
 
-def _production_review_roots() -> list[Path]:
-    roots = [(_ws_root() / "src").resolve(), Path(CTX["production_bundle"]).resolve()]
-    receipt = CTX.get("review_evidence")
-    if receipt:
-        path = _to_host(receipt["workspace_path"])
-        if (path.is_symlink() or not path.resolve().is_relative_to((_ws_root() / "state").resolve())
-                or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != receipt.get("sha256")):
-            raise ValueError("the supplied review evidence file changed or left its state directory")
-        roots.append(path.resolve())
-    return roots
-
-
-@recorded
-def submit_path_audit(principles: PathPrinciples, call_path: str, entry_point: str) -> dict:
-    """Record P1-P4 for this crash path. Each needs verdict, evidence, and real
-    /src/file:line or /ws/harness/file:line citations. Missing evidence is unknown."""
-    try:
-        principles = PathPrinciples.model_validate(principles).model_dump()
-    except ValueError as exc:
-        return {"ok": False, "error": "invalid principles: " + str(exc)}
-    if not isinstance(principles, dict) or set(principles) != {"P1", "P2", "P3", "P4"} or not call_path.strip() or not entry_point.strip():
-        return {"ok": False, "error": "P1-P4, call_path and entry_point are required"}
-    for key, item in principles.items():
-        if (not isinstance(item, dict) or item.get("verdict") not in ("pass", "fail", "unknown")
-                or not isinstance(item.get("evidence"), str) or not item["evidence"].strip()):
-            return {"ok": False, "error": f"{key} needs verdict and evidence"}
-        citations = item.get("citations") or []
-        if not isinstance(citations, list) or (item["verdict"] != "unknown" and not citations):
-            return {"ok": False, "error": f"{key} needs source citations"}
-        for location in citations:
-            roots = [(_ws_root() / rel).resolve() for rel in ("src", "harness")]
-            try:
-                _review_citation(location, roots)
-            except (ValueError, OSError) as exc:
-                return {"ok": False, "error": str(exc)}
-    data = {"principles": principles, "call_path": call_path, "entry_point": entry_point}
-    atomic_text(_out() / "path_audit.json", json.dumps(data, indent=2) + "\n")
-    return {"ok": True, "passed": all(p["verdict"] == "pass" for p in principles.values())}
-
-
-@recorded
-def submit_production_review(checks: ProductionChecks, entry_point: str) -> dict:
-    """Independently assess the saved production bundle. Every check needs
-    verdict, evidence, and exact citations into /src, the supplied bundle, or
-    the hash-bound complete_evidence_path. A passing review must cite source and bundle."""
-    from fbv3.discovery.policy import PRODUCTION_CHECKS
-
-    try:
-        checks = ProductionChecks.model_validate(checks).model_dump()
-    except ValueError as exc:
-        return {"ok": False, "error": "invalid production checks: " + str(exc)}
-
-    if not isinstance(checks, dict) or set(checks) != PRODUCTION_CHECKS or not entry_point.strip():
-        return {"ok": False, "error": "public_entry, api_contract, unchanged_target, authentic_fault and entry_point are required"}
-    try:
-        roots = _production_review_roots()
-    except (ValueError, OSError) as exc:
-        return {"ok": False, "error": str(exc)}
+def _cited(items, roots: list[Path]) -> set[int]:
+    """Which roots the checks cite; a verdict other than unknown needs a location that exists."""
     cited = set()
-    for key, item in checks.items():
-        if (not isinstance(item, dict) or item.get("verdict") not in ("pass", "fail", "unknown")
-                or not isinstance(item.get("evidence"), str) or not item["evidence"].strip()):
-            return {"ok": False, "error": f"{key} needs verdict and evidence"}
-        citations = item.get("citations") or []
-        if not isinstance(citations, list) or (item["verdict"] != "unknown" and not citations):
-            return {"ok": False, "error": f"{key} needs source citations"}
-        for location in citations:
-            try:
-                cited.update(_review_citation(location, roots))
-            except (ValueError, OSError) as exc:
-                return {"ok": False, "error": str(exc)}
-    passed = all(item["verdict"] == "pass" for item in checks.values())
-    if passed and not {0, 1}.issubset(cited):
-        return {"ok": False, "error": "a passing review must cite both the original target source and the reproducer bundle"}
-    data = {"checks": checks, "entry_point": entry_point}
-    atomic_text(_out() / "production_review.json", json.dumps(data, indent=2) + "\n")
-    return {"ok": True, "passed": passed}
-
-
-@recorded
-def submit_security_impact(decision: Literal["demonstrated", "credible", "needs_review", "not_security"],
-                           impact_types: list[str], attacker_input: str,
-                           entry_point: str, trust_boundary: str, preconditions: str,
-                           observed_effect: str, limitations: str, checks: ImpactChecks) -> dict:
-    """Record an independent, source-cited attacker and security-impact review.
-    The hash-bound complete_evidence_path may supplement source and bundle citations."""
-    from fbv3.triage.security_impact import passed, validate
-    try:
-        checks = ImpactChecks.model_validate(checks).model_dump()
-    except ValueError as exc:
-        return {"ok": False, "error": "invalid security checks: " + str(exc)}
-    data = {"decision": decision, "impact_types": impact_types, "attacker_input": attacker_input,
-            "entry_point": entry_point, "trust_boundary": trust_boundary, "preconditions": preconditions,
-            "observed_effect": observed_effect, "limitations": limitations, "checks": checks}
-    try:
-        validate(data)
-        roots = _production_review_roots()
-        cited = set()
-        for item in checks.values():
-            for location in item["citations"]:
-                cited.update(_review_citation(location, roots))
-        if passed(data) and not {0, 1}.issubset(cited):
-            raise ValueError("a positive review must cite both the original target source and production bundle")
-    except (ValueError, OSError) as exc:
-        return {"ok": False, "error": str(exc)}
-    atomic_text(_out() / "security_impact.json", json.dumps(data, indent=2) + "\n")
-    return {"ok": True, "passed": passed(data)}
+    for name, item in items:
+        if item["verdict"] != "unknown" and not item["citations"]:
+            raise ValueError(name + " needs source citations")
+        for location in item["citations"]:
+            cited |= _review_citation(location, roots)
+    return cited
 
 
 @recorded
@@ -1453,7 +1361,7 @@ def verify_reproducer(bundle_dir: str = "", build_sh: str = "", run_sh: str = ""
     real request on 127.0.0.1 inside the offline container. For an original
     script-engine or OS-command-injection finding, code_execution_file observes
     a fresh, hash-checked file produced by the injected code. The reproducer
-    itself must not create that witness. Independent source review remains required."""
+    itself must not create that witness."""
     from fbv3.triage.triage import prepare_reproducer_bundle, run_reproducer, snapshot_bundle, write_reproducer_sources
 
     structured = bool(build_sh or run_sh or files is not None)
@@ -1521,23 +1429,27 @@ def _matched_reproduction_ids() -> list[str]:
 
 @recorded
 def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review"],
-                  title: str, summary: str, root_cause: str, harness_review: str,
-                  impact: str, suggested_fix: str, production_notes: str,
+                  title: str, summary: str, root_cause: str, suggested_fix: str, production_notes: str,
+                  principles: PathPrinciples | None = None, call_path: str = "", entry_point: str = "",
                   reproduction_id: str = "", severity: Literal["", "critical", "high", "medium", "low", "info"] = "", cwe: str = "",
                   affected_component: str = "", feature_validity: str = "",
                   security_assessment: SecurityAssessment | None = None,
+                  security_impact: SecurityImpact | None = None,
                   production_exhausted: bool = False,
                   existing_issues: list[ExistingIssueAssessment] | None = None) -> dict:
-    """Submit the report analysis. verdict is library_bug, harness_issue, or needs_review.
+    """Submit everything triage established. verdict is library_bug, harness_issue, or needs_review.
     Severity is critical, high, medium, low, info, or empty when unassessed.
-    Describe all four harness validity principles and cite exact source locations.
-    reproduction_id must come from verify_reproducer; success is independently checked."""
+    principles holds P1-P4 with verdict, evidence and exact /src/file:line or /ws/harness/file:line citations:
+    a library bug passes all four, a harness issue fails at least one.
+    reproduction_id must come from verify_reproducer, and FBv3 replays it again. A library bug with a matched
+    reproduction also needs security_impact, whose citations may lie in /src, the harness, the saved bundle
+    or /ws/state; a positive decision cites both the source and the bundle."""
     if verdict not in ("library_bug", "harness_issue", "needs_review"):
         return {"ok": False, "error": "invalid triage verdict"}
     if severity not in ("", "critical", "high", "medium", "low", "info"):
         return {"ok": False, "error": "invalid severity; use critical, high, medium, low, info, or an empty string"}
-    if not all(str(x).strip() for x in (title, summary, harness_review)):
-        return {"ok": False, "error": "title, summary and harness_review are required"}
+    if not title.strip() or not summary.strip():
+        return {"ok": False, "error": "title and summary are required"}
     if verdict == "library_bug" and not root_cause.strip():
         return {"ok": False, "error": "a library bug needs a documented root cause"}
     if security_assessment is not None:
@@ -1569,14 +1481,71 @@ def submit_triage(verdict: Literal["library_bug", "harness_issue", "needs_review
         return {"ok": False, "error": "this session already has matched production reproduction evidence; "
                 "inspect it and pass its reproduction_id, or explain remaining uncertainty with verdict needs_review",
                 "matched_reproduction_ids": matched}
-    data = {"verdict": verdict, "title": title, "summary": summary, "root_cause": root_cause,
-            "harness_review": harness_review, "impact": impact, "suggested_fix": suggested_fix,
+    from fbv3.triage import security_impact as impact_rules
+    try:
+        checked = PathPrinciples.model_validate(principles).model_dump() if principles is not None else {}
+        impact = SecurityImpact.model_validate(security_impact).model_dump() if security_impact is not None else {}
+        verdicts = {item["verdict"] for item in checked.values()}
+        if verdict != "needs_review" and not (checked and call_path.strip() and entry_point.strip()):
+            raise ValueError("principles, call_path and entry_point are required")
+        if verdict == "library_bug" and verdicts != {"pass"}:
+            raise ValueError("a library bug passes P1-P4; submit harness_issue for a failed one, or needs_review for an unknown one")
+        if verdict == "harness_issue" and "fail" not in verdicts:
+            raise ValueError("a harness issue names the principle that fails")
+        source, harness, state = ((_ws_root() / name).resolve() for name in ("src", "harness", "state"))
+        _cited(checked.items(), [source, harness])
+        attempt = _out() / "reproductions" / reproduction_id
+        matched = bool(reproduction_id) and json.loads((attempt / "result.json").read_text()).get("matched") is True
+        if verdict == "library_bug" and matched and not impact:
+            raise ValueError("a reproduced library bug needs security_impact")
+        if impact:
+            impact_rules.validate(impact)
+            cited = _cited(impact["checks"].items(), [source, (attempt / "bundle").resolve(), harness, state])
+            if impact_rules.passed(impact) and not (matched and {0, 1} <= cited):
+                raise ValueError("a positive security impact needs a matched reproduction, and citations in both the source and its bundle")
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    data = {"verdict": verdict, "title": title, "summary": summary, "root_cause": root_cause, "suggested_fix": suggested_fix,
+            "principles": checked, "call_path": call_path, "entry_point": entry_point, "security_impact": impact,
             "production_notes": production_notes, "reproduction_id": reproduction_id,
             "severity": severity, "cwe": cwe, "affected_component": affected_component,
             "feature_validity": feature_validity, "security_assessment": assessment,
             "production_exhausted": production_exhausted,
             "existing_issues": issue_assessments}
     atomic_text(_out() / "triage.json", json.dumps(data, indent=2) + "\n")
+    return {"ok": True, "recorded": True}
+
+
+@recorded
+def submit_package(title: str, summary: str, root_cause: str, stack_trace: str, build: str, reproduction: str,
+                   impact: str, suggested_fix: str, commands: str, files: dict[str, str] | None = None) -> dict:
+    """Write the report package and run its commands in a fresh container; only a package that reproduces the
+    fault is accepted, and otherwise you get the output and submit again.
+    Each text is the body of one section of issue.md, in Markdown, without its heading.
+    stack_trace holds the plain frames without a code fence. build names the build settings, compiler and platform.
+    commands is the bash body of repro.sh: it builds the source at $SRC (writable) and the attached files
+    under $HERE into $WORK, and runs the result on $INPUT. files holds the attached sources, {"app.c": "..."}."""
+    from fbv3.triage.package import check_package, write_package
+    sections = {"summary": summary, "root_cause": root_cause, "stack_trace": stack_trace, "build": build,
+                "reproduction": reproduction, "impact": impact, "suggested_fix": suggested_fix}
+    timeout_s = _tool_timeout(int(CTX["repro_timeout_s"]))
+    if CTX.get("repro_deadline") is not None:
+        timeout_s = min(timeout_s, int(float(CTX["repro_deadline"]) - time.monotonic()))
+    if timeout_s < 1:
+        return {"ok": False, "error": "no triage time left for this package"}
+    identifier = uuid.uuid4().hex
+    attempt = _out() / "packages" / identifier
+    try:
+        write_package(attempt / "package", title=title, sections=sections, commands=commands, files=files, context=CTX["package"])
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    result = check_package(attempt / "package", attempt, context=CTX["package"], image=CTX["repro_image"],
+        source=Path(CTX["repro_source"]), expected=CTX["repro_expected"], run_id=CTX.get("run_id", ""),
+        session_id=CTX.get("session_id", ""), timeout_s=timeout_s, memory_mb=int(CTX["repro_memory_mb"]), cpus=float(CTX["repro_cpus"]))
+    if not result["matched"]:
+        return {"ok": False, "error": "repro.sh did not reproduce the saved fault; correct it and submit the whole package again",
+                **{key: result[key] for key in ("exit_code", "incomplete_reason", "output_tail")}}
+    atomic_text(_out() / "package.json", json.dumps({"id": identifier, "matched": True, "package_sha256": result["package_sha256"]}, indent=2) + "\n")
     return {"ok": True, "recorded": True}
 
 
@@ -1703,7 +1672,7 @@ TOOLS = {f.__name__: f for f in (
     exec, run_target, reach_probe, create_seed, coverage_frontier, read_seed_cov, submit_context, submit_mutator, report_attempt,
     guidance_status, query_call_graph, queue_condition, submit_condition_analysis, submit_condition_mutator, condition_status, submit_functions, submit_vh, submit_assessment,
     submit_verdict, create_poc, submit_poc, submit_api_report, submit_harness_code, submit_point_tests, submit_adversarial_probing_decision, submit_base, submit_recipe, submit_report, submit_lg, submit_security_rules,
-    submit_path_audit, submit_production_review, submit_security_impact, verify_reproducer, submit_triage,
+    verify_reproducer, submit_triage, submit_package,
     jvm_probe, jvm_observe, inspect_jvm_class, trace_jvm_calls, submit_jvm_assessment)}
 
 

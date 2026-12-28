@@ -65,8 +65,8 @@ def data(summary: dict) -> dict:
                      "verification": {"harness": ready["checks"]["harness_replay"],
                          "stable": ready["checks"]["stable_replay"],
                          "production": ready["checks"]["production_reproduction"],
-                         "review": ready["checks"]["production_review"],
-                         "security": ready["checks"]["security_impact"]}})
+                         "security": ready["checks"]["security_impact"],
+                         "package": ready["checks"]["report_package"]}})
     states = (summary.get("vhs") or {}).get("by_status") or {}
     work = {"verification": sum(states.get(key, 0) for key in ("pending_verify", "verifying")),
             "poc": sum(states.get(key, 0) for key in ("pending_poc", "generating_poc", "poc_failed")),
@@ -217,7 +217,7 @@ def render(summary: dict, *, width: int | None = None) -> str:
         lines.append("No triaged findings were recorded.")
         return "\n".join(lines + actions)
     wide = width >= 100
-    headers = ["#", "Finding", "Decision", "H S P R I"] + (["Upstream"] if wide else [])
+    headers = ["#", "Finding", "Decision", "H S P I R"] + (["Upstream"] if wide else [])
     fixed = [3, 18, 9] + ([15] if wide else [])
     name_width = max(12, width - sum(fixed) - 3 * len(headers) - 1)
     widths = [3, name_width, 18, 9] + ([15] if wide else [])
@@ -226,7 +226,7 @@ def render(summary: dict, *, width: int | None = None) -> str:
         evidence = " ".join("Y" if passed else "-" for passed in item["verification"].values())
         rows.append([number, item["id"], READINESS_LABELS[item["readiness"]], evidence] + ([item["upstream_status"] or "-"] if wide else []))
     lines += ["", "FINDINGS", _table(headers, rows, widths),
-              "H = harness, S = stable replay, P = production, R = independent review, I = security impact; Y = passed."]
+              "H = harness, S = stable replay, P = production, I = security impact, R = report package; Y = passed."]
     for number, item in enumerate(result["findings"], 1):
         lines += ["", f"[{number}] {_clean(item['id'])}"]
         if item["title"]:

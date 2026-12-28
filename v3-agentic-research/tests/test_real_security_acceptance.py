@@ -14,7 +14,7 @@ from business_helpers import assert_git_source, inspect_archive, run_cli
 pytestmark = pytest.mark.agent
 
 
-def test_real_known_security_defect_gets_independent_impact_review():
+def test_real_known_security_defect_gets_an_impact_assessment_and_a_package():
     selected = os.environ.get("FBV3_TEST_SECURITY_CASE")
     if not selected:
         pytest.skip("set FBV3_TEST_SECURITY_CASE to an independently reviewed private case")
@@ -52,7 +52,7 @@ def test_real_known_security_defect_gets_independent_impact_review():
     record = json.loads((finding / "triage.json").read_text())
     impact = json.loads((finding / "security_impact.json").read_text())
     assert record["status"] == "confirmed" and record["upstream_status"] == "known_issue"
-    assert record["verification_version"] == 5
+    assert record["verification_version"] == 6
     assert any(frame[0] == case["fault_function"] and frame[1] and int(frame[2]) > 0
                for frame in record["security_call_path"])
     assert record["basic_verified"] is True and record["production_verified"] is True
@@ -63,11 +63,11 @@ def test_real_known_security_defect_gets_independent_impact_review():
     assert set(impact["checks"]) == {"attacker_control", "production_path", "security_consequence", "feasibility"}
     assert all(item["verdict"] == "pass" and item["evidence"] and item["citations"] for item in impact["checks"].values())
     assert impact["input_sha256"] == before_input == record["input_sha256"]
-    assert impact["bundle_sha256"] == record["production_review"]["bundle_sha256"]
-    assert record["security_review_session_id"] != record["session_id"]
+    assert impact["bundle_sha256"] == record["reproducer_sha256"]
+    assert record["report_package"]["complete"] and (finding / "package/issue.md").is_file()
     text = (finding / "report.md").read_text()
     assert case["upstream_url"] in text and case["fault_function"] in text
-    assert "Independent security impact" in text and impact["limitations"] in text
+    assert "### Security impact" in text and impact["limitations"] in text
     checked = json.loads(run_cli("findings", run, case["finding"], "--json", log_path=log).stdout)[0]
     assert checked["blocked_by"] == ["new_upstream_issue"] and not checked["reportable"]
     archive = root / "reviewed-report.tar.gz"

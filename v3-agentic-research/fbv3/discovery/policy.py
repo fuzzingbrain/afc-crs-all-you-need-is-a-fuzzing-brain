@@ -29,9 +29,8 @@ from fbv3.common.files import atomic_create_text, atomic_text, data_dir
 
 POLICY_VERSION = 1
 OFFICIAL_RULES = Path(__file__).with_name("official_rules")
-VERIFICATION_VERSION = 5
+VERIFICATION_VERSION = 6
 _RATE_LIMITS: dict[tuple[str, str], float] = {}
-PRODUCTION_CHECKS = frozenset(("public_entry", "api_contract", "unchanged_target", "authentic_fault"))
 MEMORY_SAFETY = frozenset(("heap-buffer-overflow", "stack-buffer-overflow", "global-buffer-overflow",
     "heap-use-after-free", "stack-use-after-return", "stack-use-after-scope", "double-free",
     "alloc-dealloc-mismatch", "new-delete-type-mismatch", "bad-free", "negative-size-param",
@@ -267,7 +266,7 @@ def eligible(rule: dict, crash: dict) -> bool:
                for key, patterns in rule["match"].items())
 
 
-def evaluate(policy: dict, crash: dict, assessment: dict, impact_review: dict | None = None) -> dict:
+def evaluate(policy: dict, crash: dict, assessment: dict, impact: dict | None = None) -> dict:
     from fbv3.triage.security_impact import not_security as impact_not_security, passed as impact_passed
     applicable = [r for r in policy["active_rules"] if eligible(r, crash)]
     observations = {item.get("rule_id"): item for item in assessment.get("rules", []) if isinstance(item, dict)}
@@ -289,14 +288,14 @@ def evaluate(policy: dict, crash: dict, assessment: dict, impact_review: dict | 
     if denied:
         decision = "out_of_scope"
         reason = "; ".join(f"The upstream project excludes this ({r['source'].removeprefix('DOC:')}): \"{r['quote']}\"" for r in denied)
-    elif impact_not_security(impact_review):
-        decision, reason = "out_of_scope", "Independent review establishes that the reproduced event is not security-relevant."
+    elif impact_not_security(impact):
+        decision, reason = "out_of_scope", "The impact assessment establishes that the reproduced event is not security-relevant."
     elif unresolved:
         decision, reason = "needs_review", "The potentially applicable exclusions were not resolved: " + ", ".join(unresolved)
     elif any(r["decision"] == "in_scope" for r in matches):
         decision, reason = "in_scope", "The upstream project names this as a security problem."
-    elif impact_passed(impact_review):
-        decision, reason = "in_scope", "Independent review establishes a feasible attacker-controlled security impact."
+    elif impact_passed(impact):
+        decision, reason = "in_scope", "The impact assessment establishes a feasible attacker-controlled security impact."
     elif crash.get("crash_class") in MEMORY_SAFETY and assessment.get("attacker_controlled") is True and assessment.get("evidence"):
         decision, reason = "in_scope", "Unambiguous memory-safety fault on an evidenced attacker-controlled path."
     else:

@@ -59,9 +59,6 @@ def test_an_interrupted_report_is_written_again_with_the_current_wording(tmp_pat
     result = recovery.recover(root)
     assert result["report_repaired"]
     assert "fbv3 reproduce . --finding f --harness" in (dest / "report.md").read_text()
-    draft = (dest / "issue.md").read_text()
-    assert draft.index("fbv3 reproduce . --finding f`") < draft.index("fbv3 reproduce . --finding f --harness")
-    assert "## Attachments" in draft and "## Upstream verification" not in draft
     assert replay._read(dest / "triage.json")["input_sha256"] == record["input_sha256"]
 
 

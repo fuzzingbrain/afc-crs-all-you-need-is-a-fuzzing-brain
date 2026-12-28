@@ -14,6 +14,7 @@ from fbv3.triage import triage
 from fbv3.common.config import Task
 from fbv3.core.fuzz.signature import compute_signature, recursion_cycle, replay_identity
 from fbv3.common.store import Store
+from fbv3.llm.session import SessionResult
 from harness_helpers import PoolState, finished
 from report_contract import security_review
 
@@ -46,19 +47,13 @@ def path_audit(verdict="pass"):
 
 def current_evidence():
     return {"policy_version": 1,
-            "verification_version": 5, "basic_verified": True, "input_sha256": "b" * 64,
+            "verification_version": 6, "basic_verified": True, "input_sha256": "b" * 64,
             "evidence_packaging": {"complete": True},
             "production_verified": True, "path_audit": path_audit(),
-            "production_review": {**production_review(), "bundle_sha256": "a" * 64},
+            "reproducer_sha256": "a" * 64, "report_package": {"complete": True},
             "security_impact": {**security_review(), "bundle_sha256": "a" * 64, "input_sha256": "b" * 64},
             "stable_replay": {"passed": True}, "security_gate": {"decision": "in_scope"},
             "upstream_lookup": {"disabled": True}}
-
-
-def production_review(verdict="pass"):
-    return {"checks": {key: {"verdict": verdict, "evidence": "checked original source and app",
-            "citations": ["/src/parse.c:1", "/ws/state/reproducer/reproduce.sh:1"]}
-            for key in ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}, "entry_point": "parse"}
 
 
 def test_production_reproduction_must_match_the_original_fault():
@@ -180,7 +175,7 @@ def test_large_replay_logs_remain_available_outside_the_model_prompt(tmp_path):
     assert json.loads(saved.read_text()) == original
 
 
-def test_recursive_triage_reaches_production_review_with_rotated_frames(tmp_path, monkeypatch):
+def test_recursive_triage_reproduces_with_rotated_frames(tmp_path, monkeypatch):
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review",
         original_trace=recursive_trace(), replay_traces=[recursive_trace(rotation=i % 2, line=20 + i)
                                                        for i in range(4)])
@@ -198,7 +193,7 @@ def test_feasible_production_availability_impact_can_make_a_recursive_fault_repo
         limitations="No memory corruption or code execution was demonstrated.")
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "confirmed",
         original_trace=recursive_trace(), replay_traces=[recursive_trace(rotation=i % 2, line=20 + i)
-        for i in range(4)], impact_review=impact)
+        for i in range(4)], impact=impact)
     assert records[0]["security_impact"]["impact_types"] == ["denial_of_service"]
     assert records[0]["security_gate"]["decision"] == "in_scope"
     assert summary["reportable_bugs"] == 1
@@ -208,12 +203,12 @@ def test_verified_memory_fault_with_unknown_attacker_control_stays_reviewable(tm
     impact = security_review()
     impact["decision"] = "needs_review"
     impact["checks"]["attacker_control"].update(verdict="unknown", evidence="The caller's trust boundary is not established.")
-    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review", impact_review=impact)
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review", impact=impact)
     assert records[0]["production_verified"] and records[0]["basic_verified"]
-    assert "security-impact" in records[0]["reason"] and summary["reportable_bugs"] == 0
+    assert "security impact" in records[0]["reason"] and summary["reportable_bugs"] == 0
 
 
-def test_independently_reviewed_nonsecurity_event_is_resolved(tmp_path, monkeypatch):
+def test_a_nonsecurity_event_is_resolved(tmp_path, monkeypatch):
     impact = security_review()
     impact.update(decision="not_security", impact_types=[],
         observed_effect="The disposable local process exits without a supported-production consequence.")
@@ -221,7 +216,7 @@ def test_independently_reviewed_nonsecurity_event_is_resolved(tmp_path, monkeypa
         evidence="The documented production caller enforces a finite nesting limit.")
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "out_of_scope",
         original_trace=recursive_trace(), replay_traces=[recursive_trace(rotation=i % 2, line=20 + i)
-        for i in range(4)], impact_review=impact)
+        for i in range(4)], impact=impact)
     assert records[0]["production_verified"] and records[0]["basic_verified"]
     assert records[0]["security_gate"]["decision"] == "out_of_scope"
     assert summary["reportable_bugs"] == 0
@@ -468,15 +463,20 @@ def test_report_status_depends_on_independent_verification(tmp_path, monkeypatch
 @pytest.mark.parametrize("audit,flaky,expected", [
     ("fail", False, "harness_issue"), ("unknown", False, "needs_review"), ("pass", True, "unstable"),
 ])
-def test_a_crash_needs_a_passed_path_audit_and_a_stable_replay(tmp_path, monkeypatch, audit, flaky, expected):
+def test_a_crash_needs_passed_principles_and_a_stable_replay(tmp_path, monkeypatch, audit, flaky, expected):
     exercise_triage(tmp_path, monkeypatch, "library_bug", True, expected,
                     audit=audit, flaky=flaky)
 
 
-@pytest.mark.parametrize("review,mutate", [("fail", False), ("unknown", False), ("pass", True)])
-def test_invalid_or_changed_production_bundle_cannot_confirm(tmp_path, monkeypatch, review, mutate):
-    exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review",
-                    production_verdict=review, mutate_bundle=mutate)
+@pytest.mark.parametrize("reporter,reason", [("complete", ""), ("nothing", "did not hand in"), ("changed", "did not hand in"),
+                                             ("refused", "refused the reporter")])
+def test_a_confirmed_bug_is_reportable_only_with_its_package(tmp_path, monkeypatch, reporter, reason):
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "confirmed", reporter=reporter)
+    package = tmp_path / "run/results/findings" / records[0]["id"] / "package"
+    assert records[0]["report_package"]["complete"] == (reporter == "complete") == package.is_dir()
+    assert reason in records[0]["report_package"].get("reason", "") and records[0]["triage_state"] == "finished"
+    assert summary["reportable_bugs"] == (reporter == "complete")
+    assert triage.needs_retriage(records[0]) == (reporter != "complete")
 
 
 @pytest.mark.parametrize("same_defect,expected,reportable", [(True, "confirmed", 0),
@@ -522,14 +522,13 @@ def test_interrupted_triage_keeps_an_established_upstream_issue_link(tmp_path, m
 
 
 def test_a_refused_review_leaves_the_finding_unreviewed_and_is_not_repeated(tmp_path, monkeypatch):
-    from fbv3.llm.session import SessionResult
     asked = []
     def refuse(self, role, **kw):
         asked.append(role)
         raise triage.ProviderRefusal(SessionResult("s", role, "codex", "content_filtered", error="flagged"))
     monkeypatch.setattr(triage.TriageStage, "_ask", refuse)
     records, _ = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review", refused=True)
-    assert asked == ["crash_auditor"] and "flagged" in records[0]["reason"] and records[0]["triage_state"] == "interrupted"
+    assert asked == ["triager"] and "flagged" in records[0]["reason"] and records[0]["triage_state"] == "interrupted"
 
 
 def test_stopping_during_stability_replays_retains_the_incomplete_report(tmp_path, monkeypatch):
@@ -707,11 +706,6 @@ def test_untriaged_crashes_get_complete_replayable_pending_packages(tmp_path, mo
     store.close()
 
 
-def test_retriage_can_use_prior_source_locations_without_reusing_its_verdict(tmp_path, monkeypatch):
-    exercise_triage(tmp_path, monkeypatch, "library_bug", True, "harness_issue",
-                    audit="fail", prior_path_audit=path_audit("pass"))
-
-
 def test_interrupted_retry_preserves_submitted_analysis_and_reproducer(tmp_path, monkeypatch):
     records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", False, "needs_review",
                                       stop_after_submission=True)
@@ -798,10 +792,10 @@ def test_exhausted_production_build_failure_is_not_harness_only(tmp_path, monkey
 
 
 def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, audit="pass", flaky=False,
-                    production_verdict="pass", mutate_bundle=False, existing_issues=None, stop_after_replay=0,
+                    reporter="complete", existing_issues=None, stop_after_replay=0,
                     replay_matches=True, original_trace=TRACE, replay_traces=None,
                     replay_failure=None, production_failure="", stop_after_submission=False,
-                    missing_later_submission=False, impact_review=None, prior_path_audit=None, refused=False):
+                    missing_later_submission=False, impact=None, refused=False):
     src = tmp_path / "source"
     src.mkdir()
     (src / "parse.c").write_text("/* source snapshot */\n")
@@ -822,24 +816,12 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
                     artifact=str(art), source="global", crash_class=fields["crash_class"],
                     top_frames=fields["top_frames"], output_tail=original_trace,
                     cycle=recursion_cycle(original_trace) if sig.crash_class == "stack-overflow" else [])
-    if prior_path_audit is not None:
-        fid = "fuzz-v1-" + fields["signature_short"]
-        previous = run_dir / "results/findings" / fid
-        previous.mkdir(parents=True)
-        old = {"id": fid, "project": "p", "harness": "fuzz", "status": "needs_review"}
-        triage._json(previous / "triage.json", old)
-        store.set_triage(fid, "fuzz", "needs_review", old)
     if expected == "duplicate":
         store.set_triage("prior", "another-harness", "confirmed", {**current_evidence(), "id": "prior", "status": "confirmed",
             "signatures": [fields["signature"]], "report": "results/findings/prior/report.md"})
     task = Task.from_dict({"name": "test", "project": "p", "language": "c", "backend": "claude,codex", "stages": ["directed"],
                           "prebuilt": [{"name": "fuzz", "binary": "fuzz", "asan_out": str(out)}]})
     monkeypatch.setattr(triage, "_image_ref", lambda x: {"reference": x, "id": x})
-    if prior_path_audit is not None:
-        old.update(path_audit=prior_path_audit, input_sha256=triage.sha256(art),
-                   verification_environment=triage.preserve_environment(task, run_dir, src))
-        triage._json(previous / "triage.json", old)
-        store.set_triage(fid, "fuzz", "needs_review", old)
     original_replays = []
     stopped = threading.Event()
     def reproduce(**kw):
@@ -859,6 +841,8 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     def replay(**kw):
         replay_calls.append(kw)
         assert (kw["bundle"] / "reproduce.sh").read_text() == "exit 0\n"
+        kw["out"].mkdir()
+        (kw["out"] / "output.log").write_text(TRACE)
         return {"matched": production, "exit_code": 1, "incomplete_reason": production_failure}
 
     monkeypatch.setattr(triage, "run_reproducer", replay)
@@ -874,30 +858,21 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
             assert (run_dir / saved["report"]).is_file()
             if args[0] == "triager":
                 assert saved["stable_replay"]["passed"] and "upstream_lookup" in saved
-            if args[0] == "production_reviewer":
-                assert saved["production_replay"]["matched"] and not saved["production_verified"]
             root = kw["session_root"] / f"triager-test-{self.n}" / "out"
-            if args[0] == "crash_auditor":
-                if prior_path_audit is not None:
-                    evidence = json.loads(kw["task"].split("Evidence:\n", 1)[1])
-                    saved_audit = Path(kw["ctx"]["ws_root"]) / evidence["previous_path_audit_path"].removeprefix("/ws/")
-                    assert json.loads(saved_audit.read_text())["audit"] == prior_path_audit
-                triage._json(root / "path_audit.json", path_audit(audit))
-                return SimpleNamespace(session_id="audit", out_dir=root, status="completed", final_text="")
-            if args[0] == "production_reviewer":
-                triage._json(root / "production_review.json", production_review(production_verdict))
-                if mutate_bundle:
-                    (Path(kw["ctx"]["production_bundle"]) / "reproduce.sh").write_text("changed during review\n")
-                return SimpleNamespace(session_id="production-review", out_dir=root, status="completed", final_text="")
-            if args[0] == "security_reviewer":
-                assert saved["production_verified"]
-                impact = impact_review if impact_review is not None else security_review()
-                if impact_review is None and fields["crash_class"] == "stack-overflow":
-                    impact.update(decision="needs_review", impact_types=["denial_of_service"])
-                    impact["checks"]["security_consequence"].update(verdict="unknown",
-                        evidence="No supported service or shared availability impact was established.")
-                triage._json(root / "security_impact.json", impact)
-                return SimpleNamespace(session_id="security-review", out_dir=root, status="completed", final_text="")
+            if args[0] == "reporter":
+                assert saved["production_verified"] and saved["status"] == "confirmed" and kw["scope"] == "triage"
+                assert Path(kw["ctx"]["package"]["reproducer"], "reproduce.sh").is_file()
+                status = "content_filtered" if reporter == "refused" else "completed"
+                result = SessionResult("report", "reporter", "claude", status, error="flagged", session_dir=str(root.parent))
+                if reporter in ("complete", "changed"):
+                    package = root / "packages" / ("c" * 32) / "package"
+                    triage._json(root / "package.json", {"id": "c" * 32, "matched": True, "package_sha256": "0" * 64})
+                    package.mkdir(parents=True)
+                    (package / "issue.md").write_text("# Parser fault\n")
+                    if reporter == "complete":
+                        triage._json(root / "package.json", {"id": "c" * 32, "matched": True,
+                                                             "package_sha256": triage.bundle_fingerprint(package)})
+                return result
             self.submissions += 1
             if missing_later_submission and self.submissions > 1:
                 return SimpleNamespace(session_id="empty", out_dir=root, status="completed", final_text="")
@@ -906,8 +881,14 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
             for script in ("build.sh", "run.sh", "reproduce.sh"):
                 (bundle / script).write_text("exit 0\n")
             triage._json(bundle.parent / "result.json", {"matched": production})
-            triage._json(root / "triage.json", {"verdict": verdict, "title": "Finding",
-                "summary": "Summary", "root_cause": "parse.c:42", "harness_review": "public API",
+            judged = impact if impact is not None else security_review()
+            if impact is None and fields["crash_class"] == "stack-overflow":
+                judged.update(decision="needs_review", impact_types=["denial_of_service"])
+                judged["checks"]["security_consequence"].update(verdict="unknown",
+                    evidence="No supported service or shared availability impact was established.")
+            triage._json(root / "triage.json", {"verdict": {"fail": "harness_issue", "unknown": "needs_review"}.get(audit, verdict), "title": "Finding",
+                "summary": "Summary", "root_cause": "parse.c:42", **path_audit(audit),
+                "security_impact": judged,
                 "production_notes": "attempted", "production_exhausted": bool(production_failure), "reproduction_id": "a" * 32,
                 "existing_issues": existing_issues or [],
                 "security_assessment": {"attacker_controlled": True, "evidence": "public parser consumes the input"}})
@@ -923,7 +904,7 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     assert records[0]["status"] == expected
     if expected == "duplicate":
         assert records[0]["duplicate_of"] == "prior"
-    early = audit != "pass" or flaky or bool(stop_after_replay) or not replay_matches or bool(replay_failure) or stop_after_submission or refused
+    early = flaky or bool(stop_after_replay) or not replay_matches or bool(replay_failure) or stop_after_submission or refused
     assert len(replay_calls) == (0 if early else 1)
     dest = run_dir / "results/findings" / records[0]["id"]
     assert (dest / "crash_input.bin").read_bytes() == art.read_bytes()
@@ -932,10 +913,10 @@ def exercise_triage(tmp_path, monkeypatch, verdict, production, expected, *, aud
     assert (dest / "reproduce.sh").is_file() == (not early)
     assert (dest / "VERIFY.md").read_text().splitlines()[-1] == (
         "binary_reproduction=TP" if production and verdict == "library_bug" and not early
-        and production_verdict == "pass" and not mutate_bundle else "binary_reproduction=FP")
+        and audit == "pass" else "binary_reproduction=FP")
     assert all(section in (dest / "report.md").read_text() for section in
                ("## Summary", "Root Cause", "## PoC", "## Impact", "## Suggested Fix"))
-    assert f"fbv3 reproduce . --finding {records[0]['id']} --harness" in (dest / "issue.md").read_text()
+    assert f"fbv3 reproduce . --finding {records[0]['id']} --harness" in (dest / "report.md").read_text()
     assert 'status: "recorded"' in (dest / "vuln.yaml").read_text()
     with tarfile.open(run_dir / "results/environment/source.tar.gz") as archive:
         assert "src/parse.c" in archive.getnames()

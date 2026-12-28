@@ -20,9 +20,11 @@ def ready_report(tmp_path):
     rec = json.loads((finding / "triage.json").read_text())
     rec.update({**current_evidence(), "status": "confirmed", "project": "p",
                 "input_sha256": triage.sha256(finding / "crash_input.bin"),
-                "production_review": {**current_evidence()["production_review"],
-                    "bundle_sha256": triage.bundle_fingerprint(finding / "reproducer")}})
-    rec["security_impact"].update(input_sha256=rec["input_sha256"], bundle_sha256=rec["production_review"]["bundle_sha256"])
+                "reproducer_sha256": triage.bundle_fingerprint(finding / "reproducer")})
+    (finding / "package").mkdir()
+    (finding / "package/issue.md").write_text("# Parser fault\n")
+    rec["report_package"] = {"complete": True, "sha256": triage.bundle_fingerprint(finding / "package")}
+    rec["security_impact"].update(input_sha256=rec["input_sha256"], bundle_sha256=rec["reproducer_sha256"])
     triage._json(finding / "triage.json", rec)
     triage._json(finding / "build_recipe.json", {"binary": "fuzz", "runtime_sha256": triage.bundle_fingerprint(finding / "runtime")})
     summary = json.loads((root / "result.json").read_text())
@@ -84,25 +86,8 @@ def test_omitting_both_impact_hashes_cannot_skip_offline_integrity_check(tmp_pat
     assert result["reportable"] is False
 
 
-@pytest.mark.parametrize("field", ["production_review", "security_impact"])
-def test_saved_review_context_is_hash_checked_and_portable(tmp_path, field):
-    root, finding = ready_report(tmp_path)
-    saved = finding / "review-evidence/context.json"
-    saved.parent.mkdir()
-    saved.write_text('{"replay":{"matched":true}}\n')
-    record = json.loads((finding / "triage.json").read_text())
-    record[field]["evidence_file"] = {"path": "review-evidence/context.json",
-        "sha256": triage.sha256(saved), "workspace_path": "/ws/state/context.json"}
-    triage._json(finding / "triage.json", record)
-    assert audit(root)["ok"]
-    export_bundle(root, tmp_path / "review.tar.gz", finding_id="f", require_reportable=True)
-    saved.write_text('{"replay":{"matched":false}}\n')
-    result = audit(root)
-    assert not result["ok"] and not result["checks"][field + "_evidence"]["ok"]
-
-
 @pytest.mark.parametrize("filename, key", [("crash_input.bin", "crash_input"),
-    ("reproducer/reproduce.sh", "reviewed_reproducer"), ("../../environment/source.tar.gz", "source_archive")])
+    ("reproducer/reproduce.sh", "reproducer"), ("package/issue.md", "report_package"), ("../../environment/source.tar.gz", "source_archive")])
 def test_audit_identifies_changed_evidence(tmp_path, filename, key):
     root, finding = ready_report(tmp_path)
     (finding / filename).write_bytes(b"changed")
@@ -123,13 +108,13 @@ def test_integrity_and_upstream_readiness_are_distinct(tmp_path):
     assert "fbv3 findings " in str(blocked.value)
 
 
-def test_a_verified_reproducer_without_its_review_hash_fails_the_audit(tmp_path):
+def test_a_verified_reproducer_without_its_hash_fails_the_audit(tmp_path):
     root, finding = ready_report(tmp_path)
     rec = json.loads((finding / "triage.json").read_text())
-    rec.pop("production_review")
+    rec.pop("reproducer_sha256")
     triage._json(finding / "triage.json", rec)
     result = audit(root)
-    assert not result["ok"] and not result["checks"]["reviewed_reproducer"]["ok"]
+    assert not result["ok"] and not result["checks"]["reproducer"]["ok"]
 
 
 def test_harness_replay_rejects_modified_recorded_runtime(tmp_path, monkeypatch):

@@ -198,37 +198,19 @@ agents:
     guidance: [native]
 
   triager:
-    purpose: Find the root cause of a crash and reproduce it in production use
+    purpose: Establish everything about one crash, from the harness to the security impact
     backend: claude
-    max_turns: 80
+    max_turns: 120
     parallel: 1
     tools: [exec, run_target, verify_reproducer]
     submit: submit_triage
     saves: triage.json
 
-  crash_auditor:
-    purpose: Audit the harness and the path of one crash
+  reporter:
+    purpose: Write the report package of one confirmed bug
     backend: claude
-    max_turns: 50
-    parallel: 1
-    tools: [exec, run_target]
-    submit: submit_path_audit
-    saves: path_audit.json
-
-  production_reviewer:
-    purpose: Review the submitted reproduction independently
-    backend: claude
-    max_turns: 50
+    max_turns: 40
     parallel: 1
     tools: [exec]
-    submit: submit_production_review
-    saves: production_review.json
-
-  security_reviewer:
-    purpose: Judge attacker control and impact independently
-    backend: claude
-    max_turns: 50
-    parallel: 1
-    tools: [exec]
-    submit: submit_security_impact
-    saves: security_impact.json
+    submit: submit_package
+    saves: package.json

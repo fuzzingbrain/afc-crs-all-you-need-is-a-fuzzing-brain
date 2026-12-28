@@ -15,9 +15,9 @@ IMPACT_LABELS = {"memory_corruption": "memory corruption", "invalid_memory_read"
 
 
 def validate(value: dict) -> dict:
-    """Validate the review's meaning independently of the model's verdict."""
+    """Validate the meaning of the assessment, whatever the model's verdict."""
     if not isinstance(value, dict):
-        raise ValueError("security impact review must be an object")
+        raise ValueError("security impact must be an object")
     if value.get("decision") not in ("demonstrated", "credible", "needs_review", "not_security"):
         raise ValueError("decision must be demonstrated, credible, needs_review, or not_security")
     for field in FIELDS:
@@ -70,12 +70,12 @@ def bound_to(value, *, input_sha256, bundle_sha256) -> bool:
 
 
 def narrative(value) -> str:
-    """Use the independent assessment as the report's authoritative impact."""
+    """Use the assessment as the report's authoritative impact."""
     try:
         validate(value)
     except (ValueError, TypeError):
-        return "Independent security impact has not been established. The observed fault and original analysis are preserved in the evidence."
-    lines = ["Independent assessment: " + value["decision"].replace("_", " ") + "."]
+        return "The security impact has not been established. The observed fault and original analysis are preserved in the evidence."
+    lines = ["Assessment: " + value["decision"].replace("_", " ") + "."]
     if passed(value):
         lines.append("Supported consequences: " + ", ".join(IMPACT_LABELS[item] for item in dict.fromkeys(value["impact_types"])) + ".")
     lines.extend(label + ": " + value[key] for key, label in (
@@ -87,17 +87,15 @@ def narrative(value) -> str:
 
 def record_narrative(record: dict) -> str:
     review = record.get("security_impact")
-    production = record.get("production_review") or {}
     bound = bound_to(review, input_sha256=record.get("input_sha256"),
-                     bundle_sha256=production.get("bundle_sha256") if isinstance(production, dict) else None)
+                     bundle_sha256=record.get("reproducer_sha256"))
     return narrative(review if bound else None)
 
 
 def record_summary(record: dict, *, verified: bool) -> dict:
     value = record.get("security_impact")
-    production = record.get("production_review") or {}
     bound = bound_to(value, input_sha256=record.get("input_sha256"),
-                     bundle_sha256=production.get("bundle_sha256") if isinstance(production, dict) else None)
+                     bundle_sha256=record.get("reproducer_sha256"))
     return summary(value, verified=verified and bound, assessment_bound=bound)
 
 
@@ -117,7 +115,7 @@ def summary(value, *, verified: bool, assessment_bound: bool = False) -> dict:
                               if isinstance(item, str) and item in IMPACTS)) if isinstance(value.get("impact_types"), list) else []
     verified = bool(verified and passed(value))
     label = (decision.capitalize() + ": " + ", ".join(IMPACT_LABELS[item] for item in types) if verified else
-             "Assessed as not security" if decision == "not_security" else "Needs independent review")
+             "Assessed as not security" if decision == "not_security" else "Needs review")
     return {"decision": decision, "types": types, "verified": verified, "label": label,
             **{key: value[key] if isinstance(value.get(key), str) else ""
                for key in ("observed_effect", "limitations")}}

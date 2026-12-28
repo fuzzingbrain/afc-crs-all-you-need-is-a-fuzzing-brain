@@ -117,10 +117,8 @@ def test_context_tool_schemas_explain_checked_locations_and_measured_inputs():
 def test_mcp_review_schemas_expose_every_required_evidence_check():
     import asyncio
     from fastmcp import Client, FastMCP
-    from jsonschema import ValidationError, validate
     api = FastMCP("review-schema-test")
-    for function in (server.submit_path_audit, server.submit_production_review, server.submit_security_impact,
-                     server.submit_triage, server.submit_assessment):
+    for function in (server.submit_triage, server.submit_package, server.submit_assessment):
         api.tool(function)
     async def schemas():
         async with Client(api) as client:
@@ -131,22 +129,15 @@ def test_mcp_review_schemas_expose_every_required_evidence_check():
         "", "critical", "high", "medium", "low", "info"}
     assert set(schemas["submit_triage"]["properties"]["verdict"]["enum"]) == {
         "library_bug", "harness_issue", "needs_review"}
-    check = {"verdict": "pass", "evidence": "Inspected the public entry and its caller.",
-             "citations": ["/src/parser.c:7"]}
-    value = {"principles": {name: check for name in ("P1", "P2", "P3", "P4")},
-             "call_path": "public entry -> parser", "entry_point": "parse_document"}
-    validate(value, schemas["submit_path_audit"])
-    del value["principles"]["P4"]
-    with pytest.raises(ValidationError):
-        validate(value, schemas["submit_path_audit"])
-    for tool, names in (("submit_production_review", {"public_entry", "api_contract", "unchanged_target", "authentic_fault"}),
-                        ("submit_security_impact", {"attacker_control", "production_path", "security_consequence", "feasibility"})):
-        schema = schemas[tool]
-        checks = schema["properties"]["checks"]
-        if "$ref" in checks:
-            checks = schema["$defs"][checks["$ref"].split("/")[-1]]
-        assert set(checks["required"]) == names
-        assert checks["additionalProperties"] is False
+    def model(value):
+        value = next((item for item in value.get("anyOf", []) if item.get("type") != "null"), value)
+        return schemas["submit_triage"]["$defs"][value["$ref"].split("/")[-1]] if "$ref" in value else value
+    fields = schemas["submit_triage"]["properties"]
+    checks = model(model(fields["security_impact"])["properties"]["checks"])
+    for value, names in ((model(fields["principles"]), {"P1", "P2", "P3", "P4"}),
+                         (checks, {"attacker_control", "production_path", "security_consequence", "feasibility"})):
+        assert set(value["required"]) == names and value["additionalProperties"] is False
+    assert {"summary", "root_cause", "stack_trace", "impact", "suggested_fix", "commands"} <= set(schemas["submit_package"]["required"])
 
 
 def test_container_paths_cannot_escape_host_mounts(ctx, tmp_path):
@@ -709,12 +700,31 @@ def test_a_clean_run_keeps_nothing(ctx):
     assert not (ctx["session"] / "out" / "crashing").exists()
 
 
+def library_bug(ctx, **fields):
+    (ctx["ws"] / "src/parser.c").write_text("int parse(void) {\nreturn 0;\n}\n")
+    check = {"verdict": "pass", "evidence": "checked parser contract", "citations": ["/src/parser.c:1"]}
+    return {**dict(verdict="library_bug", title="Finding", summary="Summary", root_cause="parser.c:1",
+                   suggested_fix="validate input", production_notes="attempted", call_path="entry -> parse", entry_point="parse",
+                   principles={key: dict(check) for key in ("P1", "P2", "P3", "P4")},
+                   security_assessment={"attacker_controlled": True, "evidence": "parser.c:1 reads an untrusted file", "rules": []}), **fields}
+
+
+def reproduction(ctx, rid="a" * 32, matched=True):
+    from report_contract import security_review
+    bundle = ctx["session"] / "out/reproductions" / rid / "bundle"
+    bundle.mkdir(parents=True)
+    (bundle / "run.sh").write_text("exec /work/parser\n")
+    (bundle.parent / "result.json").write_text(json.dumps({"matched": matched}))
+    impact = security_review()
+    for item in impact["checks"].values():
+        item["citations"] = ["/src/parser.c:1", f"/ws/sessions/{ctx['session'].name}/out/reproductions/{rid}/bundle/run.sh:1"]
+    return impact
+
+
 def test_triage_submissions_require_preserved_reproduction_ids(ctx):
-    args = dict(verdict="library_bug", title="Finding", summary="Summary", root_cause="file.c:10",
-                harness_review="public API", impact="crash", suggested_fix="validate input",
-                production_notes="attempted")
+    args = library_bug(ctx, security_assessment=None)
     assert not server.submit_triage(**args)["ok"]
-    args["security_assessment"] = {"attacker_controlled": True, "evidence": "file.c:10 reads an untrusted file", "rules": []}
+    args["security_assessment"] = {"attacker_controlled": True, "evidence": "parser.c:1 reads an untrusted file", "rules": []}
     assert not server.submit_triage(**args, reproduction_id="../other")["ok"]
     assert not server.submit_triage(**{**args, "root_cause": ""})["ok"]
     assert not server.submit_triage(**args, severity="unknown")["ok"]
@@ -731,105 +741,52 @@ def test_triage_submissions_require_preserved_reproduction_ids(ctx):
 
 
 def test_triager_cannot_drop_an_already_matched_production_attempt(ctx):
-    args = dict(verdict="library_bug", title="Finding", summary="Summary", root_cause="file.c:10",
-                harness_review="public API", impact="crash", suggested_fix="validate input",
-                production_notes="attempted", security_assessment={"attacker_controlled": True,
-                    "evidence": "file.c:10 reads an untrusted file", "rules": []})
+    args = library_bug(ctx)
     assert server.submit_triage(**args)["ok"]  # An early checkpoint remains valid.
-    root = ctx["session"] / "out/reproductions"
-    for rid, matched in (("a" * 32, True), ("b" * 32, False)):
-        (root / rid).mkdir(parents=True)
-        (root / rid / "result.json").write_text(json.dumps({"matched": matched}))
+    impact = reproduction(ctx)
+    reproduction(ctx, "b" * 32, matched=False)
     rejected = server.submit_triage(**args, production_exhausted=True)
     assert not rejected["ok"] and rejected["matched_reproduction_ids"] == ["a" * 32]
     assert server.submit_triage(**{**args, "verdict": "needs_review"})["ok"]
-    assert server.submit_triage(**args, reproduction_id="a" * 32)["ok"]
+    assert server.submit_triage(**args, reproduction_id="b" * 32)["ok"]  # nothing to judge the impact of yet
+    assert not server.submit_triage(**args, reproduction_id="a" * 32)["ok"]
+    assert server.submit_triage(**args, reproduction_id="a" * 32, security_impact=impact)["ok"]
     assert out(ctx, "triage.json")["reproduction_id"] == "a" * 32
 
 
-def test_path_audit_requires_all_principles_and_real_source_lines(ctx):
-    (ctx["ws"] / "src/parser.c").write_text("int parse(void) {\nreturn 0;\n}\n")
-    principles = {key: {"verdict": "pass", "evidence": "checked parser contract",
-                        "citations": ["/src/parser.c:1"]} for key in ("P1", "P2", "P3", "P4")}
-    assert server.submit_path_audit(principles, "entry -> parse", "parse")["passed"]
-    assert set(out(ctx, "path_audit.json")["principles"]) == {"P1", "P2", "P3", "P4"}
-    principles["P2"]["citations"] = ["/src/parser.c:1-3"]
-    assert server.submit_path_audit(principles, "entry -> parse", "parse")["passed"]
-    for location in ("/src/parser.c:3-1", "/src/parser.c:1-4", "/src/parser.c:1-101"):
-        principles["P2"]["citations"] = [location]
-        assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
-    principles["P2"]["citations"] = ["/src/parser.c:200"]
-    assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
-    principles["P2"]["citations"] = ["/src/../../outside:1"]
-    assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
-    del principles["P4"]
-    assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
+def test_triage_requires_all_principles_and_real_source_lines(ctx):
+    def submit(verdict="library_bug", **changed):
+        args = library_bug(ctx, verdict=verdict)
+        for key, fields in changed.items():
+            args["principles"][key].update(fields)
+        return server.submit_triage(**args)
+    assert submit()["ok"] and set(out(ctx, "triage.json")["principles"]) == {"P1", "P2", "P3", "P4"}
+    assert submit(P2={"citations": ["/src/parser.c:1-3"]})["ok"]
+    for location in ("/src/parser.c:3-1", "/src/parser.c:1-4", "/src/parser.c:1-101", "/src/parser.c:200", "/src/../../outside:1"):
+        assert not submit(P2={"citations": [location]})["ok"]
+    failed = {"P2": {"verdict": "fail"}}
+    assert not submit(**failed)["ok"] and submit("harness_issue", **failed)["ok"]
+    assert not submit("harness_issue")["ok"]
+    unknown = {"P4": {"verdict": "unknown", "citations": []}}
+    assert not submit(**unknown)["ok"] and submit("needs_review", **unknown)["ok"]
+    assert not server.submit_triage(**library_bug(ctx, principles=None))["ok"]
+    assert not server.submit_triage(**library_bug(ctx, entry_point=" "))["ok"]
 
 
-def test_security_review_requires_resolvable_source_and_production_evidence(ctx):
-    from report_contract import security_review
-    (ctx["ws"] / "src/parser.c").write_text("int parse(void) { return 0; }\n")
-    bundle = ctx["ws"] / "state/reproducer"
-    bundle.mkdir(parents=True)
-    (bundle / "reproduce.sh").write_text("exec /work/parser\n")
-    server.CTX["production_bundle"] = str(bundle)
-    value = security_review()
-    for item in value["checks"].values():
+def test_a_positive_security_impact_needs_source_and_a_matched_reproduction(ctx):
+    args, rid = library_bug(ctx), "a" * 32
+    impact = reproduction(ctx)
+    assert server.submit_triage(**args, reproduction_id=rid, security_impact=impact)["ok"]
+    source_only = json.loads(json.dumps(impact))
+    for item in source_only["checks"].values():
         item["citations"] = ["/src/parser.c:1"]
-    assert not server.submit_security_impact(**value)["ok"]
-    value["checks"]["production_path"]["citations"].append("/ws/state/reproducer/reproduce.sh:1")
-    assert server.submit_security_impact(**value)["passed"]
-    value["checks"]["feasibility"]["citations"] = ["/src/parser.c:999"]
-    assert not server.submit_security_impact(**value)["ok"]
-    value["checks"]["feasibility"]["citations"] = ["/src/../../outside:1"]
-    assert not server.submit_security_impact(**value)["ok"]
-
-
-def test_production_review_cites_original_source_and_saved_bundle(ctx):
-    source = ctx["ws"] / "src/parser.c"
-    source.write_text("int parse(void) { return 0; }\n")
-    bundle = ctx["ws"] / "state/reproducer"
-    bundle.mkdir(parents=True)
-    (bundle / "reproduce.sh").write_text("exec /work/parser\n")
-    server.CTX["production_bundle"] = str(bundle)
-    checks = {key: {"verdict": "pass", "evidence": "checked original parser",
-                   "citations": ["/src/parser.c:1"]} for key in
-              ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}
-    assert not server.submit_production_review(checks, "parse")["ok"]
-    checks["authentic_fault"]["citations"].append("/ws/state/reproducer/reproduce.sh:1")
-    assert server.submit_production_review(checks, "parse")["passed"]
-    checks["authentic_fault"]["citations"] = ["/ws/state/reproducer/../../sessions/finder-abc/work/absent:1"]
-    assert not server.submit_production_review(checks, "parse")["ok"]
-
-
-def test_production_reviews_accept_only_the_intact_supplied_evidence_file(ctx):
-    import hashlib
-    from report_contract import security_review
-    (ctx["ws"] / "src/parser.c").write_text("int parse(void) { return 0; }\n")
-    bundle = ctx["ws"] / "state/reproducer"
-    bundle.mkdir(parents=True)
-    (bundle / "reproduce.sh").write_text("exec /work/parser\n")
-    evidence = ctx["ws"] / "state/replay.json"
-    evidence.write_text('{"matched": true}\n')
-    server.CTX.update(production_bundle=str(bundle), review_evidence={
-        "workspace_path": "/ws/state/replay.json", "sha256": hashlib.sha256(evidence.read_bytes()).hexdigest()})
-    citations = ["/src/parser.c:1", "/ws/state/reproducer/reproduce.sh:1", "/ws/state/replay.json:1"]
-    checks = {key: {"verdict": "pass", "evidence": "checked original parser and replay",
-                   "citations": citations[:]} for key in
-              ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}
-    value = security_review()
-    for item in value["checks"].values():
-        item["citations"] = citations[:]
-    assert server.submit_production_review(checks, "parse")["passed"]
-    assert server.submit_security_impact(**value)["passed"]
-    for items in (checks, value["checks"]):
-        for item in items.values():
-            item["citations"] = ["/src/parser.c:1", "/ws/state/replay.json:1"]
-    assert not server.submit_production_review(checks, "parse")["ok"]
-    assert not server.submit_security_impact(**value)["ok"]
-    evidence.write_text('{"matched": false}\n')
-    assert "changed" in server.submit_production_review(checks, "parse")["error"]
-    assert "changed" in server.submit_security_impact(**value)["error"]
+    assert not server.submit_triage(**args, reproduction_id=rid, security_impact=source_only)["ok"]
+    for location in ("/src/parser.c:999", "/src/../../outside:1"):
+        wrong = json.loads(json.dumps(impact))
+        wrong["checks"]["feasibility"]["citations"] = [location]
+        assert not server.submit_triage(**args, reproduction_id=rid, security_impact=wrong)["ok"]
+    unmatched = reproduction(ctx, "b" * 32, matched=False)
+    assert not server.submit_triage(**args, reproduction_id="b" * 32, security_impact=unmatched)["ok"]
 
 
 def test_jvm_self_contained_observation_retains_empty_input(ctx, monkeypatch):
@@ -867,24 +824,14 @@ def test_jvm_observation_rejects_symlink_and_oversized_input(ctx):
 
 @pytest.mark.parametrize("field,value", [("evidence", " \n"), ("evidence", 1),
     ("citations", "/src/parser.c:1"), ("citations", []), ("citations", [None])])
-def test_review_tools_reject_unusable_evidence_before_saving_it(ctx, field, value):
-    (ctx["ws"] / "src/parser.c").write_text("int parse(void) { return 0; }\n")
-    bundle = ctx["ws"] / "state/reproducer"
-    bundle.mkdir(parents=True)
-    (bundle / "reproduce.sh").write_text("exec /work/parser\n")
-    server.CTX["production_bundle"] = str(bundle)
-    def checked():
-        return {"verdict": "pass", "evidence": "checked original parser",
-                "citations": ["/src/parser.c:1", "/ws/state/reproducer/reproduce.sh:1"]}
-    principles = {key: {**checked(), "citations": ["/src/parser.c:1"]}
-                  for key in ("P1", "P2", "P3", "P4")}
-    principles["P1"][field] = value
-    assert not server.submit_path_audit(principles, "entry -> parse", "parse")["ok"]
-    assert not (ctx["session"] / "out/path_audit.json").exists()
-    checks = {key: checked() for key in ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}
-    checks["public_entry"][field] = value
-    assert not server.submit_production_review(checks, "parse")["ok"]
-    assert not (ctx["session"] / "out/production_review.json").exists()
+def test_triage_rejects_unusable_evidence_before_saving_it(ctx, field, value):
+    args = library_bug(ctx)
+    args["principles"]["P1"][field] = value
+    assert not server.submit_triage(**args)["ok"]
+    impact = reproduction(ctx)
+    impact["checks"]["feasibility"][field] = value
+    assert not server.submit_triage(**library_bug(ctx), reproduction_id="a" * 32, security_impact=impact)["ok"]
+    assert not (ctx["session"] / "out/triage.json").exists()
 
 
 def test_production_reproducer_is_snapshotted_before_execution(ctx, monkeypatch):

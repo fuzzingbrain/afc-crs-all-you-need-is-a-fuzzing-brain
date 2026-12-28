@@ -253,9 +253,9 @@ def replay_report(report_path: Path, *, finding_id: str = "", harness: bool = Fa
             bundle = finding / "reproducer"
             if not (bundle / "reproduce.sh").is_file():
                 raise ConfigError("the finding has no production reproducer; use --harness for its saved fuzzer")
-            reviewed = (record.get("production_review") or {}).get("bundle_sha256")
-            if reviewed and triage.bundle_fingerprint(bundle, deadline=deadline) != reviewed:
-                raise ConfigError("the production reproducer changed after its independent review")
+            recorded = record.get("reproducer_sha256")
+            if recorded and triage.bundle_fingerprint(bundle, deadline=deadline) != recorded:
+                raise ConfigError("the production reproducer changed after triage")
             original = _read(manifest_path)
             archive = manifest_path.parent / "source.tar.gz"
             if original.get("source_sha256") and triage.sha256(archive, deadline=deadline) != original["source_sha256"]:

@@ -22,11 +22,11 @@ CHECK_NAMES = {
     "production_reproduction": "independent production reproduction",
     "crash_path_audit": "P1–P4 crash-path audit",
     "stable_replay": "stable located sanitizer replays",
-    "production_review": "independent production bundle review",
-    "security_impact": "independent security impact and exploitability review",
+    "security_impact": "security impact and exploitability",
     "security_scope": "upstream security scope",
     "upstream_lookup": "upstream issue lookup",
     "upstream_comparisons": "root-cause comparison with existing issues",
+    "report_package": "report package whose commands reproduce the fault",
     "confirmed_status": "confirmed triage status",
     "new_upstream_issue": "no existing upstream report or disposition",
 }

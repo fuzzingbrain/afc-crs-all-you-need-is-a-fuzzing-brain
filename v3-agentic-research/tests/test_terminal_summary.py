@@ -16,7 +16,7 @@ def saved(tmp_path):
 def test_the_terminal_summary_writes_no_file(tmp_path):
     summary, item = saved(tmp_path)
     output = terminal_summary.render(summary, width=400)
-    assert "RUN SUMMARY" in output and "| Finding" in output and "H S P R" in output
+    assert "RUN SUMMARY" in output and "| Finding" in output and "H S P I R" in output
     assert str(tmp_path / item["report"]) in output
     assert "https://github.com/example/project/pull/12" in output
     assert "Scope still needs review" in output
@@ -64,16 +64,16 @@ def test_negative_security_assessment_must_match_the_actual_evidence(tmp_path):
         if changed == "input":
             altered["input_sha256"] = "c" * 64
         elif changed == "bundle":
-            altered["production_review"]["bundle_sha256"] = "c" * 64
+            altered["reproducer_sha256"] = "c" * 64
         else:
             altered["security_impact"]["checks"]["attacker_control"]["citations"] = []
         summary = {"triage": {"findings": [altered]}}
         for result in (findings.inspect_record(altered, tmp_path)["impact"],
                        terminal_summary.data(summary)["findings"][0]["impact"],
                        progress._finding(tmp_path, altered)["impact"]):
-            assert result["label"] == "Needs independent review" and result["decision"] == "needs_review"
+            assert result["label"] == "Needs review" and result["decision"] == "needs_review"
         assert "Assessed as not security" not in summary_ui.render(summary)
-        assert "Needs independent review" in summary_ui.render(summary)
+        assert "Needs review" in summary_ui.render(summary)
 
 
 def test_summary_identifies_the_recorded_runtime_after_an_upgrade(tmp_path):

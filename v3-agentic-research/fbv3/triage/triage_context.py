@@ -39,9 +39,6 @@ def publish(workspace, value: dict) -> dict:
     if crash.get("source_frames"):
         result["crash"].update(source_frames=crash["source_frames"][:12],
             source_frame_count=len(crash["source_frames"]))
-    if isinstance(value.get("path_audit"), dict):
-        result["path_audit"] = {"principles": {name: {"verdict": item.get("verdict")}
-            for name, item in value["path_audit"].get("principles", {}).items()}}
     if isinstance(value.get("stable_replay"), dict):
         replay = value["stable_replay"]
         result["stable_replay"] = {"passed": replay.get("passed"), "attempt_count": len(replay.get("attempts", []))}

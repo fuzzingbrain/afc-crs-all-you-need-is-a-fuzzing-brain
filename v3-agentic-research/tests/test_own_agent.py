@@ -106,8 +106,7 @@ def model_server():
                     tool, arguments = "verify_reproducer", {"bundle_dir": "missing"}
                 else:
                     tool, arguments = "submit_triage", {"verdict": "needs_review", "title": "Pending",
-                        "summary": "The production bundle is missing.", "root_cause": "", "harness_review": "Pending",
-                        "impact": "Unknown", "suggested_fix": "", "production_notes": "Verification failed."}
+                        "summary": "The production bundle is missing.", "root_cause": "", "suggested_fix": "", "production_notes": "Verification failed."}
                 chunks = [{"delta": {"tool_calls": [{"index": 0, "id": "triage-closing-call",
                     "function": {"name": tool, "arguments": json.dumps(arguments)}}]}, "finish_reason": "tool_calls"}]
             elif any("LOOPING_SUBMISSION_TEST" in str(m.get("content", "")) for m in body["messages"]):

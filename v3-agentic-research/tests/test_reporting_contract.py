@@ -32,19 +32,16 @@ def assert_submission_state(root, expected, blocker=""):
     assert summary["counts"]["reportable"] == int(expected)
     assert summary["findings"][0]["reportable"] is expected
     badges = {"harness_replay": "harness", "stable_replay": "stable", "production_reproduction": "production",
-              "production_review": "review"}
+              "report_package": "package"}
     if blocker in badges:
         assert summary["findings"][0]["verification"][badges[blocker]] is False
 
 
-@pytest.mark.parametrize("missing", ["P1", "P2", "P3", "P4", "public_entry", "api_contract",
-                                     "unchanged_target", "authentic_fault"])
-def test_each_independent_review_obligation_is_mandatory(tmp_path, missing):
+@pytest.mark.parametrize("missing", ["P1", "P2", "P3", "P4"])
+def test_every_harness_principle_is_mandatory(tmp_path, missing):
     evidence = verification_evidence()
-    group = evidence["path_audit"]["principles"] if missing.startswith("P") else evidence["production_review"]["checks"]
-    del group[missing]
-    assert_submission_state(write_record(tmp_path / "run", evidence), False,
-                            "crash_path_audit" if missing.startswith("P") else "production_review")
+    del evidence["path_audit"]["principles"][missing]
+    assert_submission_state(write_record(tmp_path / "run", evidence), False, "crash_path_audit")
 
 
 @pytest.mark.parametrize("missing", ["attacker_control", "production_path", "security_consequence", "feasibility"])
@@ -54,7 +51,7 @@ def test_real_crash_is_not_reportable_without_each_security_obligation(tmp_path,
     assert_submission_state(write_record(tmp_path / "run", evidence), False, "security_impact")
 
 
-def test_a_previous_verified_report_needs_the_new_independent_security_review(tmp_path):
+def test_a_previous_verified_report_needs_the_security_impact(tmp_path):
     evidence = verification_evidence()
     evidence["verification_version"] = 3
     del evidence["security_impact"]
@@ -75,21 +72,21 @@ def test_positive_impact_must_belong_to_the_same_input_and_reviewed_bundle(tmp_p
     assert_submission_state(write_record(tmp_path / "run", evidence), False, "security_impact")
 
 
-def test_submission_draft_does_not_reuse_an_impact_from_a_different_input(tmp_path):
+def test_report_does_not_reuse_an_impact_from_a_different_input(tmp_path):
     from fbv3.report import html_report
     from fbv3.triage import triage
     record = {**verification_evidence(), "id": "changed-input", "project": "parser", "status": "confirmed",
               "input_sha256": "c" * 64, "analysis": {"title": "Changed reproduction"}}
     triage.write_finding(tmp_path, record, {"crash_class": "heap-buffer-overflow"}, {})
-    for document in ((tmp_path / "issue.md").read_text(), html_report.render({"triage": {"findings": [record]}})):
-        assert "Independent security impact has not been established" in document
+    for document in ((tmp_path / "report.md").read_text(), html_report.render({"triage": {"findings": [record]}})):
+        assert "The security impact has not been established" in document
         assert "Supported consequences: memory corruption" not in document
     assert json.loads((tmp_path / "triage.json").read_text())["security_impact"]["input_sha256"] == "b" * 64
 
 
 @pytest.mark.parametrize("decision,expected", [("credible", True), ("demonstrated", True),
     ("needs_review", False), ("not_security", False)])
-def test_reportability_uses_the_independent_impact_decision(tmp_path, decision, expected):
+def test_reportability_uses_the_impact_decision(tmp_path, decision, expected):
     evidence = verification_evidence()
     evidence["security_impact"]["decision"] = decision
     assert_submission_state(write_record(tmp_path / "run", evidence), expected,
@@ -97,7 +94,7 @@ def test_reportability_uses_the_independent_impact_decision(tmp_path, decision, 
 
 
 @pytest.mark.parametrize("reviewed", [True, False])
-def test_submission_draft_cannot_repeat_an_unsubstantiated_impact(tmp_path, reviewed):
+def test_report_cannot_repeat_an_unsubstantiated_impact(tmp_path, reviewed):
     from fbv3.report import html_report
     from fbv3.triage import triage
     evidence = verification_evidence()
@@ -111,7 +108,7 @@ def test_submission_draft_cannot_repeat_an_unsubstantiated_impact(tmp_path, revi
     else:
         record.pop("security_impact")
     triage.write_finding(tmp_path, record, {"crash_class": "stack-buffer-overflow"}, {})
-    documents = [(tmp_path / name).read_text() for name in ("report.md", "issue.md")]
+    documents = [(tmp_path / name).read_text() for name in ("report.md",)]
     documents.append(html_report.render({"triage": {"findings": [record]}}))
     for document in documents:
         assert initial_claim not in document
@@ -120,7 +117,7 @@ def test_submission_draft_cannot_repeat_an_unsubstantiated_impact(tmp_path, revi
             assert record["security_impact"]["observed_effect"] in document
             assert record["security_impact"]["limitations"] in document
         else:
-            assert "Independent security impact has not been established" in document
+            assert "The security impact has not been established" in document
     assert json.loads((tmp_path / "triage.json").read_text())["analysis"]["impact"] == initial_claim
 
 
@@ -164,7 +161,9 @@ def test_saved_reproduction_claims_require_explicit_success(tmp_path, field, val
     ("security_gate", "in_scope", "security_scope"),
     ("security_gate", ["in_scope"], "security_scope"),
     ("path_audit", True, "crash_path_audit"),
-    ("production_review", ["pass"], "production_review"),
+    ("report_package", True, "report_package"),
+    ("report_package", {"complete": "true"}, "report_package"),
+    ("reproducer_sha256", "c" * 64, "security_impact"),
     ("upstream_lookup", True, "upstream_lookup"),
 ])
 def test_incomplete_saved_review_shapes_remain_inspectable(tmp_path, field, value, blocker):
@@ -180,13 +179,10 @@ def test_incomplete_saved_review_shapes_remain_inspectable(tmp_path, field, valu
     ("path_audit", "P1", "evidence", "   ", "crash_path_audit"),
     ("path_audit", "P3", "citations", [""], "crash_path_audit"),
     ("path_audit", "P4", "citations", "parser.c:7", "crash_path_audit"),
-    ("production_review", "public_entry", "evidence", "\n", "production_review"),
-    ("production_review", "api_contract", "citations", [None], "production_review"),
-    ("production_review", "unchanged_target", "citations", "parser.c:7", "production_review"),
 ])
 def test_a_review_needs_readable_evidence_and_actual_citation_entries(tmp_path, group, key, field, value, blocker):
     evidence = verification_evidence()
-    evidence[group]["principles" if group == "path_audit" else "checks"][key][field] = value
+    evidence[group]["principles"][key][field] = value
     assert_submission_state(write_record(tmp_path / "run", evidence), False, blocker)
 
 

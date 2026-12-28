@@ -1,4 +1,4 @@
-"""Check a proposed source patch against an independently reviewed report."""
+"""Check a proposed source patch against a verified finding."""
 
 from __future__ import annotations
 
@@ -84,8 +84,8 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", time_lim
         selected = root / "baseline/report" if path.is_file() else path
         finding = replay._select(selected, baseline["finding_id"])
         record = replay._read(finding / "triage.json")
-        if not record.get("production_verified") or not triage.production_review_passed(record.get("production_review") or {}):
-            raise ConfigError("fix verification requires an independently reviewed production reproducer; retriage this finding first")
+        if not record.get("production_verified"):
+            raise ConfigError("fix verification requires a verified production reproducer; retriage this finding first")
         evidence = root / "evidence"
         evidence.mkdir()
         shutil.copyfile(finding / "crash_input.bin", evidence / "crash_input.bin")
@@ -94,8 +94,8 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", time_lim
         result.update(input_sha256=triage.sha256(evidence / "crash_input.bin", deadline=deadline),
                       source_archive_sha256=manifest.get("source_sha256", ""),
                       reproducer_sha256=triage.bundle_fingerprint(evidence / "reproducer", deadline=deadline))
-        if result["reproducer_sha256"] != (record.get("production_review") or {}).get("bundle_sha256"):
-            raise ConfigError("the copied production reproducer differs from its independent review")
+        if result["reproducer_sha256"] != record.get("reproducer_sha256"):
+            raise ConfigError("the copied production reproducer differs from the one triage verified")
         expected = replay.saved_fault(finding)
         if path.is_file():
             # The input archive is untouched. Keep only the selected evidence in
@@ -129,7 +129,7 @@ def verify_fix(report_path: Path, patch: Path, *, finding_id: str = "", time_lim
                             if result["candidate_passes"] else "The proposed patch did not produce clean repeated production runs.")
         if any(item.get("phase") in (None, "", "unknown") for item in result["attempts"]):
             result["reason"] = ("The patched reproduction has no confirmed execution-phase evidence. "
-                                "Recreate and independently review a build.sh/run.sh production reproducer first.")
+                                "Triage the finding again to get a build.sh/run.sh production reproducer first.")
         return result
     except Exception as exc:
         result["error"] = str(exc)

@@ -1,4 +1,4 @@
-"""Offline integrity checks for saved, reviewed reproduction evidence."""
+"""Offline integrity checks for saved reproduction evidence."""
 
 from __future__ import annotations
 
@@ -68,36 +68,22 @@ def inspect_evidence(directory: Path, *, digest_cache: dict | None = None, deadl
                 saved = build_evidence.read(directory / "runtime", binary, deadline=deadline)
                 return saved is not None and recipe["compiler_evidence"] == build_evidence.references(saved, directory, deadline=deadline)
             checked("compiler_evidence", verify_compiler_evidence)
-    reviewed = (record.get("production_review") or {}).get("bundle_sha256")
-    if reviewed or record.get("production_verified"):
-        checked("reviewed_reproducer", lambda: bool(reviewed) and
+    reproducer = record.get("reproducer_sha256")
+    if reproducer or record.get("production_verified"):
+        checked("reproducer", lambda: bool(reproducer) and
                 (directory / "reproducer/reproduce.sh").is_file() and
-                triage.bundle_fingerprint(directory / "reproducer", deadline=deadline) == reviewed)
+                triage.bundle_fingerprint(directory / "reproducer", deadline=deadline) == reproducer)
     else:
-        warnings.append("No independently reviewed production reproducer was recorded.")
+        warnings.append("No verified production reproducer was recorded.")
     impact = record.get("security_impact") or {}
     if impact.get("decision") in ("credible", "demonstrated") or impact.get("bundle_sha256") or impact.get("input_sha256"):
         checked("security_impact_binding", lambda: triage.security_impact_bound(impact,
-                input_sha256=record.get("input_sha256"), bundle_sha256=reviewed) and
+                input_sha256=record.get("input_sha256"), bundle_sha256=reproducer) and
                 triage.bundle_fingerprint(directory / "reproducer", deadline=deadline) == impact["bundle_sha256"])
-    def saved_path(name):
-        from fbv3.report.bundles import _safe_name
-        if not isinstance(name, str) or not _safe_name(name):
-            raise ConfigError("invalid saved evidence path")
-        path = directory / name
-        if not path.resolve().is_relative_to(directory):
-            raise ConfigError("saved evidence path leaves the finding")
-        return path
-    for field in ("production_review", "security_impact"):
-        receipt = (record.get(field) or {}).get("evidence_file")
-        if receipt is not None:
-            def review_evidence_intact(receipt=receipt):
-                if not isinstance(receipt, dict) or not isinstance(receipt.get("path"), str):
-                    return False
-                path = saved_path(receipt["path"])
-                return (receipt["path"].startswith("review-evidence/") and not path.is_symlink()
-                        and bool(receipt.get("sha256")) and digest(path) == receipt["sha256"])
-            checked(field + "_evidence", review_evidence_intact)
+    package = record.get("report_package") or {}
+    if package.get("complete"):
+        checked("report_package", lambda: (directory / "package/issue.md").is_file() and
+                triage.bundle_fingerprint(directory / "package", deadline=deadline) == package.get("sha256"))
     checked("saved_report", lambda: (directory / "report.md").is_file() and (directory / "sanitizer.log").is_file())
     readiness = report.reportability(record)
     if report.pending_refresh(directory.parent.parent.parent):

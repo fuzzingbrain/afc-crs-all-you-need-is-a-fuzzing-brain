@@ -134,8 +134,8 @@ def render(summary: dict) -> str:
         checks = (("Harness", ready["checks"]["harness_replay"]),
                   ("Stable", ready["checks"]["stable_replay"]),
                   ("Production", ready["checks"]["production_reproduction"]),
-                  ("Review", ready["checks"]["production_review"]),
-                  ("Security impact", ready["checks"]["security_impact"]))
+                  ("Security impact", ready["checks"]["security_impact"]),
+                  ("Package", ready["checks"]["report_package"]))
         verification = ''.join(f'<span class="check {"pass" if passed else "pending"}">{text(label)}: '
                                f'{"passed" if passed else "pending"}</span>' for label, passed in checks)
         reason = finding.get("reason") or "No additional review notes."

@@ -11,12 +11,10 @@ from test_replay import saved_report
 PATCH = "--- a/parse.c\n+++ b/parse.c\n@@ -1 +1 @@\n-/* unchanged source */\n+/* candidate fix */\n"
 
 
-def setup_report(tmp_path, monkeypatch, *, reviewed=True, baseline=True, patched_code=0, crash_class="", incomplete="", phase="run"):
+def setup_report(tmp_path, monkeypatch, *, verified=True, baseline=True, patched_code=0, crash_class="", incomplete="", phase="run"):
     root, finding, image = saved_report(tmp_path)
     record = replay._read(finding / "triage.json")
-    record["production_verified"] = reviewed
-    record["production_review"]["checks"] = {key: {"verdict": "pass", "evidence": "checked", "citations": ["parse.c:1"]}
-                                               for key in ("public_entry", "api_contract", "unchanged_target", "authentic_fault")}
+    record["production_verified"] = verified
     triage._json(finding / "triage.json", record)
     patch = tmp_path / "fix.diff"
     patch.write_text(PATCH)
@@ -46,14 +44,14 @@ def test_fix_requires_original_fault_then_fresh_clean_runs(tmp_path, monkeypatch
     assert json.loads((tmp_path / "out/fix-verification.json").read_text())["candidate_passes"]
 
 
-@pytest.mark.parametrize("baseline,reviewed,code,crash,expected", [
+@pytest.mark.parametrize("baseline,verified,code,crash,expected", [
     (False, True, 0, "", 1), (True, False, 0, "", 1),
     (True, True, 1, "", 2), (True, True, 0, "stack-overflow", 2),
 ])
-def test_false_success_and_unreviewed_production_are_rejected(tmp_path, monkeypatch, baseline, reviewed, code, crash, expected):
-    root, patch, calls = setup_report(tmp_path, monkeypatch, baseline=baseline, reviewed=reviewed, patched_code=code, crash_class=crash)
-    if not reviewed:
-        with pytest.raises(ConfigError, match="independently reviewed"):
+def test_false_success_and_unverified_production_are_rejected(tmp_path, monkeypatch, baseline, verified, code, crash, expected):
+    root, patch, calls = setup_report(tmp_path, monkeypatch, baseline=baseline, verified=verified, patched_code=code, crash_class=crash)
+    if not verified:
+        with pytest.raises(ConfigError, match="verified production reproducer"):
             verify_fix.verify_fix(root, patch, output=tmp_path / "out")
     else:
         assert not verify_fix.verify_fix(root, patch, output=tmp_path / "out")["candidate_passes"]

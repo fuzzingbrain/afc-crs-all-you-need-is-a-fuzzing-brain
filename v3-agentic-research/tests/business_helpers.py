@@ -42,7 +42,7 @@ def silent_claude(directory):
 
 def only_read_rules(result):
     """No agent took part in the scan, apart from those that read the project's security rules, write the corpus and review its crashes."""
-    allowed = {"security_rules_reader", "corpus"} | ({"crash_auditor", "triager"} if any(
+    allowed = {"security_rules_reader", "corpus"} | ({"triager", "reporter"} if any(
         group.get("crashes") for group in result.get("harness_runs") or []) else set())
     return set(result["sessions"].get("by_role") or {}) <= allowed
 

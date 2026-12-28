@@ -378,13 +378,12 @@ def test_java_adapter_retains_kotlin_fault_and_mangled_method_identity():
         assert fault(plain.replace("at okio.", "at " + prefix + "okio.")) == fault(plain)
 
 
-def test_jvm_reviews_distinguish_checked_exceptions_from_native_memory_faults():
+def test_jvm_triage_distinguishes_checked_exceptions_from_native_memory_faults():
     from fbv3.agent import prompts
-    security, _ = prompts.security_reviewer(project="parser", binary="fuzz_parse", evidence={"language": "jvm"})
-    production, _ = prompts.production_reviewer(project="parser", binary="fuzz_parse", evidence={"language": "jvm"})
-    assert "bounds-check" in security and "actual native-memory violation" in security
-    assert "exception handling, isolation, resource limits" in security
-    assert "actual byte decoding" in production and "without invoking Jazzer" in production
+    system, _ = prompts.triager(project="parser", binary="fuzz_parse", evidence={"language": "jvm"})
+    assert "bounds-check" in system and "invalid native-memory access" in system
+    assert "exception handling, isolation and resource limits" in system and "documented ordinary rejection" in system
+    assert "actual byte-to-text decoding" in system and "Do not invoke Jazzer" in system
 
 
 @pytest.mark.parametrize("role,tool,artifact", [

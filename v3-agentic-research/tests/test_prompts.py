@@ -143,9 +143,9 @@ def test_local_triager_can_open_large_upstream_patches_without_overfilling_conte
     assert '"filename": "parser.c"' in task and json.dumps(evidence) == original
 
 
-def test_crash_audit_separates_shipped_exposure_from_formal_maintenance_policy():
-    system, _ = prompts.crash_auditor(project="p", binary="fuzz", evidence={})
+def test_triage_separates_shipped_exposure_from_formal_maintenance_policy():
+    system, _ = prompts.triager(project="p", binary="fuzz", evidence={})
     assert "selected version's shipped public attack" in system
-    assert "does not by itself make a shipped public API unsupported" in system
-    assert "Honor cited removal, deprecation and support restrictions" in system
-    assert "actual shipped exposure cannot be established" in system
+    assert "by itself make a shipped public API unsupported" in system
+    assert "honor cited removal, deprecation and" in system
+    assert "when a principle stays unknown" in system
