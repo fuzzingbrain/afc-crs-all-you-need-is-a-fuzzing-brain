@@ -64,6 +64,15 @@ export FBV3_REAL_NINJA="$(command -v ninja || true)"
 if [ -n "$FBV3_REAL_NINJA" ]; then
     cat > "$fbv3_build_tools/ninja" <<'FBV3_NINJA'
 #!/bin/sh
+# Only cap parallelism for real builds. Tool mode (ninja -t <tool>, e.g. the
+# `-t restat` CMake runs during compiler probing) rejects -j, so pass it through
+# untouched; otherwise CMake's TryCompile fails and every Ninja-generator build
+# (libheif, poppler, ...) dies before linking.
+for fbv3_a in "$@"; do
+    case "$fbv3_a" in
+        -t) exec "$FBV3_REAL_NINJA" "$@" ;;
+    esac
+done
 exec "$FBV3_REAL_NINJA" "$@" -j "$FBV3_BUILD_JOBS"
 FBV3_NINJA
     chmod 755 "$fbv3_build_tools/ninja" || exit 1
