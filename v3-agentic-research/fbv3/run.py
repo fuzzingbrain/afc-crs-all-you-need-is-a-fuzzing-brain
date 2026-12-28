@@ -35,7 +35,6 @@ from fbv3.common.sandbox.workspace import Workspace
 from fbv3.common.store import Store
 
 logger = logging.getLogger(__name__)
-CHECK_SECONDS = 120  # to find out whether a picked model works
 
 
 
@@ -146,7 +145,7 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
         for backend, (good, detail) in _logins(task, deadline=deadline).items():
             checks.append((routing.BACKENDS[backend].label, good, detail))
     if task.agents.codex_daybreak:
-        check("Codex Daybreak", lambda: codex.check_daybreak(remaining_timeout(CHECK_SECONDS, deadline)))
+        check("Codex Daybreak", lambda: codex.check_daybreak(remaining_timeout(constants.MODEL_CHECK_SECONDS, deadline)))
     for path in ([] if triage_only else
                  [*task.directed.corpus_dirs, *(d for p in task.prebuilt for d in p.corpus_dirs)]):
         check("seed corpus", lambda p=path: str(Path(p).resolve()) if Path(p).is_dir()
@@ -160,7 +159,7 @@ def _logins(task: Task, *, deadline=None) -> dict[str, tuple[bool, str]]:
     out: dict[str, tuple[bool, str]] = {}
     for backend in sorted(task.backends_used()):
         try:
-            out[backend] = (True, routing.check(backend, task.agents, remaining_timeout(CHECK_SECONDS, deadline)))
+            out[backend] = (True, routing.check(backend, task.agents, remaining_timeout(constants.MODEL_CHECK_SECONDS, deadline)))
         except Exception as exc:  # noqa: BLE001
             out[backend] = (False, str(exc))
     return out

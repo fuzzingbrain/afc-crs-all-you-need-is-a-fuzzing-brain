@@ -13,13 +13,13 @@ import time
 import uuid
 from pathlib import Path
 
+from fbv3.common import constants
 from fbv3.llm import access, local
 from fbv3.llm.access import SubscriptionError
 from fbv3.llm.backend import Backend, Heard, ModelError
 from fbv3.llm.refusals import security_refusal
 
 READONLY_TOOLS = ("Read", "Grep", "Glob")
-STATUS_SECONDS = 60
 
 
 class Claude(Backend):
@@ -29,7 +29,7 @@ class Claude(Backend):
 
     def check(self, agents, timeout: float) -> str:
         """The login must be a subscription, never an API key."""
-        rc, out = access.run_program(["claude", "auth", "status", "--json"], min(STATUS_SECONDS, timeout))
+        rc, out = access.run_program(["claude", "auth", "status", "--json"], min(constants.LOGIN_CHECK_SECONDS, timeout))
         try:
             info = json.loads(out[out.index("{"):])
         except ValueError:

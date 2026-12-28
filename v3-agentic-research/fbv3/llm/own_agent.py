@@ -243,7 +243,7 @@ def complete_with_context_recovery(service: ModelService, payload: dict, deadlin
                         usage[key] += rejected_seconds
             return message, finish, usage
         except ModelError as exc:
-            event("chat.refused", status=exc.status)
+            event("chat.refused", status=exc.status, charged=exc.charged)
             if exc.unusable:
                 raise ServiceUnusable(str(exc)) from exc
             if exc.busy and failures < constants.MODEL_RETRIES:

@@ -98,14 +98,14 @@ class AgentPool:
         """Add one answer of a cloud API to the bill of this run."""
         limit = self.cfg.cost_limit
         with self._lock:
-            self.spent += prices.cost(self.cfg.price, usage) if self.cfg.price else 0.0
+            self.spent += prices.cost(self.cfg.price, usage)
             self.input_tokens += usage.get("prompt_tokens") or 0
             self.cached_tokens += usage.get("cached_tokens") or 0
             reached = bool(limit) and self.spent >= limit
             first = reached and not self.agents_over.is_set()
             if first:
                 self._end_agents("the cost limit was reached")
-            detail = {"model": self.cfg.chat.model, "url": self.cfg.chat.base_url, "known": bool(self.cfg.price),
+            detail = {"model": self.cfg.chat.model, "url": self.cfg.chat.base_url,
                       "dollars": round(self.spent, 6), "input_tokens": self.input_tokens, "cached_tokens": self.cached_tokens, "limit": limit, "reached": reached, "prices_of": self.cfg.price_date}
             self.store.record_cost(detail)
         if first:

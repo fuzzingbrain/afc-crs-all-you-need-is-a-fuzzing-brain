@@ -73,7 +73,7 @@ class AgentsConfig:
     chat: ChatModelConfig = field(default_factory=ChatModelConfig)
     codex_daybreak: bool = False
     cost_limit: float = 0  # US dollars; 0: no limit
-    price: dict = field(default_factory=dict)  # of the cloud model, from the price table; empty: unknown
+    price: dict = field(default_factory=dict)  # of the cloud model, from the price table
     price_date: str = ""
     max_agents: int = DEFINED.max_agents["other"]
 

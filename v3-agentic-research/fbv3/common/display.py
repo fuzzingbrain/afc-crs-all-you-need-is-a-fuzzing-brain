@@ -36,8 +36,6 @@ def extra_usage_notice(detail: dict) -> str:
 
 def cost_line(detail: dict) -> str:
     """What a cloud API charged for the run, in one sentence."""
-    if not detail.get("known"):
-        return f"The price of {detail.get('model', 'the model')} is unknown; look up what this run cost at the service"
     limit = f" of at most ${detail['limit']:g}" if detail.get("limit") else ""
     cached = f"; {detail['cached_tokens'] / detail['input_tokens']:.0%} of its input came from the cache" if detail.get("input_tokens") else ""
     return (f"${detail.get('dollars', 0):.2f}{limit} for {detail.get('model', 'the model')}{cached} "

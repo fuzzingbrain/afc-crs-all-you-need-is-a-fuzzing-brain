@@ -19,6 +19,7 @@ from fbv3.llm import cloud, own_agent, prices, routing
 from fbv3.llm.access import API_KEY_ENV
 from fbv3.llm.backend import ModelError
 from fbv3.llm.pool import AgentPool
+from fbv3.llm.refusals import security_refusal
 from fbv3.llm.session import Session, SessionResult
 from fbv3.common.store import Store
 
@@ -27,8 +28,8 @@ PRICES = {
               "cache_creation_input_token_cost": 1.25e-6,
               "output_cost_per_token": 4e-6, "max_input_tokens": 100000, "max_output_tokens": 9000,
               "input_cost_per_token_above_200k_tokens": 2e-6, "input_cost_per_token_above_200k_tokens_batches": 9.0},
-    "claude-x": {"litellm_provider": "anthropic", "input_cost_per_token": 3e-6, "output_cost_per_token": 9e-6},
-    "gpt-free-text": {"litellm_provider": "openai", "mode": "chat"},
+    "claude-x": {"litellm_provider": "anthropic", "input_cost_per_token": 3e-6, "cache_read_input_token_cost": 3e-7, "output_cost_per_token": 9e-6},
+    "gpt-uncached": {"litellm_provider": "openai", "input_cost_per_token": 3e-5, "output_cost_per_token": 2e-4},
 }
 REPORT = ("The public parse API accepts a byte buffer and its explicit length. "
           "The caller owns that buffer for the duration of the call. Success returns a parsed value; "
@@ -75,12 +76,12 @@ def test_another_backend_drops_the_cloud_settings_of_a_saved_run():
 def test_prices_follow_the_provider_the_cache_and_the_tier():
     entry = prices.find(PRICES, "gpt-x", "openai")
     assert entry is PRICES["gpt-x"] and not prices.find(PRICES, "gpt-x", "anthropic")
-    assert not prices.find(PRICES, "gpt-free-text", "openai") and not prices.find(PRICES, "unknown", "openai")
+    assert not prices.find(PRICES, "gpt-uncached", "openai") and not prices.find(PRICES, "unknown", "openai")
     usage = {"prompt_tokens": 1000, "completion_tokens": 100, "cached_tokens": 400, "cache_write_tokens": 500}
     assert prices.cost(entry, usage) == pytest.approx(100e-6 + 40e-6 + 625e-6 + 400e-6)
     assert prices.cost(entry, {"prompt_tokens": 300000}) == pytest.approx(0.6)
-    # Without a price of its own, cached input costs as much as any other.
-    assert prices.cost(PRICES["claude-x"], usage) == pytest.approx(1000 * 3e-6 + 100 * 9e-6)
+    # Without a price of its own, writing to the cache costs as much as any other input.
+    assert prices.cost(PRICES["claude-x"], usage) == pytest.approx(600 * 3e-6 + 400 * 3e-7 + 100 * 9e-6)
 
 
 def test_the_last_prices_serve_when_the_download_fails(tmp_path, monkeypatch):
@@ -135,7 +136,7 @@ def events(provider, tool="", arguments=None, usage=(10, 0, 0)):
 @pytest.fixture(params=["claude", "gpt"])
 def service(monkeypatch, request):
     """Both cloud providers, answering from a script of (status, error) or of events."""
-    script, requests, models = [], [], ["claude-x", "gpt-x", "gpt-free-text"]
+    script, requests, models = [], [], ["claude-x", "gpt-x", "gpt-uncached"]
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, body, kind="application/json"):
@@ -193,9 +194,8 @@ def test_the_check_asks_the_model_nothing_and_refuses_what_cannot_work(service, 
     assert cfg.price is PRICES[service.model]
     if service.name == "gpt":
         assert (cfg.chat.context_tokens, cfg.chat.max_output_tokens) == (100000, 9000)
-        with pytest.raises(ConfigError, match="no price"):
-            check(agents("gpt-free-text", limit=5))
-        assert "price unknown" in check(agents("gpt-free-text"))
+        with pytest.raises(ConfigError, match="no price with prompt caching"):
+            check(agents("gpt-uncached"))
     with pytest.raises(ConfigError, match="similar names: .*" + service.model):
         check(agents(service.model + "x"))
     monkeypatch.setenv(API_KEY_ENV, "wrong")
@@ -233,6 +233,31 @@ def test_a_refused_account_is_not_asked_again(service, status, error):
     with pytest.raises(own_agent.ServiceUnusable) as refused:
         answer(service)
     assert len(service.requests) == 1 and "SECRET" not in str(refused.value)
+
+
+def broken(name):
+    """An answer that breaks off while the model is still thinking."""
+    error = ({"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}} if name == "claude" else
+             {"type": "error", "code": "server_error", "message": "boom", "param": None, "sequence_number": 9})
+    return [*events(name)[:2], error]
+
+
+def test_an_answer_that_breaks_off_is_asked_for_again_but_was_charged(service, capfd):
+    service.script += [broken(service.name)] * 5 + [events(service.name)]
+    assert answer(service)[0]["content"] == "ok" and len(service.requests) == 6
+    seen = [json.loads(line) for line in capfd.readouterr().out.splitlines()]
+    assert [event["charged"] for event in seen if event["type"] == "chat.refused"] == [True] * 5
+    service.script += [(503, {"message": "overloaded"}), events(service.name)]
+    answer(service)
+    assert '"charged": false' in capfd.readouterr().out
+
+
+def test_a_refusal_for_policy_reasons_is_recognised(service):
+    service.script.append((400, {"code": "content_policy_violation", "type": "invalid_request_error", "message": "Rejected by our safety system"}))
+    with pytest.raises(ModelError) as refused:
+        answer(service)
+    if service.name == "gpt":
+        assert security_refusal(str(refused.value), error_channel=True)
 
 
 def test_a_service_that_does_not_answer_ends_the_run_instead_of_trying_another(service, monkeypatch):
@@ -324,10 +349,13 @@ def session(tmp_path, lines, *, code=0, stop=None):
 
 def test_every_answer_is_charged_and_so_is_one_that_was_cut_off(tmp_path):
     usage = {"prompt_tokens": 70, "completion_tokens": 5}
-    ask, delta = {"type": "chat.request", "input_chars": 300}, {"type": "chat.delta", "data": {}}
-    result, charged = session(tmp_path, [ask, delta, {"type": "chat.response", "usage": usage}, ask, {"type": "chat.refused", "status": 429},
+    ask, delta = {"type": "chat.request", "input_chars": 300}, {"type": "chat.delta", "data": {"choices": [{"delta": {"content": "x" * 30}}]}}
+    def broke_off(deltas):
+        return {"prompt_tokens": 100, "completion_tokens": 10 * deltas + constants.UNSEEN_OUTPUT_TOKENS}
+    result, charged = session(tmp_path, [ask, delta, {"type": "chat.response", "usage": usage}, ask, {"type": "chat.refused", "status": 429, "charged": False},
+                                         ask, {"type": "chat.refused", "status": 500, "charged": True},
                                          ask, delta, {"type": "chat.response", "usage": {}}, ask, delta, delta])
-    assert charged == [usage, {"prompt_tokens": 100, "completion_tokens": 1}, {"prompt_tokens": 100, "completion_tokens": 2}]
+    assert charged == [usage, broke_off(0), broke_off(1), broke_off(2)]
 
 
 def test_an_unusable_service_stops_the_session_as_unusable(tmp_path):

@@ -13,11 +13,11 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from fbv3 import cli
+from fbv3.common import constants
 from fbv3.common.config import ConfigError
 from fbv3.llm import access, routing
 from fbv3.common.sandbox import image
 
-LOGIN_CHECK_SECONDS = 60
 PATH_ARGUMENTS = ("source", "src", "before", "after", "prebuilt", "coverage_build", "harness", "output", "run_dir",
                   "patch", "report_path", "corpus")
 
@@ -107,7 +107,7 @@ def import_login(backend: str, *, encoded_stdin: bool = False) -> int:
 
     replace(raw)
     try:
-        result = routing.check(backend, None, LOGIN_CHECK_SECONDS)
+        result = routing.check(backend, None, constants.LOGIN_CHECK_SECONDS)
     except Exception:
         if old is None:
             path.unlink(missing_ok=True)

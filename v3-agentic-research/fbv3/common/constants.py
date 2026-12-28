@@ -18,6 +18,9 @@ RATE_LIMIT_BACKOFF_MAX_S = 3600
 MODEL_RETRIES = 5  # of one request, when a model service is busy or does not answer; the wait starts at 2 s and doubles
 MAX_REFUSALS = 5  # sessions a provider's security check may refuse in one scan before no agent runs any more
 PRICE_TABLE_SECONDS = 30  # download of the model prices
+MODEL_CHECK_SECONDS = 120  # to find out whether a picked model works, before a scan
+LOGIN_CHECK_SECONDS = 60  # to ask one of the CLIs about its login or version
+UNSEEN_OUTPUT_TOKENS = 1000  # charged for thinking that a cloud API did not show before its answer broke off
 
 # -- prompt cache of a paid cloud API ------------------------------------------------------------
 CACHE_LIFE_SECONDS = 240  # a prompt sent again within this time must come from the cache

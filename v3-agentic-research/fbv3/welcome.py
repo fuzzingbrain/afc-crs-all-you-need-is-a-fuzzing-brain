@@ -8,6 +8,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from fbv3.common import constants
+
 LOGO = (
     (202, "███████╗██╗   ██╗███████╗███████╗██╗███╗   ██╗ ██████╗ "),
     (208, "██╔════╝██║   ██║╚══███╔╝╚══███╔╝██║████╗  ██║██╔════╝ "),
@@ -24,7 +26,6 @@ LOGO = (
 )
 GREEN, RED, GREY, BOLD = "32", "31", "90", "1"
 MIN_FREE_GB = 2
-CHECK_SECONDS = 60  # to find out whether a model works
 EXAMPLE = "https://github.com/zserge/jsmn.git"
 MODELS = {"local": "Local model", "claude": "Claude", "codex": "Codex"}
 
@@ -37,7 +38,7 @@ def _models() -> dict[str, tuple[bool, str]]:
 
     def local() -> tuple[bool, str]:
         try:
-            return True, routing.check("local", agents, CHECK_SECONDS).split(";")[0]
+            return True, routing.check("local", agents, constants.LOGIN_CHECK_SECONDS).split(";")[0]
         except OSError:  # nothing answers there
             return False, f"no server at {LOCAL_MODEL_URL}"
         except Exception as exc:  # noqa: BLE001 -- a server that answers but cannot be used says why
@@ -45,7 +46,7 @@ def _models() -> dict[str, tuple[bool, str]]:
 
     def subscription(name: str) -> tuple[bool, str]:
         try:
-            return True, routing.check(name, agents, CHECK_SECONDS).partition(": ")[2].partition(";")[0]
+            return True, routing.check(name, agents, constants.LOGIN_CHECK_SECONDS).partition(": ")[2].partition(";")[0]
         except Exception as exc:  # noqa: BLE001 -- whatever the reason, this one cannot be used now
             return False, "not installed" if "not installed" in str(exc) else "not logged in"
     with ThreadPoolExecutor(1 + len(routing.SUBSCRIPTIONS)) as workers:

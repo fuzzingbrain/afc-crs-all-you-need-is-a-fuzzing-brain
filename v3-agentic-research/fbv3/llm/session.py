@@ -299,8 +299,8 @@ class Session:
                     heard.refused(message)
         proc.wait()
         done.set()
-        if heard.asked and self.on_usage is not None:
-            self.on_usage(heard.asked)  # stopped while it was answering: the service charges for it all the same
+        if heard.asked is not None and self.on_usage is not None:
+            self.on_usage(heard.estimate())  # stopped while it was answering: the service charges for it all the same
         err_t.join(timeout=5)
         self._keep_history(heard.history_id)
         stderr_text = "".join(stderr_tail)

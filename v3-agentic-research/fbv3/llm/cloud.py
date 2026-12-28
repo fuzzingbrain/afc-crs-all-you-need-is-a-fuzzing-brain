@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import copy
 import difflib
+import gc
 import hashlib
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 from dataclasses import dataclass
@@ -23,6 +25,9 @@ from fbv3.llm.access import API_KEY_ENV, api_key, redact
 from fbv3.llm.backend import NO_CREDIT, ModelError, ModelService, OwnAgent, measured
 
 PROGRESS_SECONDS = 10
+CACHE_KEY_LENGTH = 32
+SIMILAR_NAMES, SIMILARITY = 5, 0.3  # suggested for a model that does not exist
+REFUSAL_CODES = ("content_policy_violation", "cyber_policy", "invalid_prompt")
 CACHED = {"type": "ephemeral"}  # Anthropic's mark for the end of a part that is kept for the next request
 
 
@@ -78,12 +83,12 @@ def cached_request(provider: Provider, payload: dict) -> dict:
             system["content"] = [{"type": "text", "text": system["content"], "cache_control": CACHED}]
     else:
         # OpenAI keeps every prompt by itself; the key brings requests that start alike to the same machine.
-        request["prompt_cache_key"] = hashlib.sha256(json.dumps([system, request.get("tools")]).encode()).hexdigest()[:32]
+        request["prompt_cache_key"] = hashlib.sha256(json.dumps([system, request.get("tools")]).encode()).hexdigest()[:CACHE_KEY_LENGTH]
         request.update(store=False, include=["reasoning.encrypted_content"])  # the thinking comes back to be sent again
     return request
 
 
-def _translated(exc: Exception, key: str) -> Exception:
+def _translated(exc: Exception, key: str, answering: bool) -> Exception:
     """LiteLLM's exception as the error the agent loop knows how to handle."""
     import httpx
     import litellm
@@ -96,6 +101,8 @@ def _translated(exc: Exception, key: str) -> Exception:
         return urllib.error.URLError(text)
     if isinstance(exc, litellm.Timeout):
         return TimeoutError(text)
+    if any(isinstance(item, litellm.ContentPolicyViolationError) or getattr(item, "code", None) in REFUSAL_CODES for item in chain):
+        text = "content_policy: " + text  # the library leaves out the provider's own word for a refusal
     status = getattr(exc, "status_code", None)
     if not isinstance(status, int):
         return RuntimeError(text)
@@ -103,7 +110,8 @@ def _translated(exc: Exception, key: str) -> Exception:
             NO_CREDIT if re.search(r"credit balance is too low|exceeded your current quota|insufficient_quota", text) else "")
     after = str((getattr(exc, "litellm_response_headers", None) or {}).get("retry-after") or "")
     return ModelError(status, f"cloud API HTTP {status}: {text}", {"error": {"code": code}} if code else {},
-                      float(after) if after.isdigit() else 0.0)
+                      float(after) if after.isdigit() else 0.0,
+                      charged=answering or any(isinstance(item, litellm.exceptions.MidStreamFallbackError) for item in chain))
 
 
 class CacheWatch:
@@ -140,10 +148,16 @@ class CloudService(ModelService):
         self.model = cfg["model"]
         self.info = {"family": self.provider.name, "reasoning_format": ""}
         self.cache = CacheWatch()
+        self.broke_off = False  # the last answer
 
     def complete(self, payload: dict, timeout: float, on_delta=None, on_progress=None) -> tuple[dict, str, dict]:
         key = api_key()
         litellm = _litellm(self.provider, self.model)
+        if self.broke_off:
+            # The library keeps the broken stream in a reference cycle. Collected later, while the
+            # next request holds the lock of the connections, it would wait for that lock for ever.
+            gc.collect()
+        self.broke_off = True
         started = last_progress = time.monotonic()
         first_token, chunks, pending = None, [], ""
         request = {**cached_request(self.provider, payload), "model": self.provider.route + payload["model"]}
@@ -163,9 +177,10 @@ class CloudService(ModelService):
                     last_progress = now
             answer = litellm.stream_chunk_builder(chunks, messages=payload["messages"])
         except Exception as exc:  # noqa: BLE001 -- every failure of the library is translated
-            raise _translated(exc, key) from None
+            raise _translated(exc, key, bool(chunks)) from None
         if answer is None or not answer.choices[0].finish_reason:
-            raise ModelError(502, "the cloud API ended its answer before it was complete")
+            raise ModelError(502, "the cloud API ended its answer before it was complete", charged=True)
+        self.broke_off = False
         finished = time.monotonic()
         used = answer.usage.model_dump(exclude_none=True)
         details = used.get("prompt_tokens_details") or {}
@@ -181,16 +196,25 @@ class CloudService(ModelService):
         return self.cache.problem()
 
 
-def _models(provider: Provider, model: str, key: str) -> list[str]:
+def _models(provider: Provider, model: str, key: str, timeout: float) -> list[str]:
     """The models this key can use; asking for them costs nothing."""
     _litellm(provider, model)
     from litellm.types.utils import LlmProviders
     from litellm.utils import ProviderConfigManager
     service = ProviderConfigManager.get_provider_model_info(None, LlmProviders(provider.name))
-    try:
-        listed = service.get_models(api_key=key, api_base=provider.base_url)
-    except Exception as exc:  # noqa: BLE001 -- the library raises plain exceptions here
-        raise RuntimeError(f"{provider.base_url} refused the key or did not answer: {redact(str(exc), key)}") from None
+    listed, failed = [], ["no answer in time"]
+
+    def ask() -> None:
+        try:
+            listed.extend(service.get_models(api_key=key, api_base=provider.base_url))
+            failed.clear()
+        except Exception as exc:  # noqa: BLE001 -- the library raises plain exceptions here
+            failed[:] = [redact(str(exc), key)]
+    asking = threading.Thread(target=ask, daemon=True)  # the library takes no time limit for this
+    asking.start()
+    asking.join(timeout)
+    if failed:
+        raise RuntimeError(f"{provider.base_url} refused the key or did not answer: {failed[0]}")
     return sorted(name.removeprefix(provider.name + "/") for name in listed)
 
 
@@ -209,18 +233,19 @@ class Cloud(OwnAgent):
         key = api_key()
         if not key:
             raise ConfigError(f"no key for the cloud API: set the environment variable {API_KEY_ENV}")
-        names = _models(provider, cfg.model, key)
+        names = _models(provider, cfg.model, key, timeout)
         if not any(re.fullmatch(re.escape(cfg.model) + r"(-\d{8})?", name) for name in names):
-            near = difflib.get_close_matches(cfg.model, names, 5, 0.3)
+            near = difflib.get_close_matches(cfg.model, names, SIMILAR_NAMES, SIMILARITY)
             raise ConfigError(f"{provider.base_url} has no model {cfg.model!r}" + (f"; similar names: {', '.join(near)}" if near else ""))
         table, agents.price_date = prices.table()
         agents.price = prices.find(table, cfg.model, provider.name)
+        if not agents.price:
+            raise ConfigError(f"LiteLLM's price table has no price with prompt caching for {cfg.model!r}, so it would cost too much or "
+                              "nobody could say how much")
         for field, name in (("context_tokens", "max_input_tokens"), ("max_output_tokens", "max_output_tokens")):
             if type(agents.price.get(name)) is int and agents.price[name] > 0:
                 setattr(cfg, field, min(getattr(cfg, field), agents.price[name]))
-        if agents.cost_limit and not agents.price:
-            raise ConfigError(f"--cost-limit cannot be kept: LiteLLM's price table has no price for {cfg.model!r}")
-        price = prices.describe(agents.price, agents.price_date) if agents.price else "price unknown"
+        price = prices.describe(agents.price, agents.price_date)
         limit = f"at most ${agents.cost_limit:g} in this run" if agents.cost_limit else "no --cost-limit"
         return f"{cfg.model} at {provider.base_url}; paid by use, with prompt caching: {price}; {limit}"
 

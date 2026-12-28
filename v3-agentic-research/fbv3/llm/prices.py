@@ -40,10 +40,10 @@ def table() -> tuple[dict, str]:
 
 
 def find(prices: dict, model: str, provider: str) -> dict:
-    """The entry of ``model`` at ``provider``; empty when the table has no complete price for it."""
+    """The entry of ``model`` at ``provider``; empty when the table has no complete price for it, or none for cached input."""
     entry = prices.get(model)
     complete = (isinstance(entry, dict) and entry.get("litellm_provider") == provider
-                and all(isinstance(entry.get(key), (int, float)) for key in (INPUT, OUTPUT)))
+                and all(isinstance(entry.get(key), (int, float)) for key in (INPUT, CACHE_READ, OUTPUT)))
     return entry if complete else {}
 
 
@@ -68,5 +68,4 @@ def cost(entry: dict, usage: dict) -> float:
 
 
 def describe(entry: dict, date: str) -> str:
-    cached = f", ${entry[CACHE_READ] * 1e6:g} when it comes from the cache" if isinstance(entry.get(CACHE_READ), (int, float)) else ""
-    return f"${entry[INPUT] * 1e6:g} per million tokens in{cached}, ${entry[OUTPUT] * 1e6:g} out (LiteLLM prices of {date})"
+    return f"${entry[INPUT] * 1e6:g} per million tokens in, ${entry[CACHE_READ] * 1e6:g} when it comes from the cache, ${entry[OUTPUT] * 1e6:g} out (LiteLLM prices of {date})"

@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from fbv3.common import constants
 from fbv3.llm import inference_metrics
 from fbv3.llm.access import API_KEY_ENV, scrubbed_env
 
@@ -22,8 +23,10 @@ NO_CREDIT = "insufficient_quota"
 class ModelError(RuntimeError):
     """A model service refused a request."""
 
-    def __init__(self, status: int, message: str, details: dict | None = None, retry_after: float = 0.0):
+    def __init__(self, status: int, message: str, details: dict | None = None, retry_after: float = 0.0,
+                 charged: bool = False):
         super().__init__(message)
+        self.charged = charged  # it had begun to answer, which costs money all the same
         self.status = status
         self.retry_after = retry_after
         self.details = details or {}
@@ -65,7 +68,8 @@ class Heard:
     auth_error: str = ""
     history_id: str = ""
     hit_max_turns: bool = False
-    asked: dict | None = None  # an estimate of the request that is not answered yet
+    asked: int | None = None  # characters of the request that is not answered yet
+    answered: int = 0  # characters of its answer so far
 
     def refused(self, message: str) -> None:
         self.refusal = self.refusal or message or "Provider returned a refusal."
@@ -74,6 +78,11 @@ class Heard:
     def unusable(self, message: str) -> None:
         self.auth_error = message
         self.stop("auth")
+
+    def estimate(self) -> dict:
+        """What the open request costs when its answer broke off and nobody says what was used."""
+        return {"prompt_tokens": (self.asked or 0) // CHARS_PER_TOKEN,
+                "completion_tokens": self.answered // CHARS_PER_TOKEN + constants.UNSEEN_OUTPUT_TOKENS}
 
     def used(self, usage: dict) -> None:
         total = self.result.usage
@@ -165,19 +174,20 @@ class OwnAgent(ItemEvents):
         elif kind == "chat.unusable":
             heard.unusable(str(event.get("message") or "the model cannot be used"))
         elif kind == "chat.request":
-            heard.asked = {"prompt_tokens": int(event.get("input_chars") or 0) // CHARS_PER_TOKEN, "completion_tokens": 0}
+            heard.asked, heard.answered = int(event.get("input_chars") or 0), 0
         elif kind == "chat.refused":
+            if event.get("charged") and session.on_usage is not None:
+                session.on_usage(heard.estimate())
             heard.asked = None
         elif kind == "chat.delta":
-            if heard.asked:
-                heard.asked["completion_tokens"] += 1
+            heard.answered += _length([choice.get("delta") for choice in (event.get("data") or {}).get("choices") or []])
         elif kind == "chat.response":
             # A completed inference costs time and tokens even when its tool
             # handling or terminal submission later fails.
             inference_metrics.observe(result.usage, event)
             usage = event.get("usage") or {}
             if session.on_usage is not None:
-                session.on_usage(usage if type(usage.get("prompt_tokens")) is int else heard.asked or {})
+                session.on_usage(usage if type(usage.get("prompt_tokens")) is int else heard.estimate())
             heard.asked = None
             heard.used(usage)
         elif kind in ("chat.context", "chat.tool_result"):
@@ -186,6 +196,15 @@ class OwnAgent(ItemEvents):
             result.final_text = f"FBv3 accepted {event.get('tool')}: {event.get('artifact')}"
         else:
             super().hear(session, event, heard)
+
+
+def _length(value) -> int:
+    """Characters of the text in one piece of an answer."""
+    if isinstance(value, dict):
+        return sum(_length(item) for item in value.values())
+    if isinstance(value, list):
+        return sum(_length(item) for item in value)
+    return len(value) if isinstance(value, str) else 0
 
 
 class ModelService:

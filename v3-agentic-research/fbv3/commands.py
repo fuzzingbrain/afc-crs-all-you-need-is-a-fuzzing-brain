@@ -37,7 +37,6 @@ def _effective_engine_resources(info: dict) -> tuple[int, float]:
 def doctor(args) -> int:
     from fbv3.common.config import AgentsConfig, ChatModelConfig, LOCAL_MODEL_URL, local_address
     from fbv3.llm import cloud, routing
-    from fbv3.run import CHECK_SECONDS
     from fbv3.common.sandbox import docker, image
     from fbv3.common.display import console_activity
 
@@ -116,7 +115,7 @@ def doctor(args) -> int:
     named = wanted.split(",") if wanted else []
     for name in named or routing.SUBSCRIPTIONS:
         backend = routing.BACKENDS[name]
-        check(backend.label, lambda name=name: routing.check(name, agents, CHECK_SECONDS), backend.fix, bool(named) and not args.no_agent)
+        check(backend.label, lambda name=name: routing.check(name, agents, constants.MODEL_CHECK_SECONDS), backend.fix, bool(named) and not args.no_agent)
     if not named:
         login_ok = any(c["ok"] for c in checks[-len(routing.SUBSCRIPTIONS):])
         checks.append(dict(name="subscription", ok=login_ok, required=not args.no_agent,

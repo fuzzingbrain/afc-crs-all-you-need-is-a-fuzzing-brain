@@ -7,11 +7,11 @@ import re
 from pathlib import Path
 
 from fbv3.agent.agents import DEFINED
+from fbv3.common import constants
 from fbv3.llm import access
 from fbv3.llm.access import SubscriptionError
 from fbv3.llm.backend import SERVER_SCRIPT, Heard, ItemEvents
 
-STATUS_SECONDS = 60
 DAYBREAK_VERSION = (0, 163, 0)
 
 
@@ -21,7 +21,7 @@ class Codex(ItemEvents):
     fix = "Run `codex login`."
 
     def check(self, agents, timeout: float) -> str:
-        rc, out = access.run_program(["codex", "login", "status"], min(STATUS_SECONDS, timeout))
+        rc, out = access.run_program(["codex", "login", "status"], min(constants.LOGIN_CHECK_SECONDS, timeout))
         if "ChatGPT" not in out:
             raise SubscriptionError(f"codex is not logged in with a ChatGPT plan: {out.strip()[-300:]!r}")
         # Codex sessions do not report it when a plan starts to use bought credits, so say it here.
@@ -59,8 +59,8 @@ class Codex(ItemEvents):
             super().hear(session, event, heard)
 
 
-def check_daybreak(timeout: float = STATUS_SECONDS) -> str:
-    rc, out = access.run_program(["codex", "--version"], min(STATUS_SECONDS, timeout))
+def check_daybreak(timeout: float = constants.LOGIN_CHECK_SECONDS) -> str:
+    rc, out = access.run_program(["codex", "--version"], min(constants.LOGIN_CHECK_SECONDS, timeout))
     match = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", out)
     if rc or not match or tuple(map(int, match.groups())) < DAYBREAK_VERSION:
         raise SubscriptionError("Daybreak requires Codex CLI 0.163.0 or later; update Codex or rebuild the toolbox")
