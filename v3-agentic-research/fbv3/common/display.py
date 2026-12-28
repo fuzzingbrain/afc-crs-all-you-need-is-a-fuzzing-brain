@@ -52,6 +52,9 @@ def refusal_notice(detail: dict) -> str:
     message = re.sub(r"[\x00-\x1f\x7f]", " ", str(detail.get("message") or "The provider declined this security request."))
     count, limit = detail.get("count", 1), detail.get("limit", 0)
     what = f"{detail.get('role', '?')} session" + (f" on {detail['subject']}" if detail.get("subject") else "")
+    if not detail.get("counted", True) and not detail.get("reached"):
+        return (f"SECURITY REFUSAL: {detail.get('backend', '?')} refused the {what}. That crash is left for a person to review; "
+                f"everything else goes on. The provider said: {message}")
     after = ("Every agent was stopped and none will start; fuzzing goes on until the time limit. Crashes found from now on "
              "stay unreviewed; review them later with `fbv3 triage`." if detail.get("reached") else
              f"This work is left out and not sent again; everything else goes on. After {limit} refusals no agent runs any more.")

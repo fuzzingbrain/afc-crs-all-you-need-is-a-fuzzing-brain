@@ -13,7 +13,8 @@ The pool
 
 A session that the provider's security check refuses is never run again: its caller
 leaves that piece of work out and goes on. After ``MAX_REFUSALS`` of them every agent
-stops and no other one starts, while fuzzing goes on.
+stops and no other one starts, while fuzzing goes on. Refusals in triage do not count:
+they only leave that crash for a person to review.
 """
 
 from __future__ import annotations
@@ -112,14 +113,15 @@ class AgentPool:
             self.store.emit("cost_limit_reached", **detail)
             logger.warning("%s", cost_notice(detail))
 
-    def _refused(self, result: SessionResult, subject: str) -> None:
+    def _refused(self, result: SessionResult, subject: str, *, counted: bool = True) -> None:
+        """``counted`` is off for triage: a crash nobody may review says nothing about the other agents' work."""
         with self._lock:
-            self.refusals += 1
+            self.refusals += counted
             reached = self.refusals >= constants.MAX_REFUSALS
             if reached and not self.agents_over.is_set():
                 self._end_agents(f"the provider refused {self.refusals} sessions for security reasons")
             detail = {"backend": result.backend, "role": result.role, "subject": subject, "session_id": result.session_id,
-                      "message": result.error or result.final_text, "count": self.refusals,
+                      "message": result.error or result.final_text, "count": self.refusals, "counted": counted,
                       "limit": constants.MAX_REFUSALS, "reached": reached}
             self.store.record_refusal(detail)
         logger.warning("%s", refusal_notice(detail))
@@ -202,7 +204,7 @@ class AgentPool:
                 self.stopped.set()
                 return last
             if last.status == "content_filtered":
-                self._refused(last, subject)
+                self._refused(last, subject, counted=scope != "triage")
             return last
         if last is None:
             last = (SessionResult("", role, backend, "cancelled", error=f"no session ran ({self.over_reason})")

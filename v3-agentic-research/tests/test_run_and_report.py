@@ -650,11 +650,22 @@ def test_recursion_groups_merge_transitively_in_every_order():
     from itertools import permutations
 
     crashes = [{"id": "a", "cycle": ["a"]}, {"id": "b", "cycle": ["b"]},
-               {"id": "bridge", "cycle": ["a", "b"]}, {"id": "other", "cycle": []}]
+               {"id": "bridge", "cycle": ["a", "b"]}, {"id": "other", "cycle": [], "top_frames": []}]
     for ordering in permutations(crashes):
-        groups = report.merge_recursions(list(ordering))
+        groups = report.group_crashes(list(ordering))
         assert {frozenset(c["id"] for c in g) for g in groups} == {
             frozenset(("a", "b", "bridge")), frozenset(("other",))}
+
+
+def test_one_fault_on_several_lines_of_a_function_is_one_group():
+    def crash(line, *, kind="heap-buffer-overflow", caller="map"):
+        return {"crash_class": kind, "cycle": [], "top_frames": [["convert", "color.c", line], [caller, "color.c", 9]]}
+    first, *same = [crash(line) for line in (2154, 2157, 2168)]
+    others = [crash(2154, kind="segv"), crash(2154, caller="fill")]
+    assert report.group_crashes([first, others[0], *same, others[1]]) == [[first, *same], [others[0]], [others[1]]]
+    lonely = [{"crash_class": "segv", "cycle": [], "top_frames": [["f", "a.c", line]]} for line in (1, 2)]
+    assert len(report.group_crashes(lonely)) == 2  # one frame does not show how the code was reached
+    assert len(report.group_crashes([{"crash_class": "", "cycle": [], "top_frames": []}] * 2)) == 2
 
 
 def test_viewing_a_directory_with_no_run_creates_nothing(tmp_path):

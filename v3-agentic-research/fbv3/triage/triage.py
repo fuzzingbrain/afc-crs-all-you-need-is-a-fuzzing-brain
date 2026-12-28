@@ -994,13 +994,13 @@ def finding_id(harness, signature_short: str) -> str:
 
 
 def finding_queue(store, harness, *, skip_ids=frozenset(), only_id: str = "") -> list[list[dict]]:
-    from fbv3.report.report import merge_recursions
+    from fbv3.report.report import group_crashes
 
     previous = {record["id"]: record for record in store.triages()}
     def identifier(group):
         return finding_id(harness, group[0]["signature_short"])
     crashes = [c for c in store.crashes(harness.name) if c["version"] == harness.used.number]
-    groups = [group for group in merge_recursions(crashes)
+    groups = [group for group in group_crashes(crashes)
               if identifier(group) not in skip_ids and (not only_id or identifier(group) == only_id)]
     return sorted(groups, key=lambda group: finding_priority(previous.get(identifier(group), {}), group))
 

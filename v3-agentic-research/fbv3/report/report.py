@@ -35,35 +35,38 @@ def context_summary(context: dict) -> str:
     return value
 
 
-def merge_recursions(crashes: list[dict]) -> list[list[dict]]:
-    """Group crashes that are one unbounded-recursion defect seen several ways.
+def group_crashes(crashes: list[dict]) -> list[list[dict]]:
+    """Group the crashes that are most likely one defect, so that each defect is reviewed once.
 
-    A stack overflow's top frames are wherever the stack ran out, so the
-    signature splits one recursive scanner into several "distinct" crashes.
-    toml11 gave two: one cycling through skip_array_like, one through
-    skip_inline_table_like and skip_array_like together -- one defect, two
-    signatures. Crashes whose recursion cycles share a function are grouped;
-    everything else stands alone.
+    Two cases. The same fault in the same function, reached through the same callers, on
+    another line: one overrun buffer gave three signatures in one conversion function of
+    Poppler. And recursions whose cycles share a function: the top frames of a stack
+    overflow are wherever the stack ran out, which gave one recursive scanner of toml11
+    several signatures.
     """
     from fbv3.core.fuzz.signature import cycles_overlap, recursion_locations
     located = {id(crash): {**crash, "recursion_locations": sorted(recursion_locations(crash))}
                for crash in crashes if crash.get("cycle")}
+
+    def same(left: dict, right: dict) -> bool:
+        if left.get("cycle") or right.get("cycle"):
+            return bool(left.get("cycle") and right.get("cycle") and cycles_overlap(located[id(left)], located[id(right)]))
+        return len(left["top_frames"]) > 1 and _without_line(left) == _without_line(right)
+
     groups: list[list[dict]] = []
     for c in crashes:
-        cycle = set(c.get("cycle") or [])
-        if not cycle:
-            groups.append([c])
-            continue
-        matches = [i for i, g in enumerate(groups)
-                   if any(other.get("cycle") and cycles_overlap(located[id(c)], located[id(other)]) for other in g)]
+        matches = [i for i, g in enumerate(groups) if any(same(c, other) for other in g)]
         if not matches:
             groups.append([c])
             continue
-        merged = [o for i in matches for o in groups[i]] + [c]
-        groups[matches[0]] = merged
+        groups[matches[0]] = [o for i in matches for o in groups[i]] + [c]
         for i in reversed(matches[1:]):
             del groups[i]
     return groups
+
+
+def _without_line(crash: dict) -> tuple:
+    return crash["crash_class"], tuple((frame[0], frame[1]) for frame in crash["top_frames"])
 
 
 def _bucket(rows: list[dict], key: str) -> dict[str, int]:
@@ -249,9 +252,9 @@ def summarize(store, *, status: str = "", end_reason: str = "", stages: list[str
         },
         # One unbounded recursion can produce several signatures; counting them
         # separately overstates what was found.
-        "distinct_bugs": len(merge_recursions(crashes)),
+        "distinct_bugs": len(group_crashes(crashes)),
         "distinct_signatures": len({c["signature_short"] for c in crashes}),
-        "recursion_groups": [[c["signature_short"] for c in g] for g in merge_recursions(crashes)
+        "crash_groups": [[c["signature_short"] for c in g] for g in group_crashes(crashes)
                              if len(g) > 1],
     }
 
@@ -369,7 +372,7 @@ def render(summary: dict) -> str:
         head = f"\n{s.get('confirmed_bugs', 0)} confirmed bug(s), {s['distinct_bugs']} crash group(s)"
         if s.get("distinct_signatures", 0) > s["distinct_bugs"]:
             head += (f" from {s['distinct_signatures']} signatures "
-                     f"({len(s.get('recursion_groups') or [])} group(s) share a recursion cycle)")
+                     f"({len(s.get('crash_groups') or [])} group(s) are one fault seen several ways)")
         lines.append(head)
         for c in s["crashes"]:
             lines.append(f"  [{c['signature']}] {c['class'] or '?'}  {c['where']}  (via {c['source']})")
@@ -617,7 +620,7 @@ def markdown(store, summary: dict, run_dir: Path) -> str:
     if crashes:
         L.append("## Crashes")
         L.append("")
-        for group in merge_recursions(crashes):
+        for group in group_crashes(crashes):
             c = group[0]
             frames = [_frame(f) for f in _as_list(c.get("top_frames"))]
             named, where_file = vh_where.get(c.get("vh_id") or "", ("", ""))

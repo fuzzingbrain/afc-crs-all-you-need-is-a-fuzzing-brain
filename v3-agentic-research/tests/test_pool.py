@@ -11,6 +11,7 @@ import pytest
 
 from fbv3.common import constants
 from fbv3.common.config import AgentsConfig, RoleConfig
+from fbv3.common.display import refusal_notice
 from fbv3.llm.pool import AgentPool
 from fbv3.llm.session import Conversation, SessionResult
 
@@ -99,8 +100,8 @@ def pool(**cfg_kw) -> tuple[AgentPool, RecordingStore]:
     return p, store
 
 
-def go(p: AgentPool, role="finder", **kw):
-    return p.run(role, scope="directed", system="s", task="t", tools=("exec",), ctx={},
+def go(p: AgentPool, role="finder", scope="directed", **kw):
+    return p.run(role, scope=scope, system="s", task="t", tools=("exec",), ctx={},
                  session_root="/tmp", **kw)
 
 
@@ -132,6 +133,15 @@ def test_a_refused_session_is_not_tried_again_and_the_others_go_on():
     assert {k: store.refusal[k] for k in ("backend", "subject", "count", "reached")} == {
         "backend": "codex", "subject": "parse/f", "count": 1, "reached": False}
     assert not p.over and go(p, role="poc").status == "completed"
+
+
+def test_refusals_in_triage_do_not_end_the_other_agents():
+    p, store = pool()
+    FakeSession.script = {("finder", "codex"): ["content_filtered"]}
+    for _ in range(constants.MAX_REFUSALS + 1):
+        assert go(p, scope="triage", subject="crash-1").status == "content_filtered"
+    assert not p.over and p.refusals == 0 and store.refusal["subject"] == "crash-1" and not store.refusal["reached"]
+    assert "left for a person" in refusal_notice(store.refusal) and " of 5" not in refusal_notice(store.refusal)
 
 
 def test_too_many_refusals_end_the_agents_but_not_the_run():

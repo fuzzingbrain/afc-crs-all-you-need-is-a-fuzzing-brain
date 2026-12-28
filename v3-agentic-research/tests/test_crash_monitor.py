@@ -317,7 +317,7 @@ def test_recursion_groups_keep_same_named_functions_in_separate_modules(tmp_path
     m.handle("global", artifact(tmp_path, "a"), output=trace("json", 10))
     m.handle("global", artifact(tmp_path, "b"), output=trace("xml", 20))
     crashes = store.crashes()
-    assert len(report.merge_recursions(crashes)) == 2
+    assert len(report.group_crashes(crashes)) == 2
     records = [{"recursion_cycle": item["cycle"], "recursion_locations": sorted(recursion_locations(item)),
                 "signatures": [item["signature"]]} for item in crashes]
     assert not triage.same_defect(*records)
@@ -336,8 +336,8 @@ def test_one_unbounded_recursion_is_one_bug_however_many_signatures(tmp_path):
     s = report.summarize(store, elapsed_s=1)
     assert s["distinct_signatures"] == 2
     assert s["distinct_bugs"] == 1  # but one defect
-    assert s["recursion_groups"] == [[a["signature"], b["signature"]]]
-    assert "share a recursion cycle" in report.render(s)
+    assert s["crash_groups"] == [[a["signature"], b["signature"]]]
+    assert "one fault seen several ways" in report.render(s)
 
 
 def test_unrelated_crashes_are_not_merged(tmp_path):
@@ -347,7 +347,7 @@ def test_unrelated_crashes_are_not_merged(tmp_path):
     m.handle("global", artifact(tmp_path, "a"), output=STACK_OVERFLOW_A)
     m.handle("global", artifact(tmp_path, "b"), output=ASAN)  # a heap overflow, no cycle
     s = report.summarize(store, elapsed_s=1)
-    assert s["distinct_bugs"] == 2 and s["recursion_groups"] == []
+    assert s["distinct_bugs"] == 2 and s["crash_groups"] == []
 
 
 def test_a_class_is_read_from_the_summary_line_too():
