@@ -8,7 +8,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --workspace) workspace="${2:?--workspace needs a directory}"; shift 2 ;;
         --instance) instance="${2:?--instance needs a name}"; shift 2 ;;
-        --profile) profile="${2:?--profile needs auto, small, or standard}"; shift 2 ;;
+        --profile) profile="${2:?--profile needs auto, small, standard, or large}"; shift 2 ;;
         *) break ;;
     esac
 done
@@ -20,7 +20,7 @@ fi
 if [[ "$action" == --help || "$action" == -h || "$action" == help ]]; then
     cat <<'HELP'
 FBv3 portable toolbox
-Usage: fbv3.sh [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
+Usage: fbv3.sh [--workspace DIR] [--instance NAME] [--profile auto|small|standard|large] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --language c --time-limit 20m
 C++: --language cpp; Java/JVM: --language jvm
@@ -88,7 +88,7 @@ case "$action" in
     status) exec "${compose[@]}" ps ;;
     logs) shift; exec "${compose[@]}" logs "$@" ;;
 esac
-case "$profile" in auto|small|standard) ;; *) echo "--profile must be auto, small, or standard" >&2; exit 2 ;; esac
+case "$profile" in auto|small|standard|large) ;; *) echo "--profile must be auto, small, standard, or large" >&2; exit 2 ;; esac
 read -r engine_bytes engine_cpus <<< "$(docker info --format '{{.MemTotal}} {{.NCPU}}')"
 if [[ ! "$engine_bytes" =~ ^[0-9]+$ || ! "$engine_cpus" =~ ^[0-9]+$ || "$engine_cpus" -lt 1 ]]; then
     echo "Docker did not report valid memory and CPU capacity." >&2; exit 2
@@ -102,7 +102,14 @@ fi
 reserve_mb=1024
 if (( engine_mb < 4096 )); then reserve_mb=512; fi
 available_mb=$((engine_mb - reserve_mb))
-if [[ "$profile" == small ]]; then default_mb=3072; default_cpus=1; job_mb=1024; else default_mb=8192; default_cpus=2; job_mb=4096; fi
+case "$profile" in
+    small) default_mb=3072; default_cpus=1; job_mb=1024 ;;
+    standard) default_mb=8192; default_cpus=2; job_mb=4096 ;;
+    # Three quarters of the machine, for many LGs at the same time; never less than standard.
+    large) default_mb=$((engine_mb * 3 / 4)); default_cpus=$((engine_cpus * 3 / 4)); job_mb=8192
+        (( default_mb >= 8192 )) || default_mb=8192
+        (( default_cpus >= 2 )) || default_cpus=2 ;;
+esac
 (( default_mb <= available_mb )) || default_mb=$available_mb
 (( default_cpus <= engine_cpus )) || default_cpus=$engine_cpus
 export FBV3_RESOURCE_PROFILE="$profile"

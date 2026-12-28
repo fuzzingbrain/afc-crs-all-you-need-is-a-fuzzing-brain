@@ -18,7 +18,7 @@ if ($action -eq 'model') {
 if ($action -in @('--help', '-h', 'help')) {
     @'
 FBv3 portable toolbox
-Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] [--profile auto|small|standard] COMMAND [ARGS...]
+Usage: fbv3.ps1 [--workspace DIR] [--instance NAME] [--profile auto|small|standard|large] COMMAND [ARGS...]
 
 Start here: setup; login codex (or login claude); doctor; scan SOURCE --language c --time-limit 20m
 C++: --language cpp; Java/JVM: --language jvm
@@ -91,7 +91,7 @@ switch ($action) {
     'status' { Invoke-Compose -Arguments @('ps'); exit 0 }
     'logs' { $remaining.RemoveAt(0); Invoke-Compose -Arguments (@('logs') + $remaining.ToArray()); exit 0 }
 }
-if ($profile -notin @('auto', 'small', 'standard')) { throw '--profile must be auto, small, or standard' }
+if ($profile -notin @('auto', 'small', 'standard', 'large')) { throw '--profile must be auto, small, standard, or large' }
 $capacity = (& docker info --format '{{.MemTotal}} {{.NCPU}}') -split ' '
 if ($LASTEXITCODE -ne 0 -or $capacity.Count -ne 2 -or $capacity[0] -notmatch '^\d+$' -or $capacity[1] -notmatch '^\d+$' -or [int]$capacity[1] -lt 1) { throw 'Docker did not report valid memory and CPU capacity.' }
 $engineMB = [Math]::Floor([double]$capacity[0] / 1048576)
@@ -100,7 +100,16 @@ if ($engineMB -lt 2048) { throw "FBv3 needs at least 2 GiB assigned to Docker; i
 $requestedProfile = $profile
 if ($profile -eq 'auto') { $profile = if ($engineMB -lt 8192 -or $engineCPUs -lt 2) { 'small' } else { 'standard' } }
 $reserveMB = if ($engineMB -lt 4096) { 512 } else { 1024 }
-if ($profile -eq 'small') { $defaultMB = 3072; $defaultCPUs = 1; $jobMB = 1024 } else { $defaultMB = 8192; $defaultCPUs = 2; $jobMB = 4096 }
+switch ($profile) {
+    'small' { $defaultMB = 3072; $defaultCPUs = 1; $jobMB = 1024 }
+    'standard' { $defaultMB = 8192; $defaultCPUs = 2; $jobMB = 4096 }
+    # Three quarters of the machine, for many LGs at the same time; never less than standard.
+    'large' {
+        $defaultMB = [Math]::Max(8192, [Math]::Floor($engineMB * 3 / 4))
+        $defaultCPUs = [Math]::Max(2, [Math]::Floor($engineCPUs * 3 / 4))
+        $jobMB = 8192
+    }
+}
 $defaultMB = [Math]::Min($defaultMB, $engineMB - $reserveMB)
 $defaultCPUs = [Math]::Min($defaultCPUs, $engineCPUs)
 $env:FBV3_RESOURCE_PROFILE = $profile

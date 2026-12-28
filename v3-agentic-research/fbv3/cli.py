@@ -21,7 +21,7 @@ import json
 import sys
 from pathlib import Path
 
-from fbv3.common import settings
+from fbv3.common import resources, settings
 from fbv3.common.config import (
     BACKEND_CHOICES,
     ConfigError,
@@ -189,7 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     p.add_argument("-q", "--quiet", action="store_true", help="warnings and errors only")
-    p.add_argument("--profile", choices=("auto", "standard", "small"), default=None,
+    p.add_argument("--profile", choices=resources.PROFILES, default=None,
                    help="resource profile for this command")
     from fbv3.common.provenance import package_version
     p.add_argument("--version", action="version", version="FBv3 " + package_version("fbv3"))
@@ -208,7 +208,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Accept the shared resource option after an ordinary command as well as
     # before it. Suppress the subparser default so it preserves a global value.
     for command_parser in set(sub.choices.values()):
-        command_parser.add_argument("--profile", choices=("auto", "standard", "small"),
+        command_parser.add_argument("--profile", choices=resources.PROFILES,
                                     default=argparse.SUPPRESS, help="resource profile for this command")
     return p
 

@@ -303,6 +303,24 @@ def test_every_turn_repeats_the_last_one_unchanged_and_asks_for_caching(service,
         assert last["include"] == ["reasoning.encrypted_content"]
 
 
+def test_thinking_is_sent_back_only_in_the_conversation_it_was_written_for(service):
+    tools = lambda name: [{"type": "function", "function": {"name": name, "parameters": {"type": "object", "properties": {}}}}]  # noqa: E731
+    messages = [{"role": "system", "content": "S"}, {"role": "user", "content": "hi"}]
+    def ask(connection, messages, name):
+        service.script.append(events(service.name))
+        messages.append(own_agent.complete_with_context_recovery(
+            connection, {"model": service.model, "messages": messages, "tools": tools(name), "max_tokens": 5000}, time.monotonic() + 500)[0])
+        messages.append({"role": "user", "content": "go on"})
+        return "SIGNED" in json.dumps(service.requests[-1])
+    first = connect(service)
+    assert not ask(first, messages, "a") and ask(first, messages, "a")
+    saved = json.loads(json.dumps(messages))
+    second = connect(service)  # another session goes on with the saved chat
+    assert not ask(second, saved, "b") and ask(second, saved, "b")
+    shorter = [*saved[:2], *saved[4:]]
+    assert not ask(second, shorter, "b") and ask(second, shorter, "b")
+
+
 def test_a_cache_that_does_not_work_stops_the_scan_instead_of_paying_in_full(service, tmp_path, monkeypatch, capfd):
     full = events(service.name, "submit_report", {"report": "Too short."}, usage=(9000, 0, 0))
     with pytest.raises(own_agent.ServiceUnusable, match="prompt caching does not work"):

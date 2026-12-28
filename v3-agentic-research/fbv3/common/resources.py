@@ -7,7 +7,7 @@ import logging
 import subprocess
 from contextlib import contextmanager
 
-PROFILES = ("auto", "standard", "small")
+PROFILES = ("auto", "standard", "small", "large")
 
 
 def automatic() -> str:
@@ -28,7 +28,7 @@ def selected(value: str | None = None) -> str:
     if name == "auto":
         return automatic()
     if name not in PROFILES:
-        raise ConfigError("resource profile must be auto, standard, or small")
+        raise ConfigError("resource profile must be auto, standard, small, or large")
     return name
 
 

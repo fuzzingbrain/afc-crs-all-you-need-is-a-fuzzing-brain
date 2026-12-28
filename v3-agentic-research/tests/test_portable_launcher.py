@@ -96,12 +96,15 @@ elif "exec" in a:
 
 
 @pytest.mark.parametrize("launcher", ["bash", "powershell"])
-@pytest.mark.parametrize("capacity,profile,memory,nested,cpus", [
-    ("2147483648 1", "small", "1536m", "512", "1"),
-    ("4294967296 2", "small", "3072m", "1024", "1"),
-    ("17179869184 8", "standard", "8192m", "4096", "2"),
+@pytest.mark.parametrize("capacity,asked,profile,memory,nested,cpus", [
+    ("2147483648 1", "auto", "small", "1536m", "512", "1"),
+    ("4294967296 2", "auto", "small", "3072m", "1024", "1"),
+    ("17179869184 8", "auto", "standard", "8192m", "4096", "2"),
+    ("68719476736 32", "auto", "standard", "8192m", "4096", "2"),
+    ("68719476736 32", "large", "large", "49152m", "8192", "24"),
+    ("8589934592 2", "large", "large", "7168m", "6656", "2"),
 ])
-def test_launchers_adapt_to_docker_capacity(fake_docker, launcher, capacity, profile, memory, nested, cpus):
+def test_launchers_adapt_to_docker_capacity(fake_docker, launcher, capacity, asked, profile, memory, nested, cpus):
     workspace, commands, env = fake_docker
     executable = bash() if launcher == "bash" else powershell()
     if not executable:
@@ -109,7 +112,7 @@ def test_launchers_adapt_to_docker_capacity(fake_docker, launcher, capacity, pro
     prefix = [executable, str(ROOT / "fbv3.sh")] if launcher == "bash" else [executable, "-NoProfile", "-File", str(ROOT / "fbv3.ps1")]
     env["FBV3_TEST_CAPACITY"] = capacity
     env["FBV3_TEST_RESOURCE_LOG"] = str(workspace / "resources.json")
-    result = subprocess.run([*prefix, "--workspace", str(workspace), "start"], env=env, capture_output=True, text=True, timeout=30)
+    result = subprocess.run([*prefix, "--workspace", str(workspace), "--profile", asked, "start"], env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     actual = json.loads((workspace / "resources.json").read_text())
     assert actual == {"FBV3_RESOURCE_PROFILE": profile, "FBV3_MEMORY": memory, "FBV3_CPUS": cpus,

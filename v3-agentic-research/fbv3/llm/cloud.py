@@ -27,6 +27,7 @@ from fbv3.llm.backend import NO_CREDIT, ModelError, ModelService, OwnAgent, meas
 PROGRESS_SECONDS = 10
 CACHE_KEY_LENGTH = 32
 SIMILAR_NAMES, SIMILARITY = 5, 0.3  # suggested for a model that does not exist
+THINKING = ("thinking_blocks", "reasoning_content", "reasoning_items", "provider_specific_fields")  # parts of an answer
 REFUSAL_CODES = ("content_policy_violation", "cyber_policy", "invalid_prompt")
 CACHED = {"type": "ephemeral"}  # Anthropic's mark for the end of a part that is kept for the next request
 
@@ -149,6 +150,18 @@ class CloudService(ModelService):
         self.info = {"family": self.provider.name, "reasoning_format": ""}
         self.cache = CacheWatch()
         self.broke_off = False  # the last answer
+        self.tools, self.messages = None, []  # of the last request
+
+    def drop_foreign_thinking(self, payload: dict) -> None:
+        """A provider takes thinking back only with the tools and after the messages it was written for.
+
+        In a chat continued by another session, or shortened, the rest of the answers has to do."""
+        messages = payload["messages"]
+        if payload.get("tools") != self.tools or messages[:len(self.messages)] != self.messages:
+            for message in messages:
+                for part in THINKING:
+                    message.pop(part, None)
+        self.tools, self.messages = payload.get("tools"), list(messages)
 
     def complete(self, payload: dict, timeout: float, on_delta=None, on_progress=None) -> tuple[dict, str, dict]:
         key = api_key()
@@ -158,6 +171,7 @@ class CloudService(ModelService):
             # next request holds the lock of the connections, it would wait for that lock for ever.
             gc.collect()
         self.broke_off = True
+        self.drop_foreign_thinking(payload)
         started = last_progress = time.monotonic()
         first_token, chunks, pending = None, [], ""
         request = {**cached_request(self.provider, payload), "model": self.provider.route + payload["model"]}
