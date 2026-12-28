@@ -314,6 +314,39 @@ def test_a_corpus_agent_that_writes_nothing_is_reported(java):
     assert summary["exploration"]["status"] == "completed"
 
 
+def test_directed_mode_runs_breaker_once_the_queue_is_done(java):
+    def sessions(role, subject, out, kw):
+        if role == "finder":
+            save(out / "finder_assessment.json", ASSESSED)
+        if role == "breaker":
+            assert "create_seed" in kw["tools"]
+            run.stop_flag.set()
+            run.fuzzer_ended.set()
+    run = java(sessions, [method("first")], fuzzing=True, breaker=True)
+    run.run()
+    assert [role for role, _ in run.calls] == ["seed", "finder", "breaker"]
+
+
+@pytest.mark.parametrize("flat,turns", [(True, 2), (False, 0)])
+def test_a_long_queue_gives_breaker_a_turn_only_when_coverage_is_flat(java, monkeypatch, flat, turns):
+    def sessions(role, subject, out, kw):
+        if role == "finder":
+            save(out / "finder_assessment.json", ASSESSED)
+    run = java(sessions, [method(f"m{i}", i) for i in range(5)], breaker=True, breaker_finder_interval=2)
+    real = run._measure
+
+    def measure(label):
+        measured = real(label)
+        run.gained_at = time.monotonic() - (1000 if flat else 0)
+        return measured
+    monkeypatch.setattr(run, "_measure", measure)
+    run.run()
+    roles = [role for role, _ in run.calls]
+    assert roles.count("finder") == 5 and roles.count("breaker") == turns
+    if flat:
+        assert roles == ["seed", "finder", "finder", "breaker", "finder", "finder", "breaker", "finder"]
+
+
 def test_medium_mode_runs_only_breaker_after_the_corpus(java):
     prompts = []
     def sessions(role, subject, out, kw):

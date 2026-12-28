@@ -465,8 +465,6 @@ class JavaDirectedRun:
         """One bounded coverage session; its mutators then run beside Jazzer."""
         if not constants.BREAKER or self.breaker_refused or time.monotonic() >= deadline - 15:
             return
-        if not self.ledger and self.cfg.mode != "medium":
-            return
         frontier = rank_frontier(self.measured, self.harness.entries, self.graph)
         self._session("breaker", (BREAKER_TASK if self.ledger else BREAKER_SEED_TASK).format(
             corpus="/ws/fuzz/global/corpus", entries=json.dumps(list(self.harness.entries)),
@@ -552,6 +550,22 @@ class JavaDirectedRun:
             for vid, body in sorted(submitted, key=lambda item: -item[1]["finder_score"]):
                 self._verify(vid, body, function)
             self._condition(self._slice())
+            self._cover_between(index + 1, len(functions))
+
+    def _cover_between(self, analysed: int, queued: int) -> None:
+        """A long queue gives breaker a turn now and then, when coverage has stopped growing."""
+        interval = constants.BREAKER_FINDER_INTERVAL
+        if (not interval or analysed % interval or analysed == queued or not constants.BREAKER or self.breaker_refused
+                or self.left() < constants.BREAKER_SLICE_S + MIN_SESSION_S):
+            return
+        try:
+            self.measured = self._measure("coverage-live")
+        except RuntimeError as exc:
+            self.state["refresh_error"] = str(exc)
+            return
+        if time.monotonic() - self.gained_at >= max(60, constants.COVERAGE_INTERVAL_S):
+            self.store.emit("coverage_interleave", harness=self.name, time_limit_s=constants.BREAKER_SLICE_S, analysed=analysed)
+            self._cover()
 
     def _plateaued(self, stagnant: int) -> bool:
         """Everything reached is analysed and coverage is flat: give the slot to a waiting harness."""
@@ -569,7 +583,8 @@ class JavaDirectedRun:
         self.state["status"] = "running"
         if self.cfg.mode == "directed":
             self._start_analysis()
-        self._cover()
+        if self.ledger or self.cfg.mode == "medium":  # otherwise the methods reached already come first
+            self._cover()
         functions = self._functions()
         known, limit = {f["name"] for f in functions}, constants.MAX_FUNCTIONS or len(functions)
         self.queued = len(functions)
