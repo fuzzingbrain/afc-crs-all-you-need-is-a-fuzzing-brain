@@ -12,6 +12,7 @@ from pathlib import Path
 from fbv3.common import constants, crash_inputs
 from fbv3.core import exploration as exploration_rules
 from fbv3.agent.agents import DEFINED
+from fbv3.agent.prompts import earlier_rounds
 from fbv3.common.time_limit import TimeLimitReached
 from fbv3.common.files import atomic_text
 from fbv3.core.fuzz.corpus import collect_written
@@ -94,7 +95,8 @@ BREAKER_SEED_TASK = """\
 Get fuzzing past the code it is stuck at. Choose one reachable uncovered place of the frontier that does interesting
 work, read its source, its callers and the harness, and establish which public input reaches it. Check a candidate
 with jvm_probe, which measures the methods and branches it executes. Hand in every input that gets further than the
-corpus with create_seed as soon as you have it, then improve it. Do not look for bugs. Finish with submit_report.
+corpus with create_seed as soon as you have it, then improve it. Do not look for bugs. Finish with submit_report, whose last
+lines name the target you chose, the condition in front of it, and whether it was reached, for the next session.
 Corpus: {corpus}. Entry functions: {entries}.
 Frontier: {frontier}
 {harness}"""
@@ -205,6 +207,8 @@ class JavaDirectedRun:
         self.handoff: dict = {}
         self.refused: set[str] = set()  # hypotheses the provider refused: left out, never asked again
         self.breaker_refused = False
+        self.breaker_reports: list[str] = []  # one per round, for the rounds after it
+        self.growth, self.measured_at = exploration_rules.GrowthWatch(), 0.0
         self.ledger = self.worker = self.graph = self.runtime = self.monitor = None
         self.ctx: dict = {}
 
@@ -313,6 +317,8 @@ class JavaDirectedRun:
         if now["functions_covered"] > self.current.get("functions_covered", 0) or not self.current:
             self.gained_at = time.monotonic()
         self.current = now
+        self.measured_at = time.monotonic()
+        self.growth.measured(now["branches_covered"], self.measured_at)
         self.first = self.first or dict(now)
         self.store.add_coverage(self.name, round(time.monotonic() - self.started, 1),
                                 functions_covered=now["functions_covered"], corpus=self._corpus())
@@ -466,10 +472,17 @@ class JavaDirectedRun:
         if not constants.BREAKER or self.breaker_refused or time.monotonic() >= deadline - 15:
             return
         frontier = rank_frontier(self.measured, self.harness.entries, self.graph)
-        self._session("breaker", (BREAKER_TASK if self.ledger else BREAKER_SEED_TASK).format(
+        task = (BREAKER_TASK if self.ledger else BREAKER_SEED_TASK).format(
             corpus="/ws/fuzz/global/corpus", entries=json.dumps(list(self.harness.entries)),
-            frontier=json.dumps(frontier[:100]), harness=self._harness_text()),
-            "coverage", deadline=deadline)
+            frontier=json.dumps(frontier[:100]), harness=self._harness_text()) + earlier_rounds(self.breaker_reports)
+        try:
+            result = self._session("breaker", task, "coverage", deadline=deadline)
+        except _SessionFailure as exc:
+            if exc.result.session_id:
+                self.breaker_reports.append(f"no report; the session ended as {exc.result.status}")
+            raise
+        saved = result.out_dir / "report.md"
+        self.breaker_reports.append(saved.read_text().strip() if saved.is_file() else "no report")
 
     def _condition(self, deadline: float) -> bool:
         from fbv3.core.conditions import ConditionQueue, task_prompt
@@ -506,6 +519,8 @@ class JavaDirectedRun:
             if self.stop_flag.is_set():
                 raise
             self.state["context_session_error"] = str(exc)
+        finally:
+            self.growth.restart(time.monotonic())
         self._save()
 
     # -- exploration --------------------------------------------------------------------------------
@@ -550,21 +565,20 @@ class JavaDirectedRun:
             for vid, body in sorted(submitted, key=lambda item: -item[1]["finder_score"]):
                 self._verify(vid, body, function)
             self._condition(self._slice())
-            self._cover_between(index + 1, len(functions))
+            if time.monotonic() - self.measured_at >= constants.COVERAGE_INTERVAL_S and self._refresh():
+                self._cover_if_stalled()
 
-    def _cover_between(self, analysed: int, queued: int) -> None:
-        """A long queue gives breaker a turn now and then, when coverage has stopped growing."""
-        interval = constants.BREAKER_FINDER_INTERVAL
-        if (not interval or analysed % interval or analysed == queued or not constants.BREAKER or self.breaker_refused
-                or self.left() < constants.BREAKER_SLICE_S + MIN_SESSION_S):
-            return
+    def _refresh(self) -> bool:
         try:
             self.measured = self._measure("coverage-live")
         except RuntimeError as exc:
             self.state["refresh_error"] = str(exc)
-            return
-        if time.monotonic() - self.gained_at >= max(60, constants.COVERAGE_INTERVAL_S):
-            self.store.emit("coverage_interleave", harness=self.name, time_limit_s=constants.BREAKER_SLICE_S, analysed=analysed)
+            return False
+        return True
+
+    def _cover_if_stalled(self) -> None:
+        """Breaker gets a turn when fuzzing alone gets no further."""
+        if self.growth.stalled() and constants.BREAKER and not self.breaker_refused and self.left() >= MIN_SESSION_S:
             self._cover()
 
     def _plateaued(self, stagnant: int) -> bool:
@@ -583,24 +597,20 @@ class JavaDirectedRun:
         self.state["status"] = "running"
         if self.cfg.mode == "directed":
             self._start_analysis()
-        if self.ledger or self.cfg.mode == "medium":  # otherwise the methods reached already come first
+        if self.ledger:  # otherwise the methods reached already come first
             self._cover()
         functions = self._functions()
         known, limit = {f["name"] for f in functions}, constants.MAX_FUNCTIONS or len(functions)
         self.queued = len(functions)
         self._analyse([f for f in functions if f["name"] not in self.reused][:limit])
         # The queue came from one measurement. Keep measuring while Jazzer runs: newly
-        # reached methods join it, and when nothing new appears the coverage sessions
-        # retry after the shared back-off.
-        stagnant, guided = 0, float("-inf")
+        # reached methods join it, and when fuzzing gets no further, breaker has a turn.
+        stagnant = 0
         while self.left() > 0 and self.fuzzing.is_alive() and not self.pool.agents_over.is_set():
             if self.stop_flag.wait(min(constants.COVERAGE_INTERVAL_S, max(0.0, self.left()))) or self.left() < 15:
                 break
             gained_at = self.gained_at
-            try:
-                self.measured = self._measure("coverage-live")
-            except RuntimeError as exc:
-                self.state["refresh_error"] = str(exc)
+            if not self._refresh():
                 continue
             fresh = [f for f in self._functions() if f["name"] not in known]
             if fresh:
@@ -613,10 +623,7 @@ class JavaDirectedRun:
             stagnant = 0 if self.cfg.mode == "medium" and self.gained_at != gained_at else stagnant + 1
             if self._plateaued(stagnant):
                 break
-            pause = exploration_rules.breaker_pause(stagnant, constants.BREAKER_STAGNANT_ROUNDS, constants.COVERAGE_INTERVAL_S)
-            if time.monotonic() - guided >= pause:
-                guided = time.monotonic()
-                self._cover()
+            self._cover_if_stalled()
 
     def _start_analysis(self) -> None:
         for vh in self.store.vhs(self.name):  # leads an earlier run left unfinished
@@ -691,6 +698,7 @@ class JavaDirectedRun:
                     except RuntimeError as exc:
                         self.state["refresh_error"] = str(exc)
             self.monitor.start()
+            self.growth.restart(time.monotonic())
             self.fuzzing = threading.Thread(target=self._fuzz, daemon=True, name="jazzer-" + self.name)
             self.fuzzing.start()
             if self.worker:

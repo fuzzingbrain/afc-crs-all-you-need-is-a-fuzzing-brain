@@ -1,7 +1,8 @@
 import pytest
 
+from fbv3.common import constants
 from fbv3.core import exploration
-from fbv3.core.exploration import Plateau, breaker_pause, plateaued, share_seconds
+from fbv3.core.exploration import GrowthWatch, Plateau, plateaued, share_seconds
 
 IDLE = Plateau(breaker_no_progress=2, flat_seconds=900, measurement_age_seconds=10,
                measurement_complete=True, analysed_all=True, work_pending=False)
@@ -29,11 +30,34 @@ def test_a_disabled_rule_never_hands_off(rules):
     assert not plateaued(IDLE, **{**RULES, **rules})
 
 
-def test_the_breaker_rests_longer_after_each_failure_but_never_stops():
-    assert breaker_pause(0, 2, 180) == breaker_pause(1, 2, 180) == 0
-    assert [breaker_pause(n, 2, 180) for n in (2, 3, 4)] == [180, 360, 540]
-    assert breaker_pause(500, 2, 180) == 1800
-    assert breaker_pause(5, 0, 180) == 0
+def watched(*branches, step=180):
+    watch = GrowthWatch()
+    for number, covered in enumerate(branches):
+        watch.measured(covered, number * step)
+    return watch
+
+
+def test_breaker_is_worth_it_only_when_fuzzing_alone_gets_no_further():
+    assert constants.BREAKER_STALL_SECONDS == 5 * 180
+    assert not watched().stalled() and not watched(1000).stalled()
+    assert not watched(*[1000] * 5).stalled()  # 12 minutes
+    assert watched(*[1000] * 6).stalled()  # 15 minutes
+    assert watched(1000, 1002, 1004, 1006, 1008, 1009).stalled()  # less than 1%
+    assert not watched(1000, 1002, 1004, 1006, 1008, 1010).stalled()
+    assert watched(0, 0, 0, 0, 0, 0).stalled()
+    assert watched(100, 1000, 1000, 1000, 1000, 1000, 1000).stalled()  # only the last 15 minutes count
+    assert not watched(1000, 1000, 1000, 1000, 1000, 1000, 1100).stalled()
+
+
+def test_after_a_round_of_breaker_fuzzing_gets_the_whole_time_again():
+    watch = watched(*[1000] * 6)
+    watch.restart(1000)
+    assert not watch.stalled()
+    for when in (1180, 1360, 1540, 1720):
+        watch.measured(1000, when)
+        assert not watch.stalled()
+    watch.measured(1000, 1900)
+    assert watch.stalled()
 
 
 def test_the_next_lg_gets_an_equal_share_of_the_time_left_up_to_its_ceiling():

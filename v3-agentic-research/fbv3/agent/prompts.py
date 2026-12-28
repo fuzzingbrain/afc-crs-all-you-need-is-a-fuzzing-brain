@@ -14,6 +14,7 @@ Every role finishes through a submit tool; prose answers are not read.
 
 from __future__ import annotations
 
+from fbv3.common import constants
 
 
 # region 01  公共模板与辅助函数 ────────────────────────────────────────
@@ -272,7 +273,10 @@ How to work (one focused push per session):
    session cut off having seeded nothing has given the fuzzer nothing,
    however far its analysis got.
 
-When done, say FRONTIER PUSHED."""
+When done, end with three short lines for the next session on this harness:
+TARGET: the function and file:line you chose
+GATE: the condition in front of it
+RESULT: reached, closer than before, or not reached, and why"""
 
 BREAKER_TASK = """\
 ## Harness: {harness}
@@ -280,8 +284,17 @@ Target functions: {targets}
 
 {description}
 
-The fuzzer has been running for a while. Start with `coverage_frontier`, pick a
+The fuzzer has been running for a while and hardly gets further on its own. Start with `coverage_frontier`, pick a
 deep uncovered target, and craft a seed that reaches it."""
+
+
+def earlier_rounds(reports: list[str]) -> str:
+    """What breaker already tried on this harness, so that it does not run into the same wall again."""
+    if not reports:
+        return ""
+    shown = reports[-constants.BREAKER_ROUNDS_SHOWN:]
+    return ("\n\nEarlier sessions on this harness, the latest last. Choose another target, unless you can name what they missed:\n"
+            + "\n".join(f"- {report[-constants.BREAKER_REPORT_CHARS:]}" for report in shown))
 
 
 # ── FINDER ────────────────────────────────────

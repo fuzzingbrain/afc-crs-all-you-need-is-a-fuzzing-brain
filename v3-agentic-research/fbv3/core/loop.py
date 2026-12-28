@@ -190,13 +190,14 @@ class DirectedRun:
         from fbv3.core.coverage_compare import Breakthroughs
         self.breakthroughs = Breakthroughs(self.ws, self.harness.name, self.store)
         self._breaker_no_progress = 0
-        self._last_push_at = float("-inf")
         self._breaker_runs = 0
         self._refused: set[str] = set()  # functions and hypotheses the provider refused: left out, never asked again
         self._breaker_refused = False
         self._pending_coverage_push: tuple[str, tuple, float] | None = None
         self._last_coverage_gain = now
-        self._last_breaker_analysed = 0
+        self._growth = exploration.GrowthWatch()
+        self._breaker_running = False
+        self._breaker_reports: list[str] = []  # one per round, for the rounds after it
         self._reserve_successor = reserve_successor
         self._handoff: dict = {}
         self._seed_thread = None
@@ -297,7 +298,7 @@ class DirectedRun:
         normal = min(self._bar(r) for r in ("finder", "verifier", "poc", "fp_seed"))
         if self._condition_pending() and not self._bugq.has_priority_before(PRIO_NEW_FINDER):
             return min(normal, BAR_FLOOR + self._context_replay_reserve())
-        if ((self._context_first_pass_pending() or constants.BREAKER_FINDER_INTERVAL and self._context_repair_pending())
+        if ((self._context_first_pass_pending() or self._context_repair_pending())
                 and (self._analysed_fns or self._previously_analysed_fns)
                 and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
             return min(normal, BAR_FLOOR + self._context_replay_reserve())
@@ -557,6 +558,7 @@ class DirectedRun:
             self.breakthroughs.observe(rows)
             self._coverage_state, self._fn_rows = state, rows
             self._coverage_best = coverage.exploration_union(self._coverage_best, state)
+            self._growth.measured(sum(row[4] for row in self._coverage_best), time.monotonic())
             self._index_function_keys()
         return gained
 
@@ -739,8 +741,7 @@ class DirectedRun:
                      "disabled" if not constants.BREAKER else
                      "no_coverage" if self.index_source != "coverage" else
                      "measuring" if self._pending_coverage_push is not None else
-                     "paused" if constants.BREAKER_STAGNANT_ROUNDS and
-                         self._breaker_no_progress >= constants.BREAKER_STAGNANT_ROUNDS and repair is None else "ready")
+                     "breaker" if self._breaker_running else "ready")
             return {"mode": self.cfg.mode, "coverage_agent": state,
                     "remaining_time": self._remaining_time_only, "coverage_pushes": self._breaker_runs,
                     "stagnant_rounds": self._breaker_no_progress,
@@ -1133,6 +1134,16 @@ class DirectedRun:
         self.store.update_vh(vh_id, fp_seed_session=res.session_id)
         self._record_seeds(res, "fp_seed")
 
+    def _breaker_turn(self, *args) -> None:
+        """One round of breaker; afterwards fuzzing gets the time to use its inputs."""
+        self._breaker_running = True
+        try:
+            self._breaker(*args)
+        finally:
+            with self._lock:
+                self._growth.restart(time.monotonic())
+            self._breaker_running = False
+
     def _breaker(self, time_limit: float | None = None) -> None:
         if self._left() < (BAR_FLOOR if time_limit is not None else self._bar("breaker")):
             return
@@ -1169,6 +1180,7 @@ class DirectedRun:
                 return
         system, task = self._prompt("breaker", harness=self.harness.name, targets=self._targets_str(),
                                     description=self.harness.description or "(no description given)")
+        task += prompts.earlier_rounds(self._breaker_reports)
         context_before = self._context_guidance.store.summary() if self._context_guidance else None
         repair = None
         if context_before is not None:
@@ -1193,6 +1205,8 @@ class DirectedRun:
         if time_limit is not None:
             task += f"\nThis coverage pass has at most {int(time_limit)} seconds. Choose one reachable frontier and submit useful seeds promptly."
         res = self._session("breaker", system=system, task=task, subject="breaker", time_limit=time_limit)
+        if res.session_id:
+            self._breaker_reports.append(res.final_text.strip() or f"no report; the session ended as {res.status}")
         count = self._record_seeds(res, "breaker")
         self.breakthroughs.submitted(res.session_id, started, count)
         self._harvest_crashes(res)
@@ -1245,7 +1259,6 @@ class DirectedRun:
             if self._coverage_state == after:
                 self._breaker_no_progress = 0 if gained else self._breaker_no_progress + 1
             stagnant = self._breaker_no_progress
-            self._last_push_at = time.monotonic()
         self.breakthroughs.measured(session_id, before, after, gained)
         self.store.emit("coverage_push", harness=self.harness.name, session=session_id,
                         gained=gained, new_functions=added, stagnant_rounds=stagnant)
@@ -1295,42 +1308,25 @@ class DirectedRun:
                     self.harness.name, self._handoff["flat_seconds"])
         return True
 
-    def _frontier_ready(self) -> bool:
-        if self._breaker_refused:
-            return False
-        repair = self._context_repair_pending()
-        condition = self._condition_pending()
+    def _breaker_ready(self) -> bool:
+        """Fuzzing alone gets no further, or the context guidance has work for breaker."""
         with self._lock:
-            if self._pending_coverage_push is not None:
+            if self._breaker_refused or self._pending_coverage_push is not None:
                 return False
-            if repair is not None or condition:
-                return True
-            pause = exploration.breaker_pause(self._breaker_no_progress, constants.BREAKER_STAGNANT_ROUNDS,
-                                              constants.COVERAGE_INTERVAL_S)
-            return time.monotonic() - self._last_push_at >= pause
+            stalled = self._growth.stalled()
+        return stalled or self._context_turn_ready()
 
-    def _periodic_frontier_ready(self) -> bool:
-        """Give stalled coverage a bounded turn after useful code analysis."""
-        interval = constants.BREAKER_FINDER_INTERVAL
-        allowance = self._frontier_allowance()
+    def _context_turn_ready(self) -> bool:
+        """A bounded turn for the context guidance, after useful code analysis."""
+        if self._frontier_allowance() < BAR_FLOOR or self._bugq.has_priority_before(PRIO_NEW_FINDER):
+            return False
+        if self._condition_pending():
+            return True
         with self._lock:
-            analysed = len(self._analysed_fns) - self._last_breaker_analysed
             has_analysis = bool(self._analysed_fns or self._previously_analysed_fns)
-            plateau = time.monotonic() - self._last_coverage_gain
-        if (self._condition_pending() and allowance >= BAR_FLOOR
-                and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
-            return True
-        if (self._context_first_pass_pending() and has_analysis
-                and allowance >= BAR_FLOOR and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
-            return True
-        if (interval and self._context_repair_pending() and has_analysis
-                and allowance >= BAR_FLOOR and self._left() >= allowance + self._context_replay_reserve()
-                and not self._bugq.has_priority_before(PRIO_NEW_FINDER)):
-            return True
-        return bool(interval and allowance >= BAR_FLOOR and analysed >= interval
-                    and plateau >= max(60, constants.COVERAGE_INTERVAL_S)
-                    and not self._bugq.has_priority_before(PRIO_NEW_FINDER)
-                    and self._left() >= allowance + self._bar("finder"))
+        return has_analysis and (self._context_first_pass_pending() or (
+            self._context_repair_pending() is not None
+            and self._left() >= self._frontier_allowance() + self._context_replay_reserve()))
 
     def _frontier_allowance(self) -> float:
         allowance = min(constants.BREAKER_SLICE_S, self._session_seconds("breaker"))
@@ -1356,9 +1352,8 @@ class DirectedRun:
     def _schedule(self) -> None:
         """One pool, two lanes. The bug lane drains the priority queue under a
         per-role cap, so verify and PoC never starve behind a crowd of finders
-        (and the reverse). An idle bug lane permits a normal coverage pass.
-        A long finder queue permits a shorter pass only after useful analysis
-        and a measured plateau; verification and PoC retain priority."""
+        (and the reverse). Breaker has a lane of its own and starts when fuzzing
+        alone gets no further, whatever the bug lane is doing."""
         slots = {role: DEFINED.agents[role].parallel for role in ("finder", "verifier", "poc", "fp_seed")}
         sem = {r: threading.Semaphore(n) for r, n in slots.items()}
         role_of = {self._finder: "finder", self._verify: "verifier", self._poc: "poc",
@@ -1374,10 +1369,13 @@ class DirectedRun:
         refresh = threading.Thread(target=self._coverage_refresh, daemon=True,
                                    name=f"cov-{self.harness.name}")
         refresh.start()
-        rounds: int = 0
         inflight: set[Future] = set()
         breaker_futures: set[Future] = set()
         inflight_roles: dict[Future, str] = {}
+
+        def breaker_ready() -> bool:
+            return self._breaker_ready() and (self._growth.stalled() or not any(
+                not f.done() and role in ("verifier", "poc") for f, role in inflight_roles.items()))
 
         def done(fut: Future) -> None:
             if not fut.cancelled() and fut.exception() is not None:
@@ -1393,27 +1391,17 @@ class DirectedRun:
                     not f.done() and f not in breaker_futures for f in inflight)
                 if bug_lane_idle and not any(not f.done() for f in inflight) and self._try_handoff():
                     break
-                periodic = bool(breaker_slots and self._frontier_ready() and not bug_lane_idle
-                    and not any(not f.done() and role in ("verifier", "poc") for f, role in inflight_roles.items())
-                    and self._periodic_frontier_ready())
-                if breaker_slots and self._frontier_ready() and (bug_lane_idle or periodic) and sum(not f.done() for f in inflight) < capacity and (
-                        constants.BREAKER_MAX_ROUNDS == 0 or rounds < constants.BREAKER_MAX_ROUNDS):
+                if breaker_slots and sum(not f.done() for f in inflight) < capacity and breaker_ready():
                     if breaker_sem.acquire(blocking=False):
-                        bounded = periodic or self._context_repair_pending() is not None or self._condition_pending()
-                        allowance = self._frontier_allowance() if bounded else 0
-                        if (bounded and allowance >= BAR_FLOOR) or (not bounded and self._enough_time("breaker")):
-                            args = (allowance,) if bounded else ()
+                        bounded = self._context_turn_ready()
+                        if bounded or self._enough_time("breaker"):
+                            args = (self._frontier_allowance(),) if bounded else ()
                             with self._lock:
-                                self._last_breaker_analysed = len(self._analysed_fns)
                                 self._context_bootstrapped = True
-                            if periodic:
-                                self.store.emit("coverage_interleave", harness=self.harness.name, time_limit_s=args[0],
-                                                analysed=self._last_breaker_analysed)
-                            fut = pool.submit(self._run_slot, self._breaker, args, breaker_sem.release)
+                            fut = pool.submit(self._run_slot, self._breaker_turn, args, breaker_sem.release)
                             fut.add_done_callback(done)
                             inflight.add(fut)
                             breaker_futures.add(fut)
-                            rounds += 1
                         else:
                             breaker_sem.release()
                 progressed, deferred = False, []
@@ -1424,11 +1412,7 @@ class DirectedRun:
                     # before this dispatch loop checks capacity again. Return
                     # to the lane policy before starting another finder, so
                     # an eligible context repair/coverage pass is not skipped.
-                    if (progressed and breaker_slots and self._frontier_ready()
-                            and (constants.BREAKER_MAX_ROUNDS == 0 or rounds < constants.BREAKER_MAX_ROUNDS)
-                            and not any(not f.done() and role in ("verifier", "poc")
-                                        for f, role in inflight_roles.items())
-                            and self._periodic_frontier_ready()):
+                    if progressed and breaker_slots and breaker_ready():
                         break
                     try:
                         item = self._bugq.get_nowait()
@@ -1515,6 +1499,8 @@ class DirectedRun:
             # and AFL++ imports the numbered peer queue. Keep the engine busy
             # while model sessions prepare additional inputs or rank functions.
             self._last_coverage_gain = time.monotonic()
+            with self._lock:
+                self._growth.restart(time.monotonic())
             self._start_global_fuzzer()
             if not self._wait_for_fuzzing():
                 summary["stage_incomplete_reason"] = "the time for this harness ended before fuzzer initialization"

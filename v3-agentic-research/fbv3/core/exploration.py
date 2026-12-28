@@ -2,7 +2,7 @@
 
 Every language runs its own exploration loop with its own tools (LLVM or
 JaCoCo coverage, libFuzzer or Jazzer, ...). What must not differ is when a harness
-may give up its slot, how long the breaker rests between failed attempts, and
+may give up its slot, when breaker starts, and
 how the shared time is divided. Those rules live here and take plain numbers,
 so no loop can drift from them. A new language provides a worker that follows
 ``LgWorker`` and calls these functions; the scheduler in ``run.py`` is unchanged.
@@ -16,7 +16,6 @@ from typing import Protocol
 from fbv3.llm.routing import LOCAL_MODEL
 from fbv3.common import constants
 
-MAX_BREAKER_PAUSE_FACTOR = 10
 MIN_SESSION_SECONDS = 40.0  # below this a session cannot reach its first submit
 
 
@@ -41,15 +40,27 @@ class Plateau:
     work_pending: bool  # a hypothesis, PoC, repair, seed or measurement is still in flight
 
 
-def breaker_pause(no_progress: int, rounds: int, interval_s: float) -> float:
-    """Seconds the breaker rests before its next attempt.
+class GrowthWatch:
+    """Tells when fuzzing alone no longer gets further, which is when breaker is worth its price."""
 
-    The breaker never stops. Below ``rounds`` failures it retries at once; past
-    that it backs off linearly, up to ten measurement intervals.
-    """
-    if not rounds or no_progress < rounds:
-        return 0.0
-    return interval_s * min(no_progress - rounds + 1, MAX_BREAKER_PAUSE_FACTOR)
+    def __init__(self):
+        self._samples: list[tuple[float, int]] = []  # (when, covered branches)
+
+    def measured(self, branches: int, now: float) -> None:
+        self._samples.append((now, branches))
+        old = [when for when, _ in self._samples if now - when >= constants.BREAKER_STALL_SECONDS]
+        self._samples = [sample for sample in self._samples if not old or sample[0] >= old[-1]]
+
+    def restart(self, now: float) -> None:
+        """Fuzzing gets the whole time again, from what is covered now."""
+        self._samples = [(now, branches) for _, branches in self._samples[-1:]]
+
+    def stalled(self) -> bool:
+        if not self._samples:
+            return False
+        (start, before), (end, after) = self._samples[0], self._samples[-1]
+        return (end - start >= constants.BREAKER_STALL_SECONDS
+                and (after == before or after - before < before * constants.BREAKER_STALL_GROWTH))
 
 
 def plateaued(state: Plateau, *, rounds: int, stagnation_s: float, interval_s: float) -> bool:

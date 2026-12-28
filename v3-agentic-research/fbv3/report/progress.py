@@ -139,8 +139,6 @@ def _event_text(item: dict) -> str:
         return f"{item.get('harness', '')}: retained measured coverage from the previous run"
     if kind == "corpus_schedule_continued":
         return f"{item.get('harness', '')}: retained replay order for {item.get('inputs', 0)} inputs"
-    if kind == "coverage_interleave":
-        return f"{item.get('harness', '')}: coverage agent time limit {int(item.get('time_limit_s', 0))}s"
     if kind == "context_generation":
         return (f"{item.get('harness', '')}: saved {item.get('contexts_added', 0)} context(s), "
                 f"{item.get('mutators_added', 0)} runtime mutator(s), "
@@ -413,10 +411,10 @@ def exploration_text(target: dict) -> str:
     work = target.get("exploration") or {}
     state = work.get("coverage_agent")
     labels = {"preparing": "Preparing the corpus, coverage index, and fuzzers",
-              "ready": ("Fuzzers run while breaker opens new code" if work.get("mode") == "medium" else
+              "breaker": "Fuzzers run while breaker opens new code",
+              "ready": ("Fuzzers running; breaker starts when coverage stops growing" if work.get("mode") == "medium" else
                         "Fuzzers run while reachable code is analysed"),
               "measuring": "Fuzzers running; measuring the coverage exploration result",
-              "paused": "Fuzzers running; coverage exploration is backing off before its next attempt",
               "disabled": "Fuzzers running; coverage exploration disabled",
               "no_coverage": "Waiting for measured code coverage",
               "fuzz_only": "Fuzzers running" + (" with the remaining time" if work.get("remaining_time") else ""),
@@ -424,14 +422,14 @@ def exploration_text(target: dict) -> str:
     label = labels.get(state, "")
     if label and work.get("coverage_pushes"):
         label += f" · {work['coverage_pushes']} coverage pass(es)"
-    if state == "paused":
-        label += f" · {work.get('stagnant_rounds', 0)} without new coverage"
+    if label and work.get("stagnant_rounds"):
+        label += f" · {work['stagnant_rounds']} without new coverage"
     context = target.get("context_guidance") or {}
     if label and context.get("mutators"):
         label += f" · {context.get('attempts', 0)} mutation trials, {context.get('gains', 0)} measured gains"
         if paused := (context.get("mutator_states") or {}).get("paused"):
             label += f" · {paused} mutator(s) paused"
-        if state in ("ready", "measuring", "paused") and work.get("context_repair_pending"):
+        if state in ("ready", "measuring", "breaker") and work.get("context_repair_pending"):
             label += " · mutator repair pending"
     replay = work.get("corpus_replay") or {}
     if label and type(replay.get("selected")) is int and type(replay.get("available")) is int:

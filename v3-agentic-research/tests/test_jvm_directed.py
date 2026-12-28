@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from flow_helpers import fixed
+from fbv3.common import constants
 from fbv3.common.config import Task
 from fbv3.harness.model import Harness, LogicGroup
 from fbv3.core.jvm import directed
@@ -314,37 +315,27 @@ def test_a_corpus_agent_that_writes_nothing_is_reported(java):
     assert summary["exploration"]["status"] == "completed"
 
 
-def test_directed_mode_runs_breaker_once_the_queue_is_done(java):
-    def sessions(role, subject, out, kw):
-        if role == "finder":
-            save(out / "finder_assessment.json", ASSESSED)
-        if role == "breaker":
-            assert "create_seed" in kw["tools"]
-            run.stop_flag.set()
-            run.fuzzer_ended.set()
-    run = java(sessions, [method("first")], fuzzing=True, breaker=True)
-    run.run()
-    assert [role for role, _ in run.calls] == ["seed", "finder", "breaker"]
-
-
-@pytest.mark.parametrize("flat,turns", [(True, 2), (False, 0)])
-def test_a_long_queue_gives_breaker_a_turn_only_when_coverage_is_flat(java, monkeypatch, flat, turns):
-    def sessions(role, subject, out, kw):
-        if role == "finder":
-            save(out / "finder_assessment.json", ASSESSED)
-    run = java(sessions, [method(f"m{i}", i) for i in range(5)], breaker=True, breaker_finder_interval=2)
+def stalls(run):
+    """Every measurement shows no growth over the whole time breaker waits for, until its round is over."""
     real = run._measure
 
     def measure(label):
         measured = real(label)
-        run.gained_at = time.monotonic() - (1000 if flat else 0)
+        run.growth._samples = [(when - constants.BREAKER_STALL_SECONDS, 0) for when, _ in run.growth._samples[-1:]] + [(time.monotonic(), 0)]
         return measured
-    monkeypatch.setattr(run, "_measure", measure)
+    run._measure = measure
+
+
+@pytest.mark.parametrize("stalled", [True, False])
+def test_a_long_queue_does_not_keep_breaker_from_a_stall(java, stalled):
+    def sessions(role, subject, out, kw):
+        if role == "finder":
+            save(out / "finder_assessment.json", ASSESSED)
+    run = java(sessions, [method(f"m{i}", i) for i in range(3)], breaker=True, coverage_interval_s=0)
+    if stalled:
+        stalls(run)
     run.run()
-    roles = [role for role, _ in run.calls]
-    assert roles.count("finder") == 5 and roles.count("breaker") == turns
-    if flat:
-        assert roles == ["seed", "finder", "finder", "breaker", "finder", "finder", "breaker", "finder"]
+    assert [role for role, _ in run.calls] == ["seed"] + (["finder", "breaker"] if stalled else ["finder"]) * 3
 
 
 def test_medium_mode_runs_only_breaker_after_the_corpus(java):
@@ -353,15 +344,18 @@ def test_medium_mode_runs_only_breaker_after_the_corpus(java):
         if role == "corpus":
             writes_corpus(out)
         else:
+            (out / "report.md").write_text("TARGET: p.Parser.first")
             prompts.append((kw["task"], kw["tools"]))
             if len(prompts) == 2:
                 run.stop_flag.set()
     run = java(sessions, [method("first")], mode="medium", fuzzing=True, breaker=True)
+    stalls(run)
     real_stop = run.stop_flag.set
     run.stop_flag.set = lambda: (real_stop(), run.fuzzer_ended.set())
     summary = run.run()
     assert [role for role, _ in run.calls] == ["corpus", "breaker", "breaker"]
     assert all("create_seed" in tools and "create_seed as soon as" in task for task, tools in prompts)
+    assert ["TARGET: p.Parser.first" in task for task, _ in prompts] == [False, True]
     assert summary["functions_queued"] == 0
 
 

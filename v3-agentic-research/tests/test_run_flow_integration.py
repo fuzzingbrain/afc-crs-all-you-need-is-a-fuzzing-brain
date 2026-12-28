@@ -109,7 +109,7 @@ def test_a_run_fuzzes_from_the_written_corpus_and_analyses_no_function(tmp_path,
     if not docker.image_exists(language.image):
         pytest.skip(f"needs {language.image}")
     task = make_task(name, tmp_path / "source", ("deep",), stages=["harness", "directed"],
-                     directed={"mode": mode, "duration_seconds": 150 if name == "jvm" else 90, "coverage_interval_s": 10})
+                     directed={"mode": mode, "duration_seconds": 150 if name == "jvm" else 90, "coverage_interval_s": 10, "breaker_stall_seconds": 20})
     runner = Runner(task, out_dir=tmp_path / "run")
     script = RunPool(language, tmp_path)
 

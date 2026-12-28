@@ -433,18 +433,38 @@ def test_a_zero_function_limit_queues_every_reached_function(tmp_path):
     assert run._queue_covered() == 50
 
 
-def test_the_breaker_backs_off_after_stagnation_but_never_stops(tmp_path):
-    run, _, _ = make(tmp_path, breaker=True, coverage_interval_s=100)
-    rounds = constants.BREAKER_STAGNANT_ROUNDS
-    run._breaker_no_progress = rounds
-    run._last_push_at = time.monotonic()
-    assert not run._frontier_ready()
-    run._last_push_at = time.monotonic() - 101
-    assert run._frontier_ready()
-    run._breaker_no_progress = rounds + 1  # longer pause after another failure
-    assert not run._frontier_ready()
-    run._last_push_at = time.monotonic() - 201
-    assert run._frontier_ready()
+def stall(run, branches=1000):
+    """Two measurements that show no growth over the whole time breaker waits for."""
+    run._growth.restart(0)
+    now = time.monotonic()
+    run._growth._samples = []
+    run._growth.measured(branches, now - constants.BREAKER_STALL_SECONDS)
+    run._growth.measured(branches, now)
+
+
+def test_breaker_starts_when_coverage_stalls_and_then_leaves_fuzzing_its_time(tmp_path):
+    run, pool, _ = make(tmp_path, breaker=True)
+    assert not run._breaker_ready()
+    stall(run)
+    assert run._breaker_ready()
+    run._breaker_turn()
+    assert [role for role, _ in pool.calls] == ["breaker"] and not run._breaker_ready()
+    stall(run)
+    pool.status["breaker"] = "error"  # a failed round must not be repeated at once either
+    run._breaker_turn()
+    assert not run._breaker_ready()
+
+
+def test_breaker_is_told_what_earlier_rounds_tried(tmp_path):
+    run, pool, _ = make(tmp_path, breaker=True)
+    pool.final_text = "TARGET: parse_first a.c:10"
+    run._breaker_turn()
+    assert "Earlier sessions" not in pool.prompts[0][2]
+    pool.final_text, pool.status["breaker"] = "", "timeout"
+    run._breaker_turn()
+    run._breaker_turn()
+    assert "parse_first a.c:10" in pool.prompts[1][2]
+    assert "parse_first a.c:10" in pool.prompts[2][2] and "ended as timeout" in pool.prompts[2][2]
 
 
 def test_an_lg_can_take_over_time_nobody_is_waiting_for(tmp_path):
@@ -532,7 +552,7 @@ def test_function_limit_does_not_replace_already_started_analysis(tmp_path):
     assert run._analysed_fns == {"active"}
 
 
-def test_two_fruitless_frontier_sessions_back_off_before_the_next_attempt(tmp_path, monkeypatch):
+def test_fruitless_rounds_are_counted_until_new_code_is_reached(tmp_path, monkeypatch):
     from dataclasses import replace
     from fbv3.report import progress
     run, pool, store = make(tmp_path, breaker=True)
@@ -543,30 +563,23 @@ def test_two_fruitless_frontier_sessions_back_off_before_the_next_attempt(tmp_pa
     run._queued_fns.add("parse")
     monkeypatch.setattr(run, "_collect_coverage", lambda timeout_s=90: ([replace(row, execution_count=999)], ""))
     run._breaker()
-    assert run._frontier_ready()
     run._breaker()
-    assert not run._frontier_ready()
     assert len(pool.calls) == 2
     run._save_progress()
     shown = progress.snapshot(store.run_dir)
-    assert "backing off before its next attempt" in progress.render(shown)
     assert "2 without new coverage" in progress.render_html(shown)
     events = [json.loads(line) for line in (store.run_dir / "events.jsonl").read_text().splitlines()]
     pushes = [event for event in events if event["event"] == "coverage_push"]
     assert [event["gained"] for event in pushes] == [False, False]
     assert [event["stagnant_rounds"] for event in pushes] == [1, 2]
     assert not run._accept_coverage([replace(row, execution_count=100000)])
-    assert not run._frontier_ready()
     assert not run._accept_coverage([replace(row, branches_covered=2)])
     assert not run._accept_coverage([row])
-    assert not run._frontier_ready()
+    assert run._breaker_no_progress == 2
     assert run._accept_coverage([replace(row, branches_covered=4)])
-    assert run._frontier_ready()
+    assert run._breaker_no_progress == 0
     run._save_progress()
     assert "reachable code is analysed" in progress.render(progress.snapshot(store.run_dir))
-    run._breaker_no_progress = 999
-    constants.BREAKER_STAGNANT_ROUNDS = 0
-    assert run._frontier_ready()
 
 
 def test_parallel_coverage_requests_do_not_double_small_machine_memory(tmp_path, monkeypatch):
@@ -708,6 +721,7 @@ def test_medium_mode_writes_the_corpus_then_runs_only_breaker(tmp_path, monkeypa
     run, pool, store = make(tmp_path, mode="medium", breaker=True)
     log = []
     staged(run, monkeypatch, log)
+    monkeypatch.setattr(run._growth, "stalled", lambda: True)
     pending = store.create_vh("fuzz", function_name="left by an earlier run")
     pool.files["corpus"] = writes_corpus
 
@@ -1189,107 +1203,63 @@ def test_each_role_tells_the_pool_how_much_time_it_needs(tmp_path):
     assert role == "finder" and bar == max(150.0, run.task.agents.roles["finder"].timeout_s / 3)
 
 
-def test_the_breaker_waits_until_the_bug_lane_is_idle(tmp_path, monkeypatch):
-    """It exists to open ground for the finders; taking the only slot while they
-    queue is what left one run with 200 functions queued and zero analysed."""
+@pytest.mark.parametrize("stalled", [True, False])
+def test_breaker_waits_for_a_stall_and_not_for_the_finders(tmp_path, monkeypatch, stalled):
     run, pool, store = make(tmp_path, breaker=True)
     run.ws.path("out/coverage").mkdir(parents=True, exist_ok=True)
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")  # a coverage build exists
+    if stalled:
+        stall(run)
     order = []
     monkeypatch.setattr(run, "_breaker", lambda: order.append("breaker"))
     monkeypatch.setattr(run, "_coverage_refresh", lambda: None)
 
     def finder(fn):
         order.append("finder:" + fn["name"])
-        if len(order) >= 2:
-            run.stop_flag.set()  # end the stage once both have run
+        if fn["name"] == "b":
+            run.stop_flag.set()
 
     monkeypatch.setattr(run, "_finder", finder)
     run._enqueue(1, run._finder, {"name": "a"})
     run._enqueue(1, run._finder, {"name": "b"})
     run._deadline = time.monotonic() + 3600
     run._schedule()
-    # every queued finder ran, and the breaker never took the slot from them
-    assert sorted(order) == ["finder:a", "finder:b"]
-
-
-def test_stalled_coverage_gets_a_bounded_turn_without_delaying_a_known_hypothesis(tmp_path, monkeypatch):
-    run, pool, store = make(tmp_path, breaker=True, breaker_finder_interval=2, breaker_slice_s=60)
-    monkeypatch.setattr(DirectedRun, "_session_capacity", staticmethod(lambda slots, breaker: 1))  # one session at a time
-    run.ws.path("out/coverage").mkdir(parents=True, exist_ok=True)
-    (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
-    run._analysed_fns.update(("already-a", "already-b"))
-    run._last_coverage_gain = time.monotonic() - 600
-    run._deadline = time.monotonic() + 1800
-    order = []
-    monkeypatch.setattr(run, "_coverage_refresh", lambda: None)
-    def verify(identifier):
-        order.append("verify")
-        run._enqueue(0, run._poc, identifier, 0)
-    def poc(identifier, attempt):
-        order.append("poc")
-    def breaker(seconds):
-        order.append(("coverage", seconds))
-    def finder(function):
-        order.append("finder")
-        run.stop_flag.set()
-    monkeypatch.setattr(run, "_verify", verify)
-    monkeypatch.setattr(run, "_poc", poc)
-    monkeypatch.setattr(run, "_breaker", breaker)
-    monkeypatch.setattr(run, "_finder", finder)
-    run._enqueue(0, run._verify, "known-hypothesis")
-    run._enqueue(2, run._finder, {"name": "waiting"})
-    run._schedule()
-    assert order == ["verify", "poc", ("coverage", 60), "finder"]
-
-
-def test_periodic_exploration_needs_a_plateau_and_time_for_followup(tmp_path):
-    run, pool, _ = make(tmp_path, breaker_finder_interval=2, breaker_slice_s=60)
-    run._analysed_fns.update(("a", "b"))
-    run._deadline = time.monotonic() + 1800
-    assert not run._periodic_frontier_ready()
-    run._last_coverage_gain = time.monotonic() - 600
-    assert run._periodic_frontier_ready()
-    run._session("breaker", system="coverage", task="inspect one frontier", time_limit=60)
-    assert pool.time_limits[-1] == ("breaker", 60)
-    assert pool.min_runtimes[-1][1] <= 60
-    run._deadline = time.monotonic() + 65
-    assert not run._periodic_frontier_ready()
+    assert sorted(order) == ["breaker"] * stalled + ["finder:a", "finder:b"]
 
 
 def test_context_bootstrap_keeps_verification_priority(tmp_path):
-    run, _, _ = make(tmp_path, breaker_finder_interval=0, breaker_slice_s=60)
+    run, _, _ = make(tmp_path, breaker_slice_s=60)
     run._context_guidance = object()
     run._deadline = time.monotonic() + 1800
-    assert not run._periodic_frontier_ready()
+    assert not run._context_turn_ready()
     run._analysed_fns.add("parse")
-    assert run._periodic_frontier_ready()
+    assert run._context_turn_ready()
     run._enqueue(0, run._verify, "pending-vh")
-    assert not run._periodic_frontier_ready()
+    assert not run._context_turn_ready()
     run._bugq.get_nowait()
     run._context_bootstrapped = True
-    assert not run._periodic_frontier_ready()
+    assert not run._context_turn_ready()
 
 
 def test_context_bootstrap_uses_completed_analysis_and_reserves_replay(tmp_path):
     from types import SimpleNamespace
-    run, pool, _ = make(tmp_path, breaker_finder_interval=0, breaker_slice_s=120)
+    run, pool, _ = make(tmp_path, breaker_slice_s=120)
     run._context_guidance = SimpleNamespace(store=SimpleNamespace(identity="test-context"))
     run._stage_seconds = 300
     run._analysed_fns.add("parse")
     run._deadline = time.monotonic() + 130
     allowance = run._frontier_allowance()
     assert 95 < allowance <= 100
-    assert run._periodic_frontier_ready()
+    assert run._context_turn_ready()
     assert run._dispatch_bar() == 70
     run._session("breaker", system="coverage", task="inspect one blocker", time_limit=allowance)
     assert pool.time_limits[-1] == ("breaker", allowance)
     run._deadline = time.monotonic() + 65
-    assert not run._periodic_frontier_ready()
+    assert not run._context_turn_ready()
 
 
 def test_short_context_pass_runs_after_one_analysis(tmp_path, monkeypatch):
-    run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=0, breaker_slice_s=120)
+    run, _, _ = make(tmp_path, breaker=True, breaker_slice_s=120)
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
     run._context_guidance = object()
     run._stage_seconds = 300
@@ -1360,7 +1330,7 @@ def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_pa
             def shutdown(self, **kwargs):
                 pass
         monkeypatch.setattr("fbv3.core.loop.ThreadPoolExecutor", ImmediateExecutor)
-    run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=12, breaker_slice_s=60)
+    run, _, _ = make(tmp_path, breaker=True, breaker_slice_s=60)
     monkeypatch.setattr(DirectedRun, "_session_capacity", staticmethod(lambda slots, breaker: 1))  # one session at a time
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
     candidate = {"mutator_id":"broken", "context_id":"context", "failures":3}
@@ -1397,14 +1367,14 @@ def test_failed_context_repair_resumes_paused_frontier_after_verification(tmp_pa
 
 
 def test_short_continuation_can_bootstrap_from_verified_prior_analysis(tmp_path, monkeypatch):
-    run, _, _ = make(tmp_path, breaker=True, breaker_finder_interval=0, breaker_slice_s=120)
+    run, _, _ = make(tmp_path, breaker=True, breaker_slice_s=120)
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"\x7fELF")
     run._context_guidance = object()
     run._stage_seconds = 300
     run._deadline = time.monotonic() + 90
     run._previously_analysed_fns.add("previously-completed")
     assert not run._analysed_fns
-    assert run._periodic_frontier_ready()
+    assert run._context_turn_ready()
     assert run._dispatch_bar() == 70
     order = []
     monkeypatch.setattr(run, "_coverage_refresh", lambda: None)
@@ -1427,15 +1397,17 @@ def test_periodic_exploration_releases_agent_before_background_measurement(tmp_p
     started_before_seeds = time.monotonic()
     monkeypatch.setattr(run, "_collect_coverage", lambda *a, **k: pytest.fail("periodic exploration blocked the agent slot"))
     run._breaker(60)
-    assert not run._frontier_ready()
+    stall(run)
+    assert not run._breaker_ready()  # the last round is not measured yet
     run._save_progress()
     assert "measuring the coverage exploration result" in progress.render(progress.snapshot(store.run_dir))
     run._resolve_coverage_push([row], started_before_seeds)
-    assert not run._frontier_ready() and run._breaker_no_progress == 0
+    assert not run._breaker_ready() and run._breaker_no_progress == 0
     improved = [replace(row, branches_covered=4)]
     run._accept_coverage(improved)
     run._resolve_coverage_push(improved, time.monotonic(), 1)
-    assert run._frontier_ready() and run._breaker_no_progress == 0
+    stall(run)
+    assert run._breaker_ready() and run._breaker_no_progress == 0
     run._breaker(60)
     run._resolve_coverage_push(improved, time.monotonic())
     assert run._breaker_no_progress == 1
@@ -1480,6 +1452,7 @@ def test_the_breaker_runs_when_nothing_else_needs_the_slot(tmp_path, monkeypatch
     monkeypatch.setattr(run, "_breaker", breaker)
     monkeypatch.setattr(run, "_coverage_refresh", lambda: None)
     run._deadline = time.monotonic() + 3600  # the breaker needs a third of its budget
+    stall(run)
     run._schedule()
     assert ran == ["breaker"]
 
@@ -2022,11 +1995,11 @@ def test_a_refused_poc_is_not_attempted_again(tmp_path):
 
 def test_a_refused_breaker_is_not_started_again(tmp_path):
     run, pool, store = make(tmp_path)
-    run._last_push_at = float("-inf")
-    assert run._frontier_ready()
+    stall(run)
+    assert run._breaker_ready()
     pool.status["breaker"] = "content_filtered"
     run._session("breaker", system="s", task="t")
-    assert not run._frontier_ready() and run._breaker_no_progress >= constants.BREAKER_STAGNANT_ROUNDS
+    assert not run._breaker_ready() and run._breaker_no_progress >= constants.BREAKER_STAGNANT_ROUNDS
 
 
 def test_a_refused_function_and_hypothesis_do_not_keep_the_harness_from_its_handoff(tmp_path):

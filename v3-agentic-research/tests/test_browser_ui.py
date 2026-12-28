@@ -37,7 +37,7 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                          (json.dumps({"stages": ["threat_model_discovery"]}),))
                 store._x("INSERT INTO run_metadata(key,value) VALUES ('progress:harness:parser',?)",
                          (json.dumps({"harness": "parser", "functions_analysed": 3, "functions_queued": 9,
-                                      "exploration": {"coverage_agent": "paused", "coverage_pushes": 2, "stagnant_rounds": 2},
+                                      "exploration": {"coverage_agent": "ready", "coverage_pushes": 2, "stagnant_rounds": 2},
                                       "coverage_initial": {"functions_covered": 8, "functions_total": 12},
                                       "coverage_current": {"functions_covered": 9, "functions_total": 12}}),))
                 session = root / "shared/sessions/build"
@@ -64,7 +64,7 @@ def test_local_live_page_updates_without_a_server_and_finishes_with_report_links
                 browser_api.expect(page.locator(".agents")).to_contain_text("Compile the project")
                 browser_api.expect(page.locator(".agents")).to_contain_text("on this step")
                 browser_api.expect(page.locator(".agents")).to_contain_text("until session limit")
-                browser_api.expect(page.get_by_role("cell", name="parser Fuzzers running; coverage exploration is backing off before its next attempt", exact=False)).to_be_visible()
+                browser_api.expect(page.get_by_role("cell", name="parser Fuzzers running; reachable code is analysed", exact=False)).to_be_visible()
                 page.get_by_role("button", name="Pause updates", exact=True).click()
                 page.locator(".entry-plan summary").click()
                 browser_api.expect(page.locator(".entry-plan")).to_contain_text("decode_document")
