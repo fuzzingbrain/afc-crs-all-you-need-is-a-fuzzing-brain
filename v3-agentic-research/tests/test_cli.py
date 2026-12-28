@@ -134,7 +134,7 @@ def test_a_prebuilt_target_runs_the_directed_stage_alone(tmp_path):
     ([".", "--revision", "main"], "--revision: only when the source is an HTTPS"),
     ([".", "--submodule", "a=https://example.com/a"], "--submodule: only when"),
     ([".", "--lg-entry", "f", "--max-lgs", "1"], "keep one of them"),
-    ([".", "--stage", "threat_model_discovery", "--mode", "baseline"], "--mode: only for the directed stage"),
+    ([".", "--stage", "threat_model_discovery", "--mode", "normal"], "--mode: only for the directed stage"),
     ([".", "--backend", "claude", "--local-model", "m"], "contradicts"),
     ([".", "--backend", "claude", "--daybreak"], "--daybreak is for Codex"),
     ([".", "--language", "jvm", "--engine", "afl"], "--engine afl is for C/C\\+\\+"),

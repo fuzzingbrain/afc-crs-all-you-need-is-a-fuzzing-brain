@@ -277,7 +277,7 @@ def add_command(sub) -> None:
     parser.add_argument("--restart", action="store_true", help="write the harnesses anew from the saved source and LGs")
     parser.add_argument("--time-limit", type=argument, metavar="TIME",
                         help="limit for the whole run, such as 90m or 2h (default: 30 minutes of fuzzing per harness)")
-    parser.add_argument("--mode", choices=MODES, help="directed, or baseline: fuzz without agents steering (default: as before)")
+    parser.add_argument("--mode", choices=MODES, help="normal: an agent writes the corpus, then only fuzzing; medium: also breaker; directed: also agents that look for bugs (default: as before)")
     add_model_args(parser)
     parser.add_argument("-o", "--output", metavar="DIR", help="new run directory")
     parser.add_argument("--check-only", action="store_true", help="check everything, print the final settings, and start nothing")

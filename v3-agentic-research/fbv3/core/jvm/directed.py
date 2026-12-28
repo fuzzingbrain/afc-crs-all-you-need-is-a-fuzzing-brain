@@ -14,6 +14,7 @@ from fbv3.core import exploration as exploration_rules
 from fbv3.agent.agents import DEFINED
 from fbv3.common.time_limit import TimeLimitReached
 from fbv3.common.files import atomic_text
+from fbv3.core.fuzz.corpus import collect_written
 from fbv3.core.fuzz.fuzzer import CrashMonitor
 from fbv3.core.jvm.evidence import save, vm_options
 from fbv3.core.jvm.priorities import analysis_queue, selected_method, source_context
@@ -45,6 +46,14 @@ SEED_TASK = """\
 Read the public API contract and existing tests for {target}. Use create_seed to add diverse valid and
 malformed inputs; use jvm_probe to verify promising inputs and inspect actual method and branch coverage.
 Submit_report describing what was tested. The frozen project is /src. {harness}"""
+
+CORPUS_TASK = """\
+Write the corpus Jazzer starts from for {target}. Work from the source alone: read the harness, the public API
+contract, existing tests and sample files under /src. Do NOT run the target or test your inputs; Jazzer does that.
+First write valid inputs that get past the harness's parsing and reach different features, then structured
+variations: boundaries, oversized and undersized fields, unusual orders and combinations. Hand them in with
+create_seed, or with exec write one file per input into the directory seeds of your working directory, where every
+regular file is used. Hand in a first batch as soon as you know the input format, then add better ones. {harness}"""
 
 FINDER_TASK = """\
 Analyze this measured JVM method for security-relevant defects: {function}. Read its full implementation
@@ -80,6 +89,15 @@ argument-type failure before claiming it demonstrates the intended security cons
 actual crashing bytes and execution evidence are retained. Submit_report with the observed result; preserve a
 failed reproduction honestly.
 {hypothesis}{feedback}"""
+
+BREAKER_SEED_TASK = """\
+Get fuzzing past the code it is stuck at. Choose one reachable uncovered place of the frontier that does interesting
+work, read its source, its callers and the harness, and establish which public input reaches it. Check a candidate
+with jvm_probe, which measures the methods and branches it executes. Hand in every input that gets further than the
+corpus with create_seed as soon as you have it, then improve it. Do not look for bugs. Finish with submit_report.
+Corpus: {corpus}. Entry functions: {entries}.
+Frontier: {frontier}
+{harness}"""
 
 BREAKER_TASK = """\
 Use the actual JVM coverage frontier to identify a reachable public-input blocker. Start with guidance_status
@@ -253,7 +271,7 @@ class JavaDirectedRun:
                "vm_options": vm_options(self.cfg.rss_limit_mb, self.cfg.fuzzer_cpus),
                "detectors": self.measured["detectors"]}
         self.ctx = {"seed_corpus": str(self.campaign / "corpus"), "harness_names": self.harness.own_names(), "jvm": jvm}
-        if not constants.CONTEXT_GUIDANCE:
+        if not constants.CONTEXT_GUIDANCE or self.cfg.mode == "normal":
             return
         from fbv3.core.jvm.call_trace import load_graph
         from fbv3.core.jvm.guidance import Ledger
@@ -323,12 +341,14 @@ class JavaDirectedRun:
         from fbv3.core.jvm.detectors import guidance
         result = self.pool.run(
             role, scope="directed", subject=f"{self.name}/{subject}", system=SYSTEM,
-            task=task + RUN_NOTES + "\n" + guidance(self.ctx["jvm"]["detectors"]) + self.policy_context,
+            task=task + ("" if role == "corpus" else RUN_NOTES) + "\n" + guidance(self.ctx["jvm"]["detectors"]) + self.policy_context,
             tools=DEFINED.tools(role, "jvm", guided=self.ledger is not None),
             ctx={"container": self.ws.container, "ws_root": str(self.ws.root), "run_id": self.run_id,
                  "language": "jvm", **self.ctx, **(ctx or {})},
             session_root=self.ws.path("sessions"), deadline=deadline or self.deadline, min_runtime=min_runtime)
         if result.session_id:
+            if role == "corpus":
+                collect_written(Path(result.session_dir), self.campaign / "corpus", result.session_id)
             path = result.out_dir / "seeds.jsonl"
             if path.is_file():
                 self.store.add_seeds(self.name, result.session_id, role,
@@ -350,6 +370,19 @@ class JavaDirectedRun:
         self._session("seed", SEED_TASK.format(target=", ".join(self.harness.entries), harness=self._harness_text()),
                       "seeds",
                       deadline=min(self.deadline, time.monotonic() + window))
+
+    def _write_corpus(self) -> str:
+        """normal and medium: an agent writes the corpus before Jazzer starts. Returns why it wrote none."""
+        before, error = self.store.seed_count(self.name), ""
+        window = exploration_rules.session_seconds(self.task.agents.roles["corpus"], self.seconds)
+        try:
+            self._session("corpus", CORPUS_TASK.format(target=", ".join(self.harness.entries), harness=self._harness_text()),
+                          "corpus", deadline=min(self.deadline, time.monotonic() + window))
+        except _SessionFailure as exc:
+            error = ": " + str(exc)
+        written = self.store.seed_count(self.name) - before
+        log.info("%s: the corpus agent wrote %d input(s)", self.name, written)
+        return "" if written else "the corpus agent wrote no inputs" + error
 
     def _collect(self, result, function, *, required=True) -> list[tuple[str, dict]]:
         """The hypotheses a finder submitted that still need verification."""
@@ -430,13 +463,15 @@ class JavaDirectedRun:
 
     def _guide(self, deadline: float) -> None:
         """One bounded coverage session; its mutators then run beside Jazzer."""
-        if not self.ledger or not constants.BREAKER or self.breaker_refused or time.monotonic() >= deadline - 15:
+        if not constants.BREAKER or self.breaker_refused or time.monotonic() >= deadline - 15:
+            return
+        if not self.ledger and self.cfg.mode != "medium":
             return
         frontier = rank_frontier(self.measured, self.harness.entries, self.graph)
-        self._session("breaker", BREAKER_TASK.format(
+        self._session("breaker", (BREAKER_TASK if self.ledger else BREAKER_SEED_TASK).format(
             corpus="/ws/fuzz/global/corpus", entries=json.dumps(list(self.harness.entries)),
             frontier=json.dumps(frontier[:100]), harness=self._harness_text()),
-            "coverage-context", deadline=deadline)
+            "coverage", deadline=deadline)
 
     def _condition(self, deadline: float) -> bool:
         from fbv3.core.conditions import ConditionQueue, task_prompt
@@ -477,7 +512,10 @@ class JavaDirectedRun:
 
     # -- exploration --------------------------------------------------------------------------------
 
-    def _queue(self) -> list[dict]:
+    def _functions(self) -> list[dict]:
+        """What there is to analyse; medium mode analyses nothing."""
+        if self.cfg.mode != "directed":
+            return []
         queued = analysis_queue(self.measured["methods"], self.harness.entries, self.graph)
         return [{**item["method"], "analysis_priority": item["priority"],
                  **source_context(item["method"], (self.graph or {}).get("methods", {}).get(item["method"]["name"]))}
@@ -529,18 +567,10 @@ class JavaDirectedRun:
 
     def _explore(self) -> None:
         self.state["status"] = "running"
-        for vh in self.store.vhs(self.name):  # leads an earlier run left unfinished
-            if vh["status"] in OPEN_STATES:
-                self._verify(vh["id"], vh, {"name": vh["function_name"], "file": vh["function_file"]})
-        if self.left() >= 15:
-            try:
-                self._seed()
-            except _SessionFailure as exc:
-                if self.stop_flag.is_set():
-                    raise
-                self.state["seed_session_error"] = str(exc)
+        if self.cfg.mode == "directed":
+            self._start_analysis()
         self._cover()
-        functions = self._queue()
+        functions = self._functions()
         known, limit = {f["name"] for f in functions}, constants.MAX_FUNCTIONS or len(functions)
         self.queued = len(functions)
         self._analyse([f for f in functions if f["name"] not in self.reused][:limit])
@@ -551,12 +581,13 @@ class JavaDirectedRun:
         while self.left() > 0 and self.fuzzing.is_alive() and not self.pool.agents_over.is_set():
             if self.stop_flag.wait(min(constants.COVERAGE_INTERVAL_S, max(0.0, self.left()))) or self.left() < 15:
                 break
+            gained_at = self.gained_at
             try:
                 self.measured = self._measure("coverage-live")
             except RuntimeError as exc:
                 self.state["refresh_error"] = str(exc)
                 continue
-            fresh = [f for f in self._queue() if f["name"] not in known]
+            fresh = [f for f in self._functions() if f["name"] not in known]
             if fresh:
                 stagnant = 0
                 known.update(f["name"] for f in fresh)
@@ -564,13 +595,25 @@ class JavaDirectedRun:
                 self.store.emit("jvm_methods_queued", harness=self.name, added=len(fresh), queued=self.queued)
                 self._analyse(fresh)
                 continue
-            stagnant += 1
+            stagnant = 0 if self.cfg.mode == "medium" and self.gained_at != gained_at else stagnant + 1
             if self._plateaued(stagnant):
                 break
             pause = exploration_rules.breaker_pause(stagnant, constants.BREAKER_STAGNANT_ROUNDS, constants.COVERAGE_INTERVAL_S)
             if time.monotonic() - guided >= pause:
                 guided = time.monotonic()
                 self._cover()
+
+    def _start_analysis(self) -> None:
+        for vh in self.store.vhs(self.name):  # leads an earlier run left unfinished
+            if vh["status"] in OPEN_STATES:
+                self._verify(vh["id"], vh, {"name": vh["function_name"], "file": vh["function_file"]})
+        if self.left() >= 15:
+            try:
+                self._seed()
+            except _SessionFailure as exc:
+                if self.stop_flag.is_set():
+                    raise
+                self.state["seed_session_error"] = str(exc)
 
     # -- the engine ----------------------------------------------------------------------------------
 
@@ -623,12 +666,21 @@ class JavaDirectedRun:
             continued = self.ws.root.parent.parent / "results/continuation.json"
             if continued.is_file():
                 self.reused = set((json.loads(continued.read_text()).get("completed_functions") or {}).get(self.name, []))
+            if self.cfg.mode != "directed":
+                if failure := self._write_corpus():
+                    summary["stage_incomplete_reason"] = failure
+                    log.error("%s: %s; fuzzing starts from the inputs that are there", self.name, failure)
+                elif self.cfg.mode == "medium":  # breaker starts from what this corpus reaches
+                    try:
+                        self.measured = self._measure("coverage-corpus")
+                    except RuntimeError as exc:
+                        self.state["refresh_error"] = str(exc)
             self.monitor.start()
             self.fuzzing = threading.Thread(target=self._fuzz, daemon=True, name="jazzer-" + self.name)
             self.fuzzing.start()
             if self.worker:
                 self.worker.start()
-            if self.cfg.mode != "baseline":
+            if self.cfg.mode != "normal":
                 try:
                     self._explore()
                 except _SessionFailure:

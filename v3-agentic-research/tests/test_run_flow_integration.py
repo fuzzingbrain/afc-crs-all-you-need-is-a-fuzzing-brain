@@ -100,3 +100,33 @@ def test_a_run_goes_from_a_logic_group_to_a_reproduced_hypothesis(tmp_path, name
         assert (tmp_path / "run/report.md").is_file()
     finally:
         store.close()
+
+
+@pytest.mark.parametrize("mode", ["normal", "medium"])
+@pytest.mark.parametrize("name", LANGUAGES)
+def test_a_run_fuzzes_from_the_written_corpus_and_analyses_no_function(tmp_path, name, mode):
+    language = LANGUAGES[name]
+    if not docker.image_exists(language.image):
+        pytest.skip(f"needs {language.image}")
+    task = make_task(name, tmp_path / "source", ("deep",), stages=["harness", "directed"],
+                     directed={"mode": mode, "duration_seconds": 150 if name == "jvm" else 90, "coverage_interval_s": 10})
+    runner = Runner(task, out_dir=tmp_path / "run")
+    script = RunPool(language, tmp_path)
+
+    def corpus(name, ctx, out):
+        seeds = out.parent / "work/seeds"
+        seeds.mkdir(parents=True)
+        (seeds / "valid").write_bytes(b"{written by the corpus agent}")
+        (seeds / "exposing").write_bytes(EXPOSING)
+        return "report.md", "written"
+    script.directed_corpus = corpus
+    runner.pool.run = script.run
+    summary = runner.run()
+    assert summary["status"] == "completed", summary
+    result, = summary["harness_runs"]
+    roles = [kind for kind, *_ in script.sessions if kind.startswith("directed_")]
+    assert roles[0] == "directed_corpus" and roles.count("directed_corpus") == 1
+    assert set(roles[1:]) == ({"directed_breaker"} if mode == "medium" else set())
+    assert result["exploration"]["mode"] == mode and result["functions_queued"] == result["vhs"] == 0
+    assert result["seeds"] == 2 and result["crashes"] >= 1, "the crashing input of the corpus was lost"
+    assert result["coverage_final"]["functions_covered"] >= 1 and not result["fuzzer_errors"]

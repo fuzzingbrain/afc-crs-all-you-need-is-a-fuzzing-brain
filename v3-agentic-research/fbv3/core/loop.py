@@ -47,11 +47,11 @@ from fbv3.agent import prompts
 from fbv3.agent.agents import DEFINED
 from fbv3.common.config import Task
 from fbv3.core.fuzz import coverage, symbols
+from fbv3.core.fuzz.corpus import collect_written
 from fbv3.core.fuzz.fuzzer import CrashMonitor, Fuzzer, FuzzerSpec, is_afl_target
 from fbv3.harness.model import Harness
 from fbv3.harness.adversarial_probing.smoke import parse_stats
 from fbv3.agent.pool import AgentPool
-from fbv3.agent.auth import LOCAL_MODEL
 from fbv3.common.sandbox.workspace import Workspace, copy_runtime_bundle
 
 logger = logging.getLogger(__name__)
@@ -101,7 +101,7 @@ PROGRESS_S = 60.0
 # in 9 to 29 seconds and a flat 150s bar shut the hunt down at 450s of a 600s
 # stage -- 127s of the user's time spent idle to avoid wasting twenty seconds
 # of tokens. Once a role has actually run here, its own cost sets its bar.
-BAR_FLOOR = 40.0       # below this a session cannot reach its first submit
+BAR_FLOOR = exploration.MIN_SESSION_SECONDS
 BAR_SAFETY = 1.5       # start one when the time left covers its measured cost
 BAR_SAMPLES = 2        # one session is an anecdote
 
@@ -201,7 +201,7 @@ class DirectedRun:
         self._handoff: dict = {}
         self._seed_thread = None
         self._flat_sample: float | None = None
-        self._baseline_reason = ""
+        self._remaining_time_only = False  # no further session fits; the fuzzer uses what is left
         self._exploration_started = False
         self._exploration_complete = False
         self._queued_fns: set[str] = set()
@@ -260,15 +260,7 @@ class DirectedRun:
         would start at all. SESSION_SHARE leaves room for the chain that follows:
         a mapper, then a finder, then the verifier of the hypothesis it raised.
         """
-        configured = float(self.task.agents.roles[role].timeout_s)
-        allowance = self._stage_seconds * constants.SESSION_SHARE
-        if self.task.agents.roles[role].backend in LOCAL_MODEL:
-            # CPU inference can spend a minute just reading the first prompt.
-            # Give a short local hunt one useful analysis instead of repeatedly
-            # cutting off two unfinished sessions. Longer hunts retain the
-            # ordinary share, and every session still obeys the stage deadline.
-            allowance = max(allowance, min(300.0, self._stage_seconds * 0.8))
-        return min(configured, max(BAR_FLOOR, allowance))
+        return exploration.session_seconds(self.task.agents.roles[role], self._stage_seconds)
 
     def _bar(self, role: str) -> float:
         """How much time a session of this role needs to be worth starting.
@@ -300,6 +292,8 @@ class DirectedRun:
 
     def _dispatch_bar(self) -> float:
         """The work loop keeps dispatching while *some* role can still start."""
+        if self.cfg.mode == "medium":
+            return self._bar("breaker")
         normal = min(self._bar(r) for r in ("finder", "verifier", "poc", "fp_seed"))
         if self._condition_pending() and not self._bugq.has_priority_before(PRIO_NEW_FINDER):
             return min(normal, BAR_FLOOR + self._context_replay_reserve())
@@ -471,7 +465,7 @@ class DirectedRun:
             self._seed_corpus()
         self.ws.start(version.built_in, memory_mb=self.task.limits.ws_memory_mb,
                       cpus=self.task.limits.ws_cpus, pids=self.task.limits.ws_pids)
-        if constants.CONTEXT_GUIDANCE and self.cfg.mode == "directed":
+        if constants.CONTEXT_GUIDANCE and self.cfg.mode != "normal":
             if not self._has_coverage():
                 raise ValueError("runtime context guidance requires the matching coverage build")
             from fbv3.core.guidance import RuntimeGuidance
@@ -741,14 +735,14 @@ class DirectedRun:
         with self._lock:
             state = ("completed" if self._exploration_complete else
                      "preparing" if not self._exploration_started else
-                     "baseline" if self._baseline_reason or self.cfg.mode != "directed" else
+                     "fuzz_only" if self._remaining_time_only or self.cfg.mode == "normal" else
                      "disabled" if not constants.BREAKER else
                      "no_coverage" if self.index_source != "coverage" else
                      "measuring" if self._pending_coverage_push is not None else
                      "paused" if constants.BREAKER_STAGNANT_ROUNDS and
                          self._breaker_no_progress >= constants.BREAKER_STAGNANT_ROUNDS and repair is None else "ready")
             return {"mode": self.cfg.mode, "coverage_agent": state,
-                    "baseline_reason": self._baseline_reason, "coverage_pushes": self._breaker_runs,
+                    "remaining_time": self._remaining_time_only, "coverage_pushes": self._breaker_runs,
                     "stagnant_rounds": self._breaker_no_progress,
                     **({"context_repairs_attempted":len(self._context_repairs),
                         "context_repair_pending":repair["mutator_id"] if repair else ""} if self._context_guidance else {}),
@@ -816,6 +810,17 @@ class DirectedRun:
         self._record_seeds(res, "seed")
         self._harvest_crashes(res)
 
+    def _write_corpus(self) -> str:
+        """normal and medium: an agent writes the corpus before the fuzzer starts. Returns why it wrote none."""
+        system, task = self._prompt("corpus", harness=self.harness.name, targets=self._targets_str(),
+                                    description=self.harness.description or "(no description given)")
+        res = self._session("corpus", system=system, task=task, subject="corpus")
+        if res.session_id:
+            collect_written(Path(res.session_dir), self.ws.path("fuzz/global/corpus"), res.session_id)
+        written = self._record_seeds(res, "corpus")
+        logger.info("%s: the corpus agent wrote %d input(s)", self.harness.name, written)
+        return "" if written else f"the corpus agent wrote no inputs ({res.status}{': ' + res.error if res.error else ''})"
+
     def _mapper(self) -> list[dict]:
         system, task = self._prompt("mapper", harness=self.harness.name, targets=self._targets_str(),
                                     description=self.harness.description or "(no description given)",
@@ -861,6 +866,8 @@ class DirectedRun:
             return True
 
     def _queue_covered(self, reason: str = "covered by the fuzzer", *, fresh: bool = False) -> int:
+        if self.cfg.mode != "directed":
+            return 0
         added = 0
         rows = sorted(self._fn_rows, key=coverage.exploration_order)
         with self._lock:
@@ -911,7 +918,7 @@ class DirectedRun:
                 continue
             gained = self._accept_coverage(rows)
             coverage.write_index(rows, self.function_index)
-            added = self._queue_covered("newly covered", fresh=True) if self.cfg.mode == "directed" else 0
+            added = self._queue_covered("newly covered", fresh=True)
             self._resolve_coverage_push(rows, measurement_started, added)
             replay = self._coverage_measurement
             individual = replay.get("individual_replay") or {}
@@ -1115,7 +1122,7 @@ class DirectedRun:
         return None
 
     def _fp_seed(self, vh_id: str) -> None:
-        if self.cfg.mode != "directed" or not self._enough_time("fp_seed"):
+        if not self._enough_time("fp_seed"):
             return
         vh = self.store.get_vh(vh_id)
         system, task = self._prompt(
@@ -1251,7 +1258,7 @@ class DirectedRun:
     def _try_handoff(self) -> bool:
         """Only retire a fully explored harness when its slot can be used immediately."""
         if (not self._reserve_successor or not constants.BREAKER
-                or self.cfg.mode != "directed" or self.index_source != "coverage"
+                or self.index_source != "coverage"
                 or self._seed_thread and self._seed_thread.is_alive()
                 or self._condition_pending() or self._context_repair_pending()
                 or self._left() <= 0 or not self._bugq.empty()):
@@ -1263,7 +1270,7 @@ class DirectedRun:
             complete = self._analysed_fns | self._previously_analysed_fns | self._refused
             # A full finder queue can hide a newly reached function, so every
             # reached function counts, not only the queued ones.
-            analysed_all = (bool(complete) and self._queued_fns.issubset(complete) and all(
+            analysed_all = self.cfg.mode == "medium" or (bool(complete) and self._queued_fns.issubset(complete) and all(
                 self._function_key(name, file) in complete for name, file in self._seen_reachable))
             state = exploration.Plateau(
                 breaker_no_progress=self._breaker_no_progress,
@@ -1478,12 +1485,21 @@ class DirectedRun:
             summary["function_index"] = {"source": self.index_source,
                                          "functions": len(self._fn_rows),
                                          "error": self.index_error}
-            if self.cfg.mode != "baseline" and self.index_source != "coverage":
+            if self.cfg.mode != "normal" and self.index_source != "coverage":
                 summary["stage_incomplete_reason"] = ("required coverage index is unavailable: "
                     + (self.index_error or "no measured function coverage")
-                    + "; rebuild the coverage target or explicitly use baseline mode")
+                    + "; rebuild the coverage target or explicitly use normal mode")
                 logger.error("%s: %s", self.harness.name, summary["stage_incomplete_reason"])
                 return summary
+            if self.cfg.mode != "directed" and self._left() > 0:
+                if failure := self._write_corpus():
+                    summary["stage_incomplete_reason"] = failure
+                    logger.error("%s: %s; fuzzing starts from the inputs that are there", self.harness.name, failure)
+                elif self.cfg.mode == "medium":  # breaker starts from what this corpus reaches
+                    rows, error = self._collect_coverage(timeout_s=120)
+                    if not error:
+                        self._accept_coverage(rows)
+                        coverage.write_index(rows, self.function_index)
             if self._left() <= 0:
                 summary["stage_incomplete_reason"] = "the time for this harness ended before fuzzing started"
                 logger.warning("%s: %s", self.harness.name, summary["stage_incomplete_reason"])
@@ -1510,7 +1526,7 @@ class DirectedRun:
             self._save_progress()
             sampler = threading.Thread(target=self._sampler, daemon=True, name=f"sample-{self.harness.name}")
             sampler.start()
-            if self.cfg.mode != "directed" and self._has_coverage():
+            if self.cfg.mode == "normal" and self._has_coverage():
                 threading.Thread(target=self._coverage_refresh, daemon=True,
                                  name=f"cov-{self.harness.name}").start()
             seeder = None
@@ -1526,25 +1542,27 @@ class DirectedRun:
                 self._seed_thread = seeder
                 seeder.start()
             if self.cfg.mode == "directed":
+                # Leads of an earlier run first, then the functions to analyse.
                 for vh in self.store.vhs(self.harness.name):
                     if vh["status"] == "pending_verify":
                         self._enqueue(PRIO_VERIFY, self._verify, vh["id"])
                 self._fill_queue(self._mapper() if coverage_plan is None else coverage_plan)
                 summary["functions_queued_initially"] = len(self._queued_fns)
+            if self.cfg.mode == "normal":
+                while self._left() > 0:
+                    self._fuzzer_failed.wait(min(1.0, max(0.0, self._left())))
+            else:
                 self._schedule()
                 if self._handoff:
                     summary["handoff"] = self._handoff
                     self._deadline, reserve = min(self._deadline + reserve, time.monotonic() + 120), 0.0
                 elif self._global_fuzzer and self._left() > 0:
-                    self._baseline_reason = "remaining_time"
+                    self._remaining_time_only = True
                     self._save_progress()
-                    logger.info("%s: no further directed analysis fits; using the remaining %.0fs for baseline fuzzing",
+                    logger.info("%s: no further session fits; the fuzzer uses the remaining %.0fs",
                                 self.harness.name, self._left())
                     while self._left() > 0:
                         self.stop_flag.wait(min(1.0, max(0.0, self._left())))
-            else:
-                while self._left() > 0:  # baseline: just let the fuzzer work
-                    self._fuzzer_failed.wait(min(1.0, max(0.0, self._left())))
         finally:
             # The seed agent writes into the live corpus, so it has to be done
             # before _finish() stops the workspace it writes through.
@@ -1558,7 +1576,7 @@ class DirectedRun:
             self._exploration_complete = True
             summary["exploration"] = self._exploration_progress()
             self._save_progress(final=summary)
-            if (self.cfg.mode != "baseline" and summary.get("coverage_final_error")
+            if (self.cfg.mode != "normal" and summary.get("coverage_final_error")
                     and not summary.get("stage_incomplete_reason")):
                 summary["stage_incomplete_reason"] = "required final coverage is unavailable: " + summary["coverage_final_error"]
             from fbv3.common.files import atomic_text
@@ -1654,7 +1672,7 @@ class DirectedRun:
             self._resolve_coverage_push(rows, measurement_started)
             final = coverage.snapshot(rows, self.ws.path("coverage/snapshot_final.json"))
         comparison = {}
-        if not err and self.cfg.mode == "directed" and self._has_coverage():
+        if not err and self.cfg.mode != "normal" and self._has_coverage():
             comparison = self.breakthroughs.compare("/ws/out/coverage/" + self.harness.binary,
                                                     self._project_functions, self._left)
         self.ws.stop()

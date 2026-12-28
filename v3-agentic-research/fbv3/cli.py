@@ -123,7 +123,7 @@ def _add_scan_args(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("how much")
     add_time_limit(g, "limit for the whole scan (default: 30 minutes of fuzzing per harness)")
     g.add_argument("--stage", action="append", choices=STAGES, help="run only these stages (repeatable)")
-    g.add_argument("--mode", choices=MODES, help="directed (default), or baseline: fuzz without agents steering")
+    g.add_argument("--mode", choices=MODES, help="normal: an agent writes the corpus, then only fuzzing; medium: also breaker; directed: also agents that look for bugs (default)")
     g.add_argument("--sanitizer", choices=SANITIZERS, help="the build that is fuzzed (default address)")
     g.add_argument("--engine", choices=ENGINES, help="the fuzzing engine (default libfuzzer)")
     add_model_args(p)

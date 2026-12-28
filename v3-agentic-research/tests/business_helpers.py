@@ -18,19 +18,21 @@ import uuid
 from pathlib import Path, PurePosixPath
 
 
-SILENT_CLAUDE = """import json, sys
+SILENT_CLAUDE = """import json, pathlib, sys
 if sys.argv[1:] == ["auth", "status", "--json"]:
     print(json.dumps({"loggedIn": True, "authMethod": "oauth", "subscriptionType": "test"}))
 elif sys.argv[1:] == ["--version"]:
     print("2.1.339")
 else:
+    pathlib.Path("seeds").mkdir(exist_ok=True)  # all the corpus agent has to do
+    pathlib.Path("seeds/one").write_bytes(b"a small corpus input")
     print(json.dumps({"type": "system", "subtype": "init", "apiKeySource": "none"}))
     print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "nothing to add"}))
 """
 
 
 def silent_claude(directory):
-    """A directory with a `claude` that speaks the real protocol and hands in nothing."""
+    """A directory with a `claude` that speaks the real protocol, writes one input and hands in nothing else."""
     directory.mkdir()
     executable = directory / "claude"
     executable.write_text(f"#!{sys.executable}\n" + SILENT_CLAUDE)
@@ -39,8 +41,8 @@ def silent_claude(directory):
 
 
 def only_read_rules(result):
-    """No agent took part in the scan, apart from those that read the project's security rules and review its crashes."""
-    allowed = {"security_rules_reader"} | ({"crash_auditor", "triager"} if any(
+    """No agent took part in the scan, apart from those that read the project's security rules, write the corpus and review its crashes."""
+    allowed = {"security_rules_reader", "corpus"} | ({"crash_auditor", "triager"} if any(
         group.get("crashes") for group in result.get("harness_runs") or []) else set())
     return set(result["sessions"].get("by_role") or {}) <= allowed
 

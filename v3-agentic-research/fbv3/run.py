@@ -87,13 +87,13 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     check("resource limits", lambda: str(docker.effective_limits(task.limits.ws_memory_mb, task.limits.ws_cpus)))
     for target in task.prebuilt:
         check(f"prebuilt {target.name}", lambda p=target: _check_prebuilt(p))
-    if not triage_only and "directed" in task.stages and task.directed.mode != "baseline":
+    if not triage_only and "directed" in task.stages and task.directed.mode != "normal":
         for target in task.prebuilt:
             def coverage_ok(p=target):
                 if not p.coverage_out or not (Path(p.coverage_out) / p.binary).is_file():
                     raise PreflightError(f"{p.name} needs a coverage build for {task.directed.mode} mode; "
                                          "provide --coverage-build, build it again with "
-                                         "resume --restart, or explicitly select --mode baseline")
+                                         "resume --restart, or explicitly select --mode normal")
                 return str(Path(p.coverage_out) / p.binary)
             check(f"{target.name} coverage", coverage_ok)
         if not all(good for _, good, _ in checks):
@@ -278,9 +278,9 @@ class Runner:
         from fbv3.harness.build.prebuilt import adopt
         harnesses = [h for h in written if h.usable]
         for prebuilt in self.task.prebuilt:
-            if self.task.directed.mode != "baseline" and not prebuilt.coverage_out:
+            if self.task.directed.mode != "normal" and not prebuilt.coverage_out:
                 raise StageIncomplete(f"{prebuilt.name} needs a coverage build; provide --coverage-build, "
-                                      "resume --restart, or explicitly select --mode baseline")
+                                      "resume --restart, or explicitly select --mode normal")
             with self.store.working("prebuilt", f"Keep the builds of {prebuilt.name}", target=prebuilt.name):
                 from fbv3.harness.build.environment import EnvironmentUnavailable
                 try:

@@ -34,7 +34,7 @@ LOCAL_MODEL_URL = "http://127.0.0.1:8080/v1"  # where a local model is looked fo
 CLOUD_API_URL = "https://api.openai.com/v1"  # the cloud API when no URL is given
 HOST_FROM_TOOLBOX = "host.docker.internal"  # this machine, seen from the portable toolbox
 STAGES = ("threat_model_discovery", "harness", "directed")
-MODES = ("directed", "baseline")
+MODES = ("normal", "medium", "directed")
 SANITIZERS = ("address", "memory", "undefined")
 ENGINES = ("libfuzzer", "afl")
 LANGUAGES = ("c", "c++", "cpp", "java", "jvm")
@@ -118,7 +118,7 @@ class DirectedConfig:
     duration_seconds: int = constants.SECONDS_PER_HARNESS
     parallelism: int = 10  # independent harness workers
     corpus_dirs: tuple[str, ...] = ()  # user-supplied seed directories
-    mode: str = "directed"  # directed | baseline (fuzz only)
+    mode: str = "directed"  # normal (corpus, then fuzz) | medium (and breaker) | directed (and look for bugs)
     # Which of the harness's builds to fuzz. The others are still produced (the
     # coverage one is needed for the function index), but only this one is run,
     # so asking for "undefined" here is what makes a UBSan run a UBSan run.

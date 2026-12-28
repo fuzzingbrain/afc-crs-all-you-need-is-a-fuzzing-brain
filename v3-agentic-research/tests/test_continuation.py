@@ -82,12 +82,12 @@ def test_resume_uses_relocated_builds_and_corpus_without_rebuilding(tmp_path):
     old, moved = tmp_path / "old", tmp_path / "moved"
     rid = previous_run(old)
     shutil.copytree(old, moved)
-    task = continuation.prepare(moved, time_limit_s=180, mode="baseline")
+    task = continuation.prepare(moved, time_limit_s=180, mode="normal")
     assert task.parent_run_id == rid and task.stages == ("directed",)
     assert task.parent_run_dir == str(moved)
     assert not task.builder_image and not task.runner_image  # each target brings its own
     assert (task.prebuilt[0].image, task.prebuilt[0].build_image) == ("img", "")
-    assert task.limits.time_limit_seconds == task.directed.duration_seconds == 180 and task.directed.mode == "baseline"
+    assert task.limits.time_limit_seconds == task.directed.duration_seconds == 180 and task.directed.mode == "normal"
     saved = task.prebuilt[0]
     assert saved.asan_out == str(moved / "harnesses/parser/out/address")
     assert saved.coverage_out == str(moved / "harnesses/parser/out/coverage")
@@ -124,7 +124,7 @@ def test_resume_does_not_silently_trust_an_incomplete_recorded_image_identity(tm
     evidence.write_text(json.dumps({"format": "fbv3-runtime-environment-v2",
                                    "images": {"img": {"requested": "img"}}}))
     monkeypatch.setattr(run, "preflight", lambda *a, **k: pytest.fail("an unverified replacement reached preflight"))
-    assert cli.main(["resume", str(root), "--mode", "baseline"]) == 2
+    assert cli.main(["resume", str(root), "--mode", "normal"]) == 2
     assert "saved image is unavailable" in capsys.readouterr().err
 
 

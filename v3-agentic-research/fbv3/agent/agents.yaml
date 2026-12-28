@@ -40,7 +40,7 @@ guidance_tools:
 
 # The content filter of the ChatGPT plan refuses the agents that reproduce or trigger a bug
 # (verifier, poc, breaker, fp_seed), as measured, and often ends the seed agent before its first
-# turn, so with both backends those run on Claude.
+# turn, so with both backends those, and corpus, run on Claude.
 agents:
   lg_discoverer:
     purpose: Choose one logic group worth exploring
@@ -120,6 +120,13 @@ agents:
       submit: submit_report
       saves: report.md
 
+  corpus:
+    purpose: Write the corpus of a harness from its source alone, before fuzzing starts
+    backend: claude
+    max_turns: 40
+    parallel: 1
+    tools: [exec, create_seed]
+
   mapper:
     purpose: Choose the functions of a harness to analyse first
     backend: codex
@@ -138,7 +145,7 @@ agents:
       analyze: {submit: submit_condition_analysis, saves: condition-result.json}
       mutate: {submit: submit_condition_mutator, saves: condition-result.json}
     jvm:
-      tools: [exec, jvm_probe, jvm_observe, inspect_jvm_class]
+      tools: [exec, jvm_probe, jvm_observe, inspect_jvm_class, create_seed]
       submit: submit_report
       saves: report.md
 

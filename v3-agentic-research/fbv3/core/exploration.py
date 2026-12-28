@@ -13,7 +13,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+from fbv3.agent.auth import LOCAL_MODEL
+from fbv3.common import constants
+
 MAX_BREAKER_PAUSE_FACTOR = 10
+MIN_SESSION_SECONDS = 40.0  # below this a session cannot reach its first submit
 
 
 class LgWorker(Protocol):
@@ -55,6 +59,23 @@ def plateaued(state: Plateau, *, rounds: int, stagnation_s: float, interval_s: f
     return (state.breaker_no_progress >= rounds and state.analysed_all
             and state.flat_seconds >= stagnation_s
             and state.measurement_age_seconds <= interval_s + 5)
+
+
+def session_seconds(role, stage_seconds: float) -> float:
+    """How long one session of this role may run in a stage this long.
+
+    The timeout of agents.yaml is written for a full-length stage. In a short
+    one a single session could spend everything, and nothing that follows it
+    would start at all. SESSION_SHARE leaves room for the rest.
+    """
+    allowance = stage_seconds * constants.SESSION_SHARE
+    if role.backend in LOCAL_MODEL:
+        # CPU inference can spend a minute just reading the first prompt.
+        # Give a short local hunt one useful analysis instead of repeatedly
+        # cutting off two unfinished sessions. Longer hunts retain the
+        # ordinary share, and every session still obeys the stage deadline.
+        allowance = max(allowance, min(300.0, stage_seconds * 0.8))
+    return min(float(role.timeout_s), max(MIN_SESSION_SECONDS, allowance))
 
 
 def share_seconds(end: float | None, now: float, turns: int, ceiling: float) -> float:

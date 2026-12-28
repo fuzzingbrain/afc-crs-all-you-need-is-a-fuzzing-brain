@@ -26,7 +26,7 @@ def test_a_scan_does_not_start_without_a_named_model():
 
 def test_a_saved_task_without_a_model_is_refused():
     with pytest.raises(ConfigError, match="the model to use is missing"):
-         Task.from_dict({"name": "t", "project": "p", "language": "c", "stages": ["directed"], "directed": {"mode": "baseline"},
+         Task.from_dict({"name": "t", "project": "p", "language": "c", "stages": ["directed"], "directed": {"mode": "normal"},
                            "prebuilt": [{"name": "f", "binary": "f", "asan_out": "/o"}]})
 
 

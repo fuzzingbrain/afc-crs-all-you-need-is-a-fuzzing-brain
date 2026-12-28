@@ -661,13 +661,13 @@ def test_viewing_a_directory_with_no_run_creates_nothing(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_prebuilt_without_coverage_requires_an_explicit_baseline(tmp_path, stub):
+def test_prebuilt_without_coverage_requires_an_explicit_normal_mode(tmp_path, stub):
     t = task(tmp_path, builder_image="img", runner_image="runner")
     t.prebuilt[0].coverage_out = ""
     pre = runmod.preflight(t)
-    assert not pre.ok and "--coverage-build" in pre.text() and "--mode baseline" in pre.text()
+    assert not pre.ok and "--coverage-build" in pre.text() and "--mode normal" in pre.text()
     assert not any("login" in name for name, _, _ in pre.checks)
-    t.directed.mode = "baseline"
+    t.directed.mode = "normal"
     assert runmod.preflight(t).ok
 
 
@@ -684,7 +684,7 @@ def test_a_target_the_user_built_runs_where_they_say_or_in_the_default_image(tmp
     monkeypatch.setattr(environment, "image_id", lambda name: "id:" + name.removeprefix("id:"))
     monkeypatch.setattr(environment, "add_tools", lambda task, image, **_: image + "+tools")
     monkeypatch.setattr(provenance, "record_image", lambda run_dir, image, **_: recorded.append(image))
-    t = task(tmp_path, output=str(tmp_path / "run"), directed={"mode": "baseline"}, **named)
+    t = task(tmp_path, output=str(tmp_path / "run"), directed={"mode": "normal"}, **named)
     runner = runmod.Runner(t)
     runner.shared = runmod.Workspace(root=tmp_path / "shared", run_id="r")
     try:

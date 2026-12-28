@@ -653,11 +653,82 @@ def test_a_stop_ends_the_hunt_immediately(tmp_path):
     assert run._left() == 0.0
 
 
-def test_baseline_mode_runs_no_analysis_agents(tmp_path):
-    run, pool, store = make(tmp_path, mode="baseline")
-    vh = store.create_vh("fuzz", function_name="f")
-    run._fp_seed(vh)
-    assert pool.calls == []  # fp seeds belong to the directed mode only
+def staged(run, monkeypatch, log):
+    """run() with a fuzzer that only notes when it starts; the rest of the stage is real."""
+    (run.ws.path("out/coverage") / "fuzz").write_bytes(b"coverage")
+    corpus = run.ws.path("fuzz/global/corpus")
+    corpus.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(run, "_prepare", lambda: None)
+    monkeypatch.setattr(run, "_collect_coverage", lambda timeout_s=600: ([FunctionRow("f", "/src/f.c", 1, 2, 1)], ""))
+    monkeypatch.setattr(run, "_start_global_fuzzer", lambda: log.append(("fuzzer", sorted(p.read_bytes() for p in corpus.iterdir()))))
+    monkeypatch.setattr(run, "_wait_for_fuzzing", lambda: True)
+    monkeypatch.setattr(run, "_sampler", lambda: None)
+    monkeypatch.setattr(run.ws, "stop", lambda: None)
+    real = run.pool.run
+
+    def session(role, **kw):
+        log.append((role, kw["tools"]))
+        return real(role, **kw)
+    monkeypatch.setattr(run.pool, "run", session)
+
+
+def writes_corpus(out):
+    seeds = out.parent / "work/seeds"
+    seeds.mkdir(parents=True)
+    (seeds / "one").write_bytes(b"first")
+    (seeds / "two").write_bytes(b"second")
+    (seeds / "secret").symlink_to("/etc/hostname")
+    return {}
+
+
+def test_normal_mode_writes_the_corpus_then_only_fuzzes(tmp_path, monkeypatch):
+    run, pool, store = make(tmp_path, mode="normal")
+    log = []
+    staged(run, monkeypatch, log)
+    pool.files["corpus"] = writes_corpus
+    monkeypatch.setattr(run._fuzzer_failed, "wait", lambda seconds: run.stop_flag.set())
+    summary = run.run()
+    assert log == [("corpus", ("exec", "create_seed")), ("fuzzer", [b"first", b"second"])]
+    assert "stage_incomplete_reason" not in summary and summary["seeds"] == 2
+    assert summary["exploration"]["mode"] == "normal" and summary["functions_queued"] == 0
+
+
+def test_a_corpus_agent_that_writes_nothing_is_reported_and_fuzzing_still_runs(tmp_path, monkeypatch):
+    run, pool, _ = make(tmp_path, mode="normal")
+    log = []
+    staged(run, monkeypatch, log)
+    pool.status["corpus"] = "error"
+    monkeypatch.setattr(run._fuzzer_failed, "wait", lambda seconds: run.stop_flag.set())
+    summary = run.run()
+    assert ("fuzzer", []) in log
+    assert "the corpus agent wrote no inputs (error" in summary["stage_incomplete_reason"]
+
+
+def test_medium_mode_writes_the_corpus_then_runs_only_breaker(tmp_path, monkeypatch):
+    run, pool, store = make(tmp_path, mode="medium", breaker=True)
+    log = []
+    staged(run, monkeypatch, log)
+    pending = store.create_vh("fuzz", function_name="left by an earlier run")
+    pool.files["corpus"] = writes_corpus
+
+    def breaker(out):
+        if sum(role == "breaker" for role, _ in pool.calls) == 2:
+            run.stop_flag.set()
+        return {"seeds.jsonl": [{"sha1": "a", "size": 2, "corpus": "c1"}]}
+    pool.files["breaker"] = breaker
+    summary = run.run()
+    assert [name for name, _ in log] == ["corpus", "fuzzer", "breaker", "breaker"]
+    assert summary["functions_queued"] == 0 and store.get_vh(pending)["status"] == "pending_verify"
+    assert summary["seeds"] == 4 and "stage_incomplete_reason" not in summary
+
+
+def test_medium_mode_needs_measured_coverage_before_any_session(tmp_path, monkeypatch):
+    run, pool, _ = make(tmp_path, mode="medium")
+    log = []
+    staged(run, monkeypatch, log)
+    monkeypatch.setattr(run, "_collect_coverage", lambda timeout_s=600: ([], "no coverage build"))
+    monkeypatch.setattr("fbv3.core.loop.symbols.linked_functions", lambda *a, **k: ([], "none"))
+    assert "normal mode" in run.run()["stage_incomplete_reason"] and log == []
 
 
 def test_the_frontier_lane_is_off_without_a_coverage_build(tmp_path, monkeypatch):
@@ -989,7 +1060,7 @@ def test_coverage_cannot_consume_the_remaining_stage_seconds(tmp_path, monkeypat
 def test_slow_initial_export_reserves_time_for_measured_final_coverage(tmp_path, monkeypatch):
     now = [1000.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
-    run, _, _ = make(tmp_path, mode="baseline", duration_seconds=900)
+    run, _, _ = make(tmp_path, mode="normal", duration_seconds=900)
     run._deadline = now[0] + 900
     (run.ws.path("out/coverage") / "fuzz").write_bytes(b"coverage")
     remaining = []
@@ -1001,6 +1072,7 @@ def test_slow_initial_export_reserves_time_for_measured_final_coverage(tmp_path,
         return [FunctionRow("f", "/src/f.c", 1, 2, 1)], ""
 
     monkeypatch.setattr(run, "_prepare", lambda: None)
+    monkeypatch.setattr(run, "_write_corpus", lambda: "")
     monkeypatch.setattr(run, "_collect_coverage", collect)
     monkeypatch.setattr(run, "_detect_engine", lambda: None)
     monkeypatch.setattr(run, "_start_global_fuzzer", lambda: None)

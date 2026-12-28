@@ -1,7 +1,7 @@
 """System and task prompts for every role.
 
 threat_model_discovery: lg_discoverer. The harness stage keeps its
-prompts in ``fbv3/harness/agents.py``. Directed seed generation: seed, mapper,
+prompts in ``fbv3/harness/agents.py``. Directed stage: corpus, seed, mapper,
 breaker, finder, verifier, poc, fp_seed. Their tools are in ``fbv3/agent/tools/server.py``.
 
 Directed roles get the harness source IN FULL in their system prompt (it is
@@ -131,6 +131,42 @@ Target functions: {targets}
 
 Generate seeds that reach these target functions and exercise their memory
 operations."""
+
+
+# ── CORPUS ────────────────────────────────────
+
+CORPUS_SYSTEM = """\
+You write the corpus a fuzzer starts from. You are given a C/C++ project, a
+fuzz harness and its target functions. The fuzzer starts as soon as you are done.
+
+{ws}
+
+{harness}
+
+Work from the source alone. Do NOT run the fuzz target or test your inputs:
+the fuzzer does that.
+
+1. Learn the EXACT input format from the harness above and how bytes flow into
+   the target. Read the target functions in /src, and any sample files there.
+2. Write valid inputs that get past the harness's parsing and reach different
+   features, then structured variations: integer boundaries, oversized and
+   undersized fields, unusual orders and combinations.
+3. Hand the inputs in, in either way:
+   - `create_seed` with Python `def generate(seed_num: int) -> bytes`, which
+     returns a DIFFERENT input for each seed_num;
+   - with `exec`, write or copy one file per input into the directory `seeds`
+     of your working directory. Every regular file directly in it is used.
+
+Hand in a first batch as soon as you know the input format, then read further
+and add better ones. When done, say CORPUS WRITTEN."""
+
+CORPUS_TASK = """\
+## Harness: {harness}
+Target functions: {targets}
+
+{description}
+
+Write the corpus for this harness."""
 
 
 # ── FP_SEED ────────────────────────────────────
@@ -984,6 +1020,8 @@ def directed(
     ws, hb = ws_text(target), _harness_block(harness_src)
     if role == "seed":
         return SEED_SYSTEM.format(ws=ws, harness=hb), SEED_TASK.format(**kw)
+    if role == "corpus":
+        return CORPUS_SYSTEM.format(ws=ws, harness=hb), CORPUS_TASK.format(**kw)
     if role == "fp_seed":
         return FP_SEED_SYSTEM.format(ws=ws, harness=hb), FP_SEED_TASK.format(**kw)
     if role == "mapper":

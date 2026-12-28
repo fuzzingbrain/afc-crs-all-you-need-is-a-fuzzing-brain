@@ -89,7 +89,7 @@ def test_recipient_replays_real_fault_and_verifies_upstream_fix(monkeypatch):
         "--runner-image", runner_image, "--prebuilt", finding / "runtime",
         "--binary", recipe["binary"], "--sanitizer", recipe["sanitizer"],
         "--src", root / "production/source/src", "--corpus", seeds,
-        "--language", "c", "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "90s", "-o", stopped,
+        "--language", "c", "--mode", "normal", "--backend", "claude", "--profile", "small", "--time-limit", "90s", "-o", stopped,
         timeout=300, log_path=log, expected=None)
     result = json.loads((stopped / "result.json").read_text())
     assert result["harness_runs"][0]["crashes"] >= 1

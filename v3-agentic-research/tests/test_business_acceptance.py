@@ -196,7 +196,7 @@ def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeyp
         argv = ["timeout", "420", sys.executable, "-m", "fbv3", "scan", "--project", "zlib", "--language", "c",
             "--image", IMAGE, "--prebuilt", built.out_dir, "--binary", "compress_fuzzer",
             "--src", str(source), "--harness", str(harness), "--corpus", str(seeds),
-            "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "5m", "-o", str(run)]
+            "--mode", "normal", "--backend", "claude", "--profile", "small", "--time-limit", "5m", "-o", str(run)]
         with log.open("w") as output:
             process = subprocess.Popen(argv, cwd=tmp_path, stdout=output, stderr=subprocess.STDOUT,
                                        start_new_session=True)
@@ -246,7 +246,7 @@ def test_customer_can_stop_a_live_scan_and_continue_saved_work(tmp_path, monkeyp
         run_cli("export", run, "-o", archive, cwd=tmp_path)
         assert inspect_archive(archive)["documents"]["result.json"]["status"] == expected_status
         continued = tmp_path / "continued scan"
-        run_cli("resume", run, "--mode", "baseline", "--time-limit", "90s", "-o", continued, cwd=tmp_path, timeout=240)
+        run_cli("resume", run, "--mode", "normal", "--time-limit", "3m", "-o", continued, cwd=tmp_path, timeout=400)
         resumed = json.loads((continued / "result.json").read_text())
         owned_runs.append(resumed["run_id"])
         assert resumed["status"] == "completed" and resumed["parent_run_id"] == active_id
@@ -307,8 +307,8 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
         scanned = run_cli("scan", "--project", "zlib", "--language", "c", "--image", IMAGE, "--prebuilt", binary.parent,
             "--binary", binary.name, "--sanitizer", sanitizer, "--engine", engine,
             "--src", source, "--harness", harness, "--corpus", seed,
-            "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "60s", "-o", run, cwd=tmp_path,
-            timeout=240, log_path=log, expected=None)
+            "--mode", "normal", "--backend", "claude", "--profile", "small", "--time-limit", "3m", "-o", run, cwd=tmp_path,
+            timeout=400, log_path=log, expected=None)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])
         execution = run / "harnesses/compress_fuzzer/fuzz/global"
@@ -330,7 +330,7 @@ def test_prebuilt_runtime_selection_survives_scan_and_resume(tmp_path, monkeypat
             assert "INFO: Loaded" in trace, "libFuzzer never initialized the real target"
             assert "Dictionary: 1 entries" in trace, "libFuzzer did not load the saved dictionary"
         continued = tmp_path / "continued"
-        run_cli("resume", run, "--mode", "baseline", "--time-limit", "90s", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
+        run_cli("resume", run, "--mode", "normal", "--time-limit", "3m", "-o", continued, cwd=tmp_path, timeout=400, log_path=log)
         resumed = json.loads((continued / "result.json").read_text())
         owned_runs.append(resumed["run_id"])
         assert resumed["status"] == "completed" and resumed["parent_run_id"] == result["run_id"]
@@ -376,7 +376,7 @@ def test_incompatible_runner_cannot_be_reported_as_a_successful_scan(tmp_path, m
         shown = run_cli("scan", "--project", "zlib", "--language", "c", "--image", IMAGE,
             "--runner-image", INCOMPATIBLE_IMAGE, "--prebuilt", built.out_dir,
             "--binary", "compress_fuzzer", "--src", source, "--harness", harness,
-            "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "90s", "-o", run, cwd=tmp_path,
+            "--mode", "normal", "--backend", "claude", "--profile", "small", "--time-limit", "3m", "-o", run, cwd=tmp_path,
             timeout=120, log_path=tmp_path / "commands.log", expected=1)
         result = json.loads((run / "result.json").read_text())
         owned_runs.append(result["run_id"])
@@ -424,7 +424,7 @@ def test_continuation_keeps_the_original_image_when_its_tag_moves(tmp_path, monk
         run = tmp_path / "original"
         run_cli("scan", "--project", "zlib", "--language", "c", "--image", alias, "--prebuilt", built.out_dir,
             "--binary", "compress_fuzzer", "--src", source, "--harness", harness,
-            "--mode", "baseline", "--backend", "claude", "--profile", "small", "--time-limit", "60s", "-o", run, cwd=tmp_path, timeout=240, log_path=log)
+            "--mode", "normal", "--backend", "claude", "--profile", "small", "--time-limit", "3m", "-o", run, cwd=tmp_path, timeout=400, log_path=log)
         first = json.loads((run / "result.json").read_text())
         owned_runs.append(first["run_id"])
         assert first["status"] == "completed" and not first["crashes"]
@@ -434,7 +434,7 @@ def test_continuation_keeps_the_original_image_when_its_tag_moves(tmp_path, monk
         changed = docker.run(["docker", "image", "tag", INCOMPATIBLE_IMAGE, alias], timeout=30)
         assert changed.returncode == 0, changed.stderr.decode(errors="replace")
         continued = tmp_path / "continued"
-        run_cli("resume", run, "--mode", "baseline", "--time-limit", "90s", "-o", continued, cwd=tmp_path, timeout=240, log_path=log)
+        run_cli("resume", run, "--mode", "normal", "--time-limit", "3m", "-o", continued, cwd=tmp_path, timeout=400, log_path=log)
         second = json.loads((continued / "result.json").read_text())
         owned_runs.append(second["run_id"])
         assert second["status"] == "completed" and second["parent_run_id"] == first["run_id"]
@@ -493,7 +493,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         attempt = run_cli("scan", "--project", "zlib", "--language", "c", "--image", IMAGE,
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer",
             "--coverage-build", builds["coverage"], "--src", source, "--harness", harness,
-            "--corpus", seed, "--mode", "baseline", "--backend", "claude",
+            "--corpus", seed, "--mode", "normal", "--backend", "claude",
             "--profile", "small", "--time-limit", "18s",
             "-o", short, cwd=tmp_path, timeout=120, log_path=log, expected=None, env=slow_environment)
         short_result = json.loads((short / "result.json").read_text())
@@ -511,7 +511,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         delayed_fuzzer = tmp_path / "slow fuzzer startup"
         attempt = run_cli("scan", "--project", "zlib", "--language", "c", "--image", IMAGE,
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer", "--src", source,
-            "--corpus", seed, "--mode", "baseline", "--backend", "claude", "--profile", "small",
+            "--corpus", seed, "--mode", "normal", "--backend", "claude", "--profile", "small",
             "--time-limit", "24s", "-o", delayed_fuzzer,
             cwd=tmp_path, timeout=120, log_path=log, expected=None,
             env={**slow_environment, "FBV3_TEST_DELAY_KIND": "fuzzer", "FBV3_TEST_DELAY_SECONDS": "40"})
@@ -530,9 +530,9 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         run_cli("scan", "--project", "zlib", "--language", "c", "--image", IMAGE, "--runner-image", IMAGE,
             "--prebuilt", builds["address"], "--binary", "compress_fuzzer",
             "--coverage-build", builds["coverage"], "--src", source, "--harness", harness,
-            "--corpus", seed, "--mode", "baseline", "--backend", "claude",
-            "--profile", "small", "--time-limit", "90s",
-            "-o", run, cwd=tmp_path, timeout=240, log_path=log)
+            "--corpus", seed, "--mode", "normal", "--backend", "claude",
+            "--profile", "small", "--time-limit", "3m",
+            "-o", run, cwd=tmp_path, timeout=400, log_path=log)
         first = json.loads((run / "result.json").read_text())
         owned_runs.append(first["run_id"])
         assert first["status"] == "completed" and only_read_rules(first)
@@ -585,7 +585,7 @@ def test_prebuilt_user_can_scan_move_resume_and_deliver_without_an_agent(tmp_pat
         run.rename(moved)
         fixture.rename(tmp_path / "original inputs unavailable")
         continued = tmp_path / "continued scan"
-        run_cli("resume", moved, "--mode", "baseline", "--time-limit", "90s", "-o", continued, cwd=tmp_path, timeout=300, log_path=log)
+        run_cli("resume", moved, "--mode", "normal", "--time-limit", "3m", "-o", continued, cwd=tmp_path, timeout=400, log_path=log)
         second = json.loads((continued / "result.json").read_text())
         owned_runs.append(second["run_id"])
         assert second["status"] == "completed" and second["parent_run_id"] == first["run_id"]

@@ -288,9 +288,48 @@ def test_functions_of_an_earlier_run_are_not_analysed_again(java):
     assert [s for r, s in run.calls if r == "finder"] == ["p.Parser.second()V"] and summary["functions_reused"] == 1
 
 
-def test_baseline_mode_runs_no_agent(java):
-    run = java(lambda *_: None, [method("first")], mode="baseline")
-    assert run.run()["mode"] == "baseline" and not run.calls
+def writes_corpus(out):
+    seeds = out.parent / "work/seeds"
+    seeds.mkdir(parents=True)
+    (seeds / "one").write_bytes(b"first")
+
+
+def test_normal_mode_writes_the_corpus_then_only_fuzzes(java, monkeypatch):
+    tools = []
+    def sessions(role, subject, out, kw):
+        tools.append(kw["tools"])
+        writes_corpus(out)
+    run = java(sessions, [method("first")], mode="normal")
+    started_with = []
+    monkeypatch.setattr(run, "_fuzz", lambda: started_with.extend(p.read_bytes() for p in (run.campaign / "corpus").iterdir()))
+    summary = run.run()
+    assert run.calls == [("corpus", "corpus")] and tools == [("exec", "create_seed")]
+    assert started_with == [b"first"] and summary["seeds"] == 1 and "stage_incomplete_reason" not in summary
+
+
+def test_a_corpus_agent_that_writes_nothing_is_reported(java):
+    run = java(lambda *_: "error", [method("first")], mode="normal")
+    summary = run.run()
+    assert "the corpus agent wrote no inputs" in summary["stage_incomplete_reason"]
+    assert summary["exploration"]["status"] == "completed"
+
+
+def test_medium_mode_runs_only_breaker_after_the_corpus(java):
+    prompts = []
+    def sessions(role, subject, out, kw):
+        if role == "corpus":
+            writes_corpus(out)
+        else:
+            prompts.append((kw["task"], kw["tools"]))
+            if len(prompts) == 2:
+                run.stop_flag.set()
+    run = java(sessions, [method("first")], mode="medium", fuzzing=True, breaker=True)
+    real_stop = run.stop_flag.set
+    run.stop_flag.set = lambda: (real_stop(), run.fuzzer_ended.set())
+    summary = run.run()
+    assert [role for role, _ in run.calls] == ["corpus", "breaker", "breaker"]
+    assert all("create_seed" in tools and "create_seed as soon as" in task for task, tools in prompts)
+    assert summary["functions_queued"] == 0
 
 
 def test_time_nobody_waits_for_extends_the_run(java):

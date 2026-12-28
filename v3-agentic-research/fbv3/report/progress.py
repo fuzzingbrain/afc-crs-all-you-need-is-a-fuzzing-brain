@@ -50,6 +50,7 @@ LOCAL_SUBMISSIONS = {"exec": "Preparing a workspace command", "submit_lg": "Prep
 ROLE_LABELS = {
     "lg_discoverer": "LG discovery", "security_rules_reader": "Upstream security rules",
     "researcher": "API research", "harness": "Harness development", "builder": "Project build", "seed": "Corpus preparation",
+    "corpus": "Corpus writing",
     "mapper": "Exploration planning", "breaker": "Coverage exploration", "finder": "Code analysis",
     "verifier": "Hypothesis verification", "poc": "Reproduction", "fp_seed": "Follow-up fuzzing",
     "triager": "Crash triage", "crash_auditor": "Crash-path review",
@@ -412,12 +413,13 @@ def exploration_text(target: dict) -> str:
     work = target.get("exploration") or {}
     state = work.get("coverage_agent")
     labels = {"preparing": "Preparing the corpus, coverage index, and fuzzers",
-              "ready": "Fuzzers run while reachable code is analysed",
+              "ready": ("Fuzzers run while breaker opens new code" if work.get("mode") == "medium" else
+                        "Fuzzers run while reachable code is analysed"),
               "measuring": "Fuzzers running; measuring the coverage exploration result",
               "paused": "Fuzzers running; coverage exploration is backing off before its next attempt",
               "disabled": "Fuzzers running; coverage exploration disabled",
               "no_coverage": "Waiting for measured code coverage",
-              "baseline": "Fuzzers running with the remaining time" if work.get("baseline_reason") == "remaining_time" else "Baseline fuzzing",
+              "fuzz_only": "Fuzzers running" + (" with the remaining time" if work.get("remaining_time") else ""),
               "completed": "Exploration finished"}
     label = labels.get(state, "")
     if label and work.get("coverage_pushes"):
