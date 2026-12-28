@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fbv3.common import constants, time_limit
 from fbv3.common.config import ConfigError, ENGINES, MODES, SANITIZERS, STAGES, Task
-from fbv3.agent.auth import LOCAL_MODEL
+from fbv3.llm.routing import LOCAL_MODEL
 
 TEXT, LIST, NUMBER, FLAG, TIME, LGS, MONEY = "text", "list", "number", "flag", "time", "lgs", "money"
 SETTINGS = {
@@ -25,13 +25,13 @@ SETTINGS = {
     # how much
     "time_limit": TIME, "cost_limit": MONEY, "stage": LIST, "mode": TEXT, "sanitizer": TEXT, "engine": TEXT, "profile": TEXT,
     # the model
-    "backend": TEXT, "local_url": TEXT, "local_model": TEXT, "api_url": TEXT, "api_model": TEXT,
+    "backend": TEXT, "local_url": TEXT, "local_model": TEXT, "api_model": TEXT,
     "daybreak": FLAG, "max_agents": NUMBER,
     "output": TEXT,
 }
 PATHS = ("source", "prebuilt", "coverage_build", "harness", "src", "corpus", "output")
 ONLY_WITH_PREBUILT = ("binary", "coverage_build", "harness", "src", "runner_image")
-MODEL = ("backend", "local_url", "local_model", "api_url", "api_model", "cost_limit", "daybreak")
+MODEL = ("backend", "local_url", "local_model", "api_model", "cost_limit", "daybreak")
 
 
 def option(name: str) -> str:
@@ -69,13 +69,13 @@ def choose_model(settings: dict, picked: dict) -> None:
     picked = {key: picked[key] for key in (*MODEL, "max_agents") if picked.get(key)}
     here = settings.get("backend") if settings.get("backend") in LOCAL_MODEL else "local"
     backend = picked.get("backend") or (here if picked.get("local_url") or picked.get("local_model") else
-                                        "api" if picked.get("api_url") or picked.get("api_model") else "")
+                                        "api" if picked.get("api_model") else "")
     if backend:
         if backend not in LOCAL_MODEL:
             settings.pop("local_url", None)
             settings.pop("local_model", None)
         if backend != "api":
-            for key in ("api_url", "api_model", "cost_limit"):
+            for key in ("api_model", "cost_limit"):
                 settings.pop(key, None)
         if "codex" not in backend:
             settings.pop("daybreak", None)
@@ -202,7 +202,7 @@ def final(task: Task) -> dict:
     if task.backend in LOCAL_MODEL:
         value.update(local_url=task.agents.chat.base_url, local_model=task.local_model)
     if task.backend == "api":
-        value.update(api_url=task.agents.chat.base_url, api_model=task.api_model, cost_limit=task.cost_limit or None)
+        value.update(api_model=task.api_model, cost_limit=task.cost_limit or None)
     if prebuilt is not None:
         value.update(source="", prebuilt=prebuilt.asan_out, binary=prebuilt.binary, coverage_build=prebuilt.coverage_out,
                      src=prebuilt.source_dir, harness=list(prebuilt.harness_sources), runner_image=task.runner_image)

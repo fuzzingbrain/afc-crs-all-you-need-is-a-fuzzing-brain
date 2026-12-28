@@ -163,7 +163,7 @@ def render(summary: dict, *, width: int | None = None) -> str:
         lines.append(textwrap.fill("Active: " + _clean(session.get("backend")) + " / "
             + _clean(session.get("role")) + " / " + _clean(session.get("subject"))
             + f" ({float(session.get('elapsed_seconds') or 0):.0f}s)", width))
-    from fbv3.agent.inference_metrics import describe as describe_inference
+    from fbv3.llm.inference_metrics import describe as describe_inference
     for measured in result["sessions"].get("model_inference") or []:
         lines.append(textwrap.fill("Model speed: " + _clean(describe_inference(measured)), width))
     from fbv3.report.ui import LG_SOURCES

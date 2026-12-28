@@ -15,7 +15,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from fbv3.agent.pool import ProviderRefusal
+from fbv3.llm.pool import ProviderRefusal
 from fbv3.common import constants
 from fbv3.common.time_limit import TimeLimitReached, remaining_timeout
 from fbv3.harness.adversarial_probing.checks import submission_gaps

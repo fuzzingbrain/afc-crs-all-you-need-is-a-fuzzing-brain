@@ -50,7 +50,7 @@ def hunt_summary(summary: dict) -> str:
     result = data(summary)
     parts = []
     if measured := result["sessions"].get("model_inference"):
-        from fbv3.agent.inference_metrics import describe
+        from fbv3.llm.inference_metrics import describe
         parts.append('<section aria-labelledby="model-inference"><h2 id="model-inference">Local inference</h2><ul>'
                      + ''.join('<li>' + text(describe(item)) + '</li>' for item in measured) + '</ul></section>')
     def ratio(current, total):

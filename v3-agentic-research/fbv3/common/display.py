@@ -39,7 +39,8 @@ def cost_line(detail: dict) -> str:
     if not detail.get("known"):
         return f"The price of {detail.get('model', 'the model')} is unknown; look up what this run cost at the service"
     limit = f" of at most ${detail['limit']:g}" if detail.get("limit") else ""
-    return (f"${detail.get('dollars', 0):.2f}{limit} for {detail.get('model', 'the model')} "
+    cached = f"; {detail['cached_tokens'] / detail['input_tokens']:.0%} of its input came from the cache" if detail.get("input_tokens") else ""
+    return (f"${detail.get('dollars', 0):.2f}{limit} for {detail.get('model', 'the model')}{cached} "
             f"(LiteLLM prices of {detail.get('prices_of') or 'an unknown date'})")
 
 

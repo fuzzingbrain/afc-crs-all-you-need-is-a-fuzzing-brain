@@ -14,7 +14,7 @@ from fbv3.common.config import Task
 from fbv3.core.loop import DirectedRun
 from fbv3.core.fuzz.fuzzer import CrashMonitor, is_afl_target
 from fbv3.common.provenance import saved_images, source_fingerprint
-from fbv3.agent.pool import AgentPool
+from fbv3.llm.pool import AgentPool
 from fbv3.common.store import Store
 from harness_helpers import finished
 from fbv3.agent.tools import context_guidance, server

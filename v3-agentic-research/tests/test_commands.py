@@ -151,19 +151,20 @@ def test_verify_rejects_unsafe_or_unlisted_content(tmp_path, name):
 
 
 def test_doctor_accepts_one_login_and_never_builds(monkeypatch, capsys):
-    from fbv3.agent import auth
+    from fbv3.llm import routing
     from fbv3.common.sandbox import docker, image
     monkeypatch.setattr(docker, "run", lambda argv, **k: subprocess.CompletedProcess([], 0,
         json.dumps({"os": "linux", "architecture": "x86_64", "cpus": 2, "memory_bytes": 8 * 1024 ** 3,
                     "storage_driver": "overlay2"}).encode() if argv[:2] == ["docker", "info"] else b"27", b""))
     monkeypatch.setattr(docker, "image_exists", lambda tag: tag != image.TAG)
     monkeypatch.setattr(image, "ensure_image", lambda: pytest.fail("doctor built an image"))
-    def missing():
+    def missing(agents, timeout):
         raise RuntimeError("not logged in")
-    monkeypatch.setattr(auth, "CHECKS", {"claude": missing, "codex": lambda: "ChatGPT"})
+    monkeypatch.setattr(routing.BACKENDS["claude"], "check", missing)
+    monkeypatch.setattr(routing.BACKENDS["codex"], "check", lambda agents, timeout: "ChatGPT")
     assert cli.main(["doctor", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["ok"]
-    monkeypatch.setattr(auth, "CHECKS", {"claude": missing, "codex": missing})
+    monkeypatch.setattr(routing.BACKENDS["codex"], "check", missing)
     assert cli.main(["doctor", "--json"]) == 2
     capsys.readouterr()
     assert cli.main(["doctor", "--no-agent", "--json"]) == 0
@@ -173,13 +174,14 @@ def test_doctor_accepts_one_login_and_never_builds(monkeypatch, capsys):
 @pytest.mark.parametrize("language", ["jvm", "java"])
 def test_doctor_checks_java_without_the_c_image(language, monkeypatch, capsys):
     from fbv3.harness.build.jvm import toolchain
-    from fbv3.agent import auth
+    from fbv3.llm import routing
     from fbv3.common.sandbox import docker, image
     monkeypatch.setattr(docker, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, b"29", b""))
     monkeypatch.setattr(docker, "engine_info", lambda: {"os": "linux", "architecture": "x86_64", "cpus": 2, "memory_bytes": 8 << 30})
     checked = []
     monkeypatch.setattr(docker, "image_exists", lambda tag: checked.append(tag) or tag == toolchain.IMAGE)
-    monkeypatch.setattr(auth, "CHECKS", {})
+    for name in routing.SUBSCRIPTIONS:
+        monkeypatch.setattr(routing.BACKENDS[name], "check", lambda agents, timeout: "ok")
     monkeypatch.setattr(toolchain, "smoke", lambda tag: "measured " + tag)
     assert cli.main(["doctor", "--language", language, "--smoke", "--no-agent", "--json"]) == 0
     assert set(checked) == {toolchain.IMAGE, image.TAG}  # not the C/C++ image

@@ -24,32 +24,32 @@ LOGO = (
 )
 GREEN, RED, GREY, BOLD = "32", "31", "90", "1"
 MIN_FREE_GB = 2
+CHECK_SECONDS = 60  # to find out whether a model works
 EXAMPLE = "https://github.com/zserge/jsmn.git"
 MODELS = {"local": "Local model", "claude": "Claude", "codex": "Codex"}
 
 
 def _models() -> dict[str, tuple[bool, str]]:
     """Which of the three ways to reach a model work, asked at the same time. `doctor` tells the full reasons."""
-    from fbv3.common.config import ChatModelConfig, LOCAL_MODEL_URL, local_address
-    from fbv3.agent import auth
-    from fbv3.agent.chat_api import check_local
+    from fbv3.common.config import AgentsConfig, ChatModelConfig, LOCAL_MODEL_URL, local_address
+    from fbv3.llm import routing
+    agents = AgentsConfig(chat=ChatModelConfig(base_url=local_address(LOCAL_MODEL_URL)))
 
     def local() -> tuple[bool, str]:
-        cfg = ChatModelConfig(base_url=local_address(LOCAL_MODEL_URL))
         try:
-            return True, check_local(cfg).split(";")[0]
+            return True, routing.check("local", agents, CHECK_SECONDS).split(";")[0]
         except OSError:  # nothing answers there
             return False, f"no server at {LOCAL_MODEL_URL}"
         except Exception as exc:  # noqa: BLE001 -- a server that answers but cannot be used says why
             return False, " ".join(str(exc).split())[:160]
 
-    def subscription(check) -> tuple[bool, str]:
+    def subscription(name: str) -> tuple[bool, str]:
         try:
-            return True, check().partition(": ")[2].partition(";")[0]
+            return True, routing.check(name, agents, CHECK_SECONDS).partition(": ")[2].partition(";")[0]
         except Exception as exc:  # noqa: BLE001 -- whatever the reason, this one cannot be used now
             return False, "not installed" if "not installed" in str(exc) else "not logged in"
-    with ThreadPoolExecutor(1 + len(auth.CHECKS)) as workers:
-        found = {"local": workers.submit(local), **{name: workers.submit(subscription, check) for name, check in auth.CHECKS.items()}}
+    with ThreadPoolExecutor(1 + len(routing.SUBSCRIPTIONS)) as workers:
+        found = {"local": workers.submit(local), **{name: workers.submit(subscription, name) for name in routing.SUBSCRIPTIONS}}
         return {name: result.result() for name, result in found.items()}
 
 
@@ -57,12 +57,12 @@ def _connect() -> list[tuple[str, str]]:
     """How to connect each model, in the commands of this installation."""
     from fbv3.common.config import LOCAL_MODEL_URL
     from fbv3.common.display import cli_command
-    from fbv3.agent.auth import API_KEY_ENV
+    from fbv3.llm.access import API_KEY_ENV
     toolbox = bool(os.environ.get("FBV3_HOST_WORKSPACE"))
     return [("Claude", cli_command("login", "claude") if toolbox else "claude auth login"),
             ("Codex", cli_command("login", "codex") if toolbox else "codex login"),
             ("Local model", cli_command("doctor", "--backend", "local", "--local-url", LOCAL_MODEL_URL)),
-            ("Cloud API", f"put the key in {API_KEY_ENV}, then use --backend api --api-model NAME")]
+            ("Cloud API", f"put the key in {API_KEY_ENV}, then use --backend api --api-model claude-... or gpt-...")]
 
 
 def show() -> None:

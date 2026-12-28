@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from fbv3.agent.pool import ProviderRefusal
-from fbv3.agent.session import SessionResult
+from fbv3.llm.pool import ProviderRefusal
+from fbv3.llm.session import SessionResult
 from fbv3.common import constants
 from fbv3.common.time_limit import TimeLimitReached
 from fbv3.harness.model import Harness, LogicGroup

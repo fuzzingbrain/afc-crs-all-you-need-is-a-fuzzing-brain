@@ -19,7 +19,7 @@ from fbv3.core.fuzz.fuzzer import CrashMonitor
 from fbv3.core.jvm.evidence import save, vm_options
 from fbv3.core.jvm.priorities import analysis_queue, selected_method, source_context
 from fbv3.core.jvm.runtime import MANIFEST, JavaRuntime, counts, import_inputs, manifest
-from fbv3.agent.pool import AgentPool
+from fbv3.llm.pool import AgentPool
 from fbv3.core.loop import link_tree
 from fbv3.common.sandbox.workspace import Workspace, copy_runtime_bundle
 

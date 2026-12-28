@@ -15,7 +15,7 @@ from urllib.parse import quote
 from fbv3.common.config import ConfigError
 from fbv3.common.display import absolute_path, cli_command
 from fbv3.common.files import atomic_text
-from fbv3.agent.auth import OWN_AGENT
+from fbv3.llm.routing import OWN_AGENT
 
 logger = logging.getLogger(__name__)
 PHASES = {

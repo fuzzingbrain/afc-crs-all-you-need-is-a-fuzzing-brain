@@ -22,7 +22,7 @@ from flow_helpers import fixed
 from fbv3.common.config import Task
 from fbv3.core.loop import DirectedRun, PRIO_FP, PRIO_FINDER
 from fbv3.core.fuzz.coverage import FunctionRow
-from fbv3.agent.session import SessionResult
+from fbv3.llm.session import SessionResult
 from fbv3.common.store import Store
 from harness_helpers import finished
 

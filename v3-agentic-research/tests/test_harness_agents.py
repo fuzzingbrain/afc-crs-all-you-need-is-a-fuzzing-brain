@@ -11,8 +11,8 @@ from fbv3.common.config import Task
 from fbv3.harness.agents import HarnessAgents
 from fbv3.harness.model import Harness
 from fbv3.harness.model import LogicGroup
-from fbv3.agent.pool import ProviderRefusal
-from fbv3.agent.session import SessionResult
+from fbv3.llm.pool import ProviderRefusal
+from fbv3.llm.session import SessionResult
 
 
 class Pool:

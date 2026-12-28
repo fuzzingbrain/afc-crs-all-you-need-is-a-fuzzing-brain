@@ -3,7 +3,7 @@ name = "fbv3"
 version = "0.1.0"
 description = "FuzzingBrain v3: agentic vulnerability research with local models or Claude Code / Codex subscriptions"
 requires-python = ">=3.11"
-dependencies = ["fastmcp>=4.1,<5", "PyYAML>=6,<7"]
+dependencies = ["fastmcp>=4.1,<5", "litellm>=1.115.1,<2", "PyYAML>=6,<7"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "jsonschema>=4.26,<5"]

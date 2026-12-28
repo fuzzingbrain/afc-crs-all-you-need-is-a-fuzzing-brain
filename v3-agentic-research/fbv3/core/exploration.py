@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from fbv3.agent.auth import LOCAL_MODEL
+from fbv3.llm.routing import LOCAL_MODEL
 from fbv3.common import constants
 
 MAX_BREAKER_PAUSE_FACTOR = 10

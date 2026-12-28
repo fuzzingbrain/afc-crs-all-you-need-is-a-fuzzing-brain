@@ -522,7 +522,7 @@ def test_interrupted_triage_keeps_an_established_upstream_issue_link(tmp_path, m
 
 
 def test_a_refused_review_leaves_the_finding_unreviewed_and_is_not_repeated(tmp_path, monkeypatch):
-    from fbv3.agent.session import SessionResult
+    from fbv3.llm.session import SessionResult
     asked = []
     def refuse(self, role, **kw):
         asked.append(role)

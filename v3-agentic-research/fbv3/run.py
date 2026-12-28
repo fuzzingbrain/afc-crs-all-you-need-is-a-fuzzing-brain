@@ -28,13 +28,14 @@ from fbv3.report import report
 from fbv3.common.time_limit import TimeLimitReached, StageIncomplete, pool_timeout, remaining_timeout
 from fbv3.common.config import ConfigError, Prebuilt, Task
 from fbv3.core.loop import DirectedRun
-from fbv3.agent import auth
-from fbv3.agent.pool import AgentPool
+from fbv3.llm import codex, routing
+from fbv3.llm.pool import AgentPool
 from fbv3.common.sandbox import docker, image
 from fbv3.common.sandbox.workspace import Workspace
 from fbv3.common.store import Store
 
 logger = logging.getLogger(__name__)
+CHECK_SECONDS = 120  # to find out whether a picked model works
 
 
 
@@ -143,12 +144,9 @@ def _preflight(task: Task, *, build_image: bool = True, deadline: float | None =
     checks.append(("model", True, f"every agent runs on {task.backend.replace(',', ' or ')} and on nothing else"))
     with console_activity("Checking model backends"):
         for backend, (good, detail) in _logins(task, deadline=deadline).items():
-            checks.append(({"local": "local model", "claude-local": "Claude Code with the local model", "api": "cloud API"}.get(backend, f"{backend} login"), good, detail))
+            checks.append((routing.BACKENDS[backend].label, good, detail))
     if task.agents.codex_daybreak:
-        def daybreak_check():
-            with auth.deadline_scope(deadline):
-                return auth.check_codex_daybreak()
-        check("Codex Daybreak", daybreak_check)
+        check("Codex Daybreak", lambda: codex.check_daybreak(remaining_timeout(CHECK_SECONDS, deadline)))
     for path in ([] if triage_only else
                  [*task.directed.corpus_dirs, *(d for p in task.prebuilt for d in p.corpus_dirs)]):
         check("seed corpus", lambda p=path: str(Path(p).resolve()) if Path(p).is_dir()
@@ -162,17 +160,7 @@ def _logins(task: Task, *, deadline=None) -> dict[str, tuple[bool, str]]:
     out: dict[str, tuple[bool, str]] = {}
     for backend in sorted(task.backends_used()):
         try:
-            remaining_timeout(1, deadline)
-            with auth.deadline_scope(deadline):
-                if backend in auth.LOCAL_MODEL:
-                    from fbv3.agent.chat_api import check_claude_local, check_local
-                    detail = (check_local if backend == "local" else check_claude_local)(task.agents.chat, timeout=remaining_timeout(120, deadline))
-                elif backend == "api":
-                    from fbv3.agent.chat_api import check_api
-                    detail = check_api(task.agents, timeout=remaining_timeout(60, deadline))
-                else:
-                    detail = auth.CHECKS[backend]()
-                out[backend] = (True, detail)
+            out[backend] = (True, routing.check(backend, task.agents, remaining_timeout(CHECK_SECONDS, deadline)))
         except Exception as exc:  # noqa: BLE001
             out[backend] = (False, str(exc))
     return out

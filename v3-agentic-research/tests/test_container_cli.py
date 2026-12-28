@@ -247,13 +247,13 @@ def test_import_login_restores_previous_credential_on_auth_failure(tmp_path, mon
     destination.parent.mkdir()
     destination.write_text('{"old": true}')
     monkeypatch.setattr(container_cli.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(b'{"new": true}')))
-    def rejected():
+    def rejected(agents, timeout):
         raise RuntimeError("not a subscription")
-    monkeypatch.setitem(container_cli.auth.CHECKS, "codex", rejected)
+    monkeypatch.setattr(container_cli.routing.BACKENDS["codex"], "check", rejected)
     assert container_cli.main(["import-login", "codex"]) == 2
     assert json.loads(destination.read_text()) == {"old": True}
     monkeypatch.setattr(container_cli.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(b'{"new": true}')))
-    monkeypatch.setitem(container_cli.auth.CHECKS, "codex", lambda: "ChatGPT")
+    monkeypatch.setattr(container_cli.routing.BACKENDS["codex"], "check", lambda agents, timeout: "ChatGPT")
     assert container_cli.main(["import-login", "codex"]) == 0
     assert json.loads(destination.read_text()) == {"new": True}
     if os.name != "nt":
@@ -263,7 +263,7 @@ def test_import_login_restores_previous_credential_on_auth_failure(tmp_path, mon
 def test_encoded_login_restores_exact_bytes_and_rejects_bad_transport(tmp_path, monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setitem(container_cli.auth.CHECKS, "codex", lambda: "ChatGPT")
+    monkeypatch.setattr(container_cli.routing.BACKENDS["codex"], "check", lambda agents, timeout: "ChatGPT")
     destination = tmp_path / ".codex/auth.json"
     payload = '{\r\n  "token": "test-\\u2603"\r\n}\r\n'.encode("utf-8")
     def imported(raw):

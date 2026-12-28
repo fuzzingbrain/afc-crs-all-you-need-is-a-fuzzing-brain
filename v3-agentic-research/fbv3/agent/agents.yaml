@@ -28,7 +28,7 @@ local_model:           # how a local model is asked; the user picks its URL and 
   reasoning_effort: low
   sampling: {}
 
-cloud_model:           # how a model of a cloud API is asked; the user picks its URL and name
+cloud_model:           # how a model of a cloud API is asked; the user picks its name
   max_output_tokens: 32768   # one answer, reasoning included
   context_tokens: 200000     # at most, whatever the model could take: every turn sends the context again
 

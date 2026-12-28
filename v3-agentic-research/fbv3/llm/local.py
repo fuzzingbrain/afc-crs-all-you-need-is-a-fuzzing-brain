@@ -1,4 +1,4 @@
-"""Chat Completions over HTTP: a model on this machine, or of a cloud API."""
+"""A model server on this machine, asked over its Chat Completions API. It costs nothing."""
 
 from __future__ import annotations
 
@@ -6,17 +6,20 @@ import ipaddress
 import json
 import logging
 import math
-import os
-import re
 import secrets
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import asdict
 
-from fbv3.agent.auth import API_KEY_ENV
+from fbv3.llm.access import api_key, redact
+from fbv3.llm.backend import ModelError, ModelService, OwnAgent, measured
 
 log = logging.getLogger(__name__)
+FIX = "Start your local model server with tool calling enabled."
+MODEL_SECONDS = 60  # to name the loaded model
+INFO_SECONDS = 15  # to describe the server
 
 
 def on_this_machine(url: str) -> bool:
@@ -27,22 +30,18 @@ def on_this_machine(url: str) -> bool:
         return host.lower() in ("localhost", "host.docker.internal")
 
 
-def validate_url(value: str, service: str = "local") -> str:
-    """A model is on this machine and a cloud API is not, so neither can be taken for the other."""
+def validate_url(value: str) -> str:
+    """The address the user gave as local has to be on this machine: a local model never costs money."""
     from fbv3.common.config import ConfigError
     try:
         parsed = urllib.parse.urlsplit(value)
         parsed.port
     except ValueError as exc:
         raise ConfigError("invalid model URL or port") from exc
-    clean = parsed.hostname and not (parsed.username or parsed.password or parsed.query or parsed.fragment)
-    if service == "api":
-        if not clean or parsed.scheme != "https" or on_this_machine(value):
-            raise ConfigError("--api-url must be the https:// address of a cloud API; "
-                              "for a model on this machine use --backend local --local-url")
-    elif not clean or parsed.scheme not in ("http", "https") or not on_this_machine(value):
+    if (not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment
+            or parsed.scheme not in ("http", "https") or not on_this_machine(value)):
         raise ConfigError("--local-url must address localhost, a loopback IP, or host.docker.internal; "
-                          "for a cloud API use --backend api --api-url")
+                          "for a paid cloud API use --backend api --api-model")
     return value.rstrip("/")
 
 
@@ -51,101 +50,34 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise RuntimeError("the model service redirected; give its direct URL")
 
 
-class ChatAPIError(RuntimeError):
-    def __init__(self, status: int, message: str, details: dict | None = None):
-        super().__init__(message)
-        self.status = status
-        self.retry_after = 0.0
-        self.details = details or {}
-
-    def _error(self, key: str) -> str:
-        error = self.details.get("error", self.details)
-        return str(error.get(key) or "") if isinstance(error, dict) else ""
-
-    @property
-    def parameter(self) -> str:
-        """The request field the service does not accept, when it names one."""
-        return self._error("param") if self.status == 400 else ""
-
-    @property
-    def busy(self) -> bool:
-        """The same request can succeed a little later."""
-        return self.status in (429, 500, 502, 503, 504, 529) and not self.unusable
-
-    @property
-    def unusable(self) -> bool:
-        """No request will succeed: a refused key, or an account without credit."""
-        return self.status in (401, 402, 403) or self._error("code") == "insufficient_quota"
-
-    @property
-    def context_overflow(self) -> bool:
-        if self.status not in (400, 413):
-            return False
-        error = self.details.get("error", self.details)
-        if not isinstance(error, dict):
-            return False
-        if error.get("code") in ("context_length_exceeded", "context_window_exceeded") or error.get("type") == "exceed_context_size_error":
-            return True
-        message = error.get("message", "")
-        return isinstance(message, str) and bool(re.match(
-            r"(?:This model's maximum context length is \d+ tokens\b|"
-            r"The prompt is too long: \d+, model maximum context length: \d+\b|"
-            r"request \(\d+ tokens\) exceeds the available context size \(\d+ tokens\))", message))
-
-
-def _api_key() -> str:
-    key = os.environ.get(API_KEY_ENV, "")
-    if any(ord(char) < 33 or ord(char) > 126 for char in key):
-        from fbv3.common.config import ConfigError
-        raise ConfigError(f"{API_KEY_ENV} must contain only visible ASCII characters")
-    return key
-
-
-def _redact(value, key: str):
-    """Prevent a service echoing its credential into saved model evidence."""
-    if not key:
-        return value
-    if isinstance(value, str):
-        return value.replace(key, "[REDACTED]")
-    if isinstance(value, dict):
-        return {_redact(k, key): _redact(v, key) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_redact(item, key) for item in value]
-    return value
-
-
 def open_request(base_url: str, route: str, payload: dict | None = None, *, timeout: float = 60):
-    local = on_this_machine(base_url)
-    url = validate_url(base_url, "local" if local else "api") + "/" + route.lstrip("/")
-    key = _api_key()
+    url = validate_url(base_url) + "/" + route.lstrip("/")
+    key = api_key()
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if key:
         headers["Authorization"] = "Bearer " + key
-        if urllib.parse.urlsplit(url).hostname == "api.anthropic.com":  # its model list wants its own headers
-            headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
     request = urllib.request.Request(url, data=json.dumps(payload).encode() if payload is not None else None,
                                      headers=headers)
     # A configured system proxy must never receive what is meant for a model on this machine.
-    opener = urllib.request.build_opener(*([urllib.request.ProxyHandler({})] if local else []), NoRedirect())
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
         return opener.open(request, timeout=max(0.1, timeout))
     except urllib.error.HTTPError as exc:
         detail = exc.read(16000).decode(errors="replace")
         try:
-            value = _redact(json.loads(detail), key)
+            value = redact(json.loads(detail), key)
             detail = json.dumps(value)
         except ValueError:
             value = {}
-            detail = _redact(detail, key)
-        error = ChatAPIError(exc.code, f"model HTTP {exc.code}: {detail}", value if isinstance(value, dict) else {})
+            detail = redact(detail, key)
         after = (exc.headers.get("Retry-After") or "") if exc.headers else ""
-        error.retry_after = float(after) if after.isdigit() else 0.0
-        raise error from None
+        raise ModelError(exc.code, f"model HTTP {exc.code}: {detail}", value if isinstance(value, dict) else {},
+                         float(after) if after.isdigit() else 0.0) from None
 
 
 def request_json(base_url: str, route: str, payload: dict | None = None, *, timeout: float = 60) -> dict:
     with open_request(base_url, route, payload, timeout=timeout) as response:
-        value = _redact(json.load(response), _api_key())
+        value = redact(json.load(response), api_key())
     if not isinstance(value, dict):
         raise RuntimeError("model returned a non-object response")
     return value
@@ -183,7 +115,7 @@ def stream_completion(base: str, payload: dict, timeout: float, on_delta=None,
     started = time.monotonic()
     finish, usage, last_progress, chunks, pending = "", {}, started, 0, ""
     first_token, timings = None, {}
-    credential = _api_key()
+    credential = api_key()
     with open_request(base, "chat/completions", {**payload, "stream": True,
                       "stream_options": {"include_usage": True}}, timeout=timeout) as response:
         for raw in response:
@@ -194,11 +126,11 @@ def stream_completion(base: str, payload: dict, timeout: float, on_delta=None,
                 break
             if not line:
                 continue
-            data = _redact(json.loads(line), credential)
+            data = redact(json.loads(line), credential)
             if on_delta:
                 on_delta(data)
             if data.get("error"):
-                overflow = ChatAPIError(400, "model stream error: " + str(data["error"]), {"error":data["error"]})
+                overflow = ModelError(400, "model stream error: " + str(data["error"]), {"error":data["error"]})
                 if overflow.context_overflow:
                     raise overflow
                 raise RuntimeError(str(data["error"]))
@@ -241,11 +173,7 @@ def stream_completion(base: str, payload: dict, timeout: float, on_delta=None,
     if not finish:
         raise RuntimeError("model stream ended before a finish reason")
     elapsed = max(0.0, time.monotonic() - started)
-    usage.update(chat_completed_requests=1, chat_request_seconds=elapsed)
-    if first_token is not None:
-        usage.update(chat_first_token_requests=1, chat_first_token_seconds=first_token)
-    if type(usage.get("completion_tokens")) is int and usage["completion_tokens"] >= 0:
-        usage.update(chat_measured_output_tokens=usage["completion_tokens"], chat_output_seconds=elapsed)
+    measured(usage, elapsed, first_token)
     for prefix, tokens_key, time_key in (("generation", "predicted_n", "predicted_ms"),
                                          ("prompt", "prompt_n", "prompt_ms")):
         tokens, milliseconds = timings.get(tokens_key), timings.get(time_key)
@@ -272,7 +200,7 @@ def server_info(base_url: str, *, timeout: float = 15) -> dict:
     """Optional llama.cpp metadata; other compatible servers may omit it."""
     try:
         value = request_json(base_url.rstrip("/").removesuffix("/v1"), "props", timeout=timeout)
-    except (ChatAPIError, urllib.error.URLError, TimeoutError, ValueError):
+    except (ModelError, urllib.error.URLError, TimeoutError, ValueError):
         return {}
     result = {k: value[k] for k in ("build_info", "model_ftype", "model_alias", "model_path", "total_slots") if k in value}
     defaults = (value.get("default_generation_settings") or {}).get("params") or {}
@@ -281,6 +209,11 @@ def server_info(base_url: str, *, timeout: float = 15) -> dict:
     if type(context) is int and context > 0:
         result["context_tokens"] = context
     return result
+
+
+def settings(cfg) -> dict:
+    """What a session is told about the model: also how much context it may fill."""
+    return {**asdict(cfg), "context_tokens": context_limit(cfg, {} if cfg.context_tokens else server_info(cfg.base_url))}
 
 
 def context_limit(cfg, info: dict) -> int:
@@ -294,7 +227,6 @@ SAMPLING_KEYS = ("temperature", "top_p", "top_k", "min_p", "presence_penalty", "
 
 
 def validate_sampling(value: dict) -> None:
-    import math
     from fbv3.common.config import ConfigError
     if not isinstance(value, dict) or set(value) - set(SAMPLING_KEYS):
         raise ConfigError("local_model.sampling contains an unsupported generation setting")
@@ -317,60 +249,11 @@ def validate_sampling(value: dict) -> None:
             raise ConfigError(f"invalid local_model.sampling.{key}")
 
 
-def check_api(agents, *, timeout: float = 60) -> str:
-    """Check a cloud API without asking the model anything, so that the check costs nothing."""
-    from fbv3.common.config import ConfigError
-    from fbv3.agent import prices
-    cfg = agents.chat
-    url = validate_url(cfg.base_url, "api")
-    if not _api_key():
-        raise ConfigError(f"no key for the cloud API: set the environment variable {API_KEY_ENV}")
-    try:
-        listed = request_json(url, "models", timeout=timeout).get("data")
-        names = sorted(str(item.get("id")) for item in listed if isinstance(item, dict)) if isinstance(listed, list) else []
-    except ChatAPIError as exc:
-        if exc.status not in (404, 405):
-            raise
-        names = []  # a service without a model list
-    if names and cfg.model not in names:
-        import difflib
-        near = difflib.get_close_matches(cfg.model, names, 5, 0.3)
-        raise ConfigError(f"{url} has no model {cfg.model!r}" + (f"; similar names: {', '.join(near)}" if near else ""))
-    table, agents.price_date = prices.table()
-    agents.price = prices.find(table, cfg.model, url)
-    for field, key in (("context_tokens", "max_input_tokens"), ("max_output_tokens", "max_output_tokens")):
-        if type(agents.price.get(key)) is int and agents.price[key] > 0:
-            setattr(cfg, field, min(getattr(cfg, field), agents.price[key]))
-    if agents.cost_limit and not agents.price:
-        raise ConfigError(f"--cost-limit cannot be kept: LiteLLM's price table has no price for {cfg.model!r} at {url}")
-    price = prices.describe(agents.price, agents.price_date) if agents.price else "price unknown"
-    limit = f"at most ${agents.cost_limit:g} in this run" if agents.cost_limit else "no --cost-limit"
-    return f"{cfg.model} at {url}; paid by use: {price}; {limit}"
-
-
-def check_claude_local(cfg, *, timeout: float = 60) -> str:
-    """The local model itself, and that Claude Code is here and can talk to its server."""
-    import shutil
-    from fbv3.common.config import ConfigError
-    if not shutil.which("claude"):
-        raise ConfigError("Claude Code is not installed; use --backend local, which needs no other program")
-    started = time.monotonic()
-    detail = check_local(cfg, timeout=timeout)
-    try:
-        request_json(cfg.base_url, "messages", {"model": resolve_model(cfg.base_url, cfg.model), "max_tokens": 1,
-                                                "messages": [{"role": "user", "content": "hi"}]},
-                     timeout=max(1, timeout - (time.monotonic() - started)))
-    except ChatAPIError as exc:
-        raise ConfigError(f"the server at {cfg.base_url} does not speak Claude Code's protocol (/v1/messages): {exc}; "
-                          "use --backend local") from exc
-    return "Claude Code with " + detail
-
-
 def _unreachable(url: str, exc: Exception) -> Exception:
     """Why the local model does not answer, with what the user can change."""
     from fbv3.common.config import HOST_FROM_TOOLBOX
     toolbox = HOST_FROM_TOOLBOX in url
-    if isinstance(exc, ChatAPIError):
+    if isinstance(exc, ModelError):
         if toolbox and exc.status == 403:
             return RuntimeError(f"the server at {url} refuses requests from the toolbox; "
                                 f"let it accept the host name {HOST_FROM_TOOLBOX} (llama.cpp does, unless --cors-origins is set)")
@@ -380,12 +263,8 @@ def _unreachable(url: str, exc: Exception) -> Exception:
     return ConnectionError(f"no server answers at {url}: {getattr(exc, 'reason', exc)}{where}")
 
 
-def check_local(cfg=None, *, timeout: float = 60) -> str:
-    if cfg is None:
-        from fbv3.common.config import ChatModelConfig
-        cfg = ChatModelConfig()
-    from dataclasses import asdict
-    from fbv3.agent.dialects import model_options
+def check_local(cfg, *, timeout: float) -> str:
+    from fbv3.llm.dialects import model_options
     validate_sampling(cfg.sampling)
     deadline = time.monotonic() + timeout
     def remaining():
@@ -395,7 +274,7 @@ def check_local(cfg=None, *, timeout: float = 60) -> str:
         return left
     try:
         model = resolve_model(cfg.base_url, cfg.model, timeout=remaining())
-    except (ChatAPIError, urllib.error.URLError) as exc:
+    except (ModelError, urllib.error.URLError) as exc:
         raise _unreachable(cfg.base_url, exc) from None
     identity, options = model_options(model, asdict(cfg))
     info = server_info(cfg.base_url, timeout=min(15, remaining()))
@@ -443,3 +322,36 @@ def check_local(cfg=None, *, timeout: float = 60) -> str:
             (f"; server context {info['context_tokens']} tokens" if info.get("context_tokens") else "") +
             f"; task context {context} tokens; output limit {cfg.max_output_tokens} tokens" +
             "; tool calling verified (streaming round trip)")
+
+
+class LocalService(ModelService):
+    counts_tokens = True
+
+    def __init__(self, cfg: dict, timeout: float):
+        from fbv3.llm.dialects import model_options
+        deadline = time.monotonic() + timeout
+        self.base_url = validate_url(cfg["base_url"])  # what the user picked, checked again before every session
+        self.model = resolve_model(self.base_url, cfg.get("model", ""), timeout=min(MODEL_SECONDS, max(1, timeout)))
+        identity, options = model_options(self.model, cfg)
+        self.options = {**cfg.get("sampling", {}), **options}
+        self.info = {**identity, "server": server_info(self.base_url, timeout=min(INFO_SECONDS, max(1, deadline - time.monotonic())))}
+
+    def complete(self, payload: dict, timeout: float, on_delta=None, on_progress=None) -> tuple[dict, str, dict]:
+        return stream_completion(self.base_url, payload, timeout, on_delta, on_progress)
+
+
+class Local(OwnAgent):
+    name = "local"
+    label = "local model"
+    fix = FIX
+    on_this_machine = True
+
+    def check(self, agents, timeout: float) -> str:
+        return check_local(agents.chat, timeout=timeout)
+
+    def chat(self, cfg) -> dict:
+        return settings(cfg)
+
+    def connect(self, cfg: dict, timeout: float) -> LocalService:
+        validate_sampling(cfg.get("sampling", {}))
+        return LocalService(cfg, timeout)

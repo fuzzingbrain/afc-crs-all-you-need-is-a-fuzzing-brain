@@ -8,7 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from fbv3 import welcome
-from fbv3.agent import auth, chat_api
+from fbv3.llm import routing
+from fbv3.llm.access import SubscriptionError
 
 
 @pytest.fixture
@@ -26,10 +27,9 @@ def screen(monkeypatch):
                     raise error
                 return answer
             return run
-        monkeypatch.setattr(chat_api, "check_local", check("local", "qwen at http://x/v1; details", local_error))
-        monkeypatch.setattr(auth, "CHECKS", {
-            "claude": check("claude", "claude: max plan", auth.SubscriptionError("claude is not logged in")),
-            "codex": check("codex", "codex: ChatGPT", auth.SubscriptionError("no plan: 'API key sk-proj-secret'"))})
+        monkeypatch.setattr(routing.BACKENDS["local"], "check", check("local", "qwen at http://x/v1; details", local_error))
+        monkeypatch.setattr(routing.BACKENDS["claude"], "check", check("claude", "claude: max plan", SubscriptionError("claude is not logged in")))
+        monkeypatch.setattr(routing.BACKENDS["codex"], "check", check("codex", "codex: ChatGPT", SubscriptionError("no plan: 'API key sk-proj-secret'")))
         monkeypatch.setattr(welcome.shutil, "disk_usage", lambda _: SimpleNamespace(free=free))
         raw = io.BytesIO()
         out = io.TextIOWrapper(raw, encoding=encoding)
@@ -60,7 +60,7 @@ def test_without_a_model_it_is_not_ready_and_says_what_to_run(screen):
 def test_the_toolbox_looks_for_the_local_model_beside_it(screen, monkeypatch):
     asked = []
     screen()  # replaces the checks
-    monkeypatch.setattr(chat_api, "check_local", lambda cfg: asked.append(cfg.base_url) or "qwen at x; details")
+    monkeypatch.setattr(routing.BACKENDS["local"], "check", lambda agents, timeout: asked.append(agents.chat.base_url) or "qwen at x; details")
     monkeypatch.setenv("FBV3_HOST_WORKSPACE", "/work")
     assert welcome._models()["local"] == (True, "qwen at x")
     assert asked == ["http://host.docker.internal:8080/v1"]

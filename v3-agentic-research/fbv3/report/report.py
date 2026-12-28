@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fbv3.common.files import atomic_text
-from fbv3.agent import inference_metrics
+from fbv3.llm import inference_metrics
 
 READINESS_LABELS = {"ready": "Reportable", "needs_review": "Needs review", "held": "Held", "resolved": "Resolved"}
 

@@ -63,10 +63,11 @@ def stub(monkeypatch):
     def login(backend):
         value = state["logins"].get(backend)
         if value is None:
-            raise runmod.auth.SubscriptionError(f"{backend} is not logged in")
+            raise RuntimeError(f"{backend} is not logged in")
         return value
 
-    monkeypatch.setattr(runmod.auth, "CHECKS", {b: (lambda b=b: login(b)) for b in ("claude", "codex")})
+    for name in ("claude", "codex"):
+        monkeypatch.setattr(runmod.routing.BACKENDS[name], "check", lambda agents, timeout, name=name: login(name))
     return state
 
 
@@ -147,7 +148,7 @@ def test_no_subscription_at_all_still_fails(tmp_path, stub):
 
 def test_requested_daybreak_is_visible_in_preflight(tmp_path, stub, monkeypatch):
     t = task(tmp_path, builder_image="img", runner_image="runner", daybreak=True)
-    monkeypatch.setattr(runmod.auth, "check_codex_daybreak", lambda: "requested; provider verifies access")
+    monkeypatch.setattr(runmod.codex, "check_daybreak", lambda timeout: "requested; provider verifies access")
     result = runmod.preflight(t)
     assert result.ok and "Codex Daybreak" in result.text()
     stub["logins"].pop("codex")
@@ -171,8 +172,8 @@ def test_preflight_stops_starting_checks_when_its_shared_budget_expires(tmp_path
         return subprocess.CompletedProcess(argv, 0, b"27.0", b"")
     monkeypatch.setattr(runmod.docker, "run", version)
     monkeypatch.setattr(runmod.image, "ensure_image", lambda **kw: pytest.fail("image build started after deadline"))
-    monkeypatch.setattr(runmod.auth, "CHECKS", {"codex": lambda: pytest.fail("login started after deadline"),
-                                               "claude": lambda: pytest.fail("login started after deadline")})
+    for name in ("claude", "codex"):
+        monkeypatch.setattr(runmod.routing.BACKENDS[name], "check", lambda agents, timeout: pytest.fail("login started after deadline"))
     pre = runmod.preflight(task(tmp_path), deadline=101.0)
     assert not pre.ok and "TimeLimitReached" in pre.text()
     assert len(calls) == 1 and calls[0][1] == 1
@@ -345,7 +346,7 @@ def test_a_run_writes_a_result_even_when_a_stage_explodes(tmp_path, stub, monkey
 
 @pytest.mark.parametrize("refusals,status", [(1, "completed"), (constants.MAX_REFUSALS, "incomplete")])
 def test_a_scan_goes_on_after_security_refusals_and_reports_them(tmp_path, stub, monkeypatch, refusals, status):
-    from fbv3.agent.session import SessionResult
+    from fbv3.llm.session import SessionResult
     t = task(tmp_path, output=str(tmp_path / "refused"))
     monkeypatch.setattr(runmod.Workspace, "layout", lambda self: self)
     monkeypatch.setattr(runmod.Runner, "_source", lambda self: tmp_path / "src")

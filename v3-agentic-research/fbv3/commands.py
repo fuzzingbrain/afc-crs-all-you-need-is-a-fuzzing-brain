@@ -10,7 +10,6 @@ from pathlib import Path
 
 from fbv3.common import constants
 from fbv3.report import report
-from fbv3.agent.agents import DEFINED
 from fbv3.common.config import LANGUAGES, ConfigError
 from fbv3.common.time_limit import argument
 
@@ -36,7 +35,9 @@ def _effective_engine_resources(info: dict) -> tuple[int, float]:
 
 
 def doctor(args) -> int:
-    from fbv3.agent import auth
+    from fbv3.common.config import AgentsConfig, ChatModelConfig, LOCAL_MODEL_URL, local_address
+    from fbv3.llm import cloud, routing
+    from fbv3.run import CHECK_SECONDS
     from fbv3.common.sandbox import docker, image
     from fbv3.common.display import console_activity
 
@@ -102,34 +103,25 @@ def doctor(args) -> int:
         check("toolchain", lambda: present(base),
               f"docker pull {base}" if args.image else "Prepared automatically when a scan first needs it.", bool(args.image))
     check("workspace", lambda: present(image.TAG), "Run `fbv3 setup`; `fbv3 scan` also builds it.", False)
-    for backends, given in ((auth.LOCAL_MODEL, ("local_url", "local_model")), (("api",), ("api_url", "api_model", "cost_limit"))):
+    for backends, given in ((routing.LOCAL_MODEL, ("local_url", "local_model")), (("api",), ("api_model", "cost_limit"))):
         if args.backend not in (None, *backends) and (extra := [name for name in given if getattr(args, name, None)]):
             raise ConfigError(f"--backend {args.backend} contradicts " + "/".join("--" + name.replace("_", "-") for name in extra))
-    wanted = args.backend or ("local" if args.local_url or args.local_model else "api" if args.api_url or args.api_model else "")
-    if wanted in auth.LOCAL_MODEL:
-        from fbv3.common.config import ChatModelConfig, LOCAL_MODEL_URL, local_address
-        from fbv3.agent.chat_api import check_claude_local, check_local
-        cfg = ChatModelConfig(base_url=local_address(args.local_url or LOCAL_MODEL_URL), model=args.local_model or "")
-        check("local model", lambda: (check_local if wanted == "local" else check_claude_local)(cfg, timeout=120), "Start your local model server with tool calling enabled.", not args.no_agent)
-    elif wanted == "api":
-        from fbv3.common.config import AgentsConfig, ChatModelConfig, CLOUD_API_URL
-        from fbv3.agent.chat_api import check_api
-        if not args.api_model:
-            raise ConfigError("--backend api needs --api-model, the name of the model at that service")
-        service = AgentsConfig(chat=ChatModelConfig(service="api", base_url=args.api_url or CLOUD_API_URL, model=args.api_model,
-                                                    **DEFINED.cloud_model), cost_limit=args.cost_limit or 0)
-        check("cloud API", lambda: check_api(service), "Check the key, the model name and the address.", not args.no_agent)
-    else:
-        # A named backend has to work; without one, any login will do.
-        named = wanted.split(",") if wanted else []
-        for backend in named or auth.CHECKS:
-            check(backend, auth.CHECKS[backend], "Run `claude` and /login." if backend == "claude" else "Run `codex login`.",
-                  bool(named) and not args.no_agent)
-        if not named:
-            login_ok = any(c["ok"] for c in checks[-len(auth.CHECKS):])
-            checks.append(dict(name="subscription", ok=login_ok, required=not args.no_agent,
-                               detail="At least one subscription login is available." if login_ok else "No subscription login works.",
-                               fix="" if login_ok else "Log in with Claude or Codex, then rerun `fbv3 doctor`."))
+    wanted = args.backend or ("local" if args.local_url or args.local_model else "api" if args.api_model else "")
+    if wanted == "api" and not args.api_model:
+        raise ConfigError("--backend api needs --api-model, a Claude (claude-...) or an OpenAI (gpt-...) model")
+    agents = AgentsConfig(chat=cloud.settings(args.api_model) if wanted == "api" else
+                          ChatModelConfig(base_url=local_address(args.local_url or LOCAL_MODEL_URL), model=args.local_model or ""),
+                          cost_limit=args.cost_limit or 0)
+    # A named backend has to work; without one, any login will do.
+    named = wanted.split(",") if wanted else []
+    for name in named or routing.SUBSCRIPTIONS:
+        backend = routing.BACKENDS[name]
+        check(backend.label, lambda name=name: routing.check(name, agents, CHECK_SECONDS), backend.fix, bool(named) and not args.no_agent)
+    if not named:
+        login_ok = any(c["ok"] for c in checks[-len(routing.SUBSCRIPTIONS):])
+        checks.append(dict(name="subscription", ok=login_ok, required=not args.no_agent,
+                           detail="At least one subscription login is available." if login_ok else "No subscription login works.",
+                           fix="" if login_ok else "Log in with Claude or Codex, then rerun `fbv3 doctor`."))
     free = shutil.disk_usage(Path.cwd()).free / (1024 ** 3)
     checks.append(dict(name="workspace disk", ok=free >= 2, required=False,
                        detail=f"{free:.1f} GiB free in {Path.cwd()}",

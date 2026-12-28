@@ -51,7 +51,7 @@ from fbv3.core.fuzz.corpus import collect_written
 from fbv3.core.fuzz.fuzzer import CrashMonitor, Fuzzer, FuzzerSpec, is_afl_target
 from fbv3.harness.model import Harness
 from fbv3.harness.adversarial_probing.smoke import parse_stats
-from fbv3.agent.pool import AgentPool
+from fbv3.llm.pool import AgentPool
 from fbv3.common.sandbox.workspace import Workspace, copy_runtime_bundle
 
 logger = logging.getLogger(__name__)
@@ -1496,7 +1496,7 @@ class DirectedRun:
                     summary["stage_incomplete_reason"] = failure
                     logger.error("%s: %s; fuzzing starts from the inputs that are there", self.harness.name, failure)
                 elif self.cfg.mode == "medium":  # breaker starts from what this corpus reaches
-                    rows, error = self._collect_coverage(timeout_s=120)
+                    rows, error = self._collect_coverage(timeout_s=constants.CORPUS_COVERAGE_SECONDS)
                     if not error:
                         self._accept_coverage(rows)
                         coverage.write_index(rows, self.function_index)

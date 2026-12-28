@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from fbv3.common.config import Task
 from fbv3.harness.build.environment import CLANG_IMAGE
 from fbv3.harness.build.jvm.toolchain import IMAGE as JAZZER_IMAGE
-from fbv3.agent.session import SessionResult
+from fbv3.llm.session import SessionResult
 
 def fixed(settings: dict) -> dict:
     """Set the constants named in ``settings`` (in lower case) for this test; the rest are settings of a stage."""

@@ -1,8 +1,8 @@
 import json
 
 from fbv3.report import report, summary_ui, terminal_summary
-from fbv3.agent import inference_metrics
-from fbv3.agent.session import SessionResult
+from fbv3.llm import inference_metrics
+from fbv3.llm.session import SessionResult
 from fbv3.common.store import Store
 
 

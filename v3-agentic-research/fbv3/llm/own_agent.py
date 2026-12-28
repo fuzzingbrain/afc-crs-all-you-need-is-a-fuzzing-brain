@@ -1,4 +1,4 @@
-"""FBv3's own agent program: one session on a model or a cloud API, supervised like every other session."""
+"""FBv3's own agent program: one session on a local model or a cloud API, supervised like every other session."""
 
 from __future__ import annotations
 
@@ -16,8 +16,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from fbv3.common import constants  # noqa: E402
 from fbv3.agent.agents import DEFINED  # noqa: E402
-from fbv3.agent.chat_api import ChatAPIError, request_json, resolve_model, server_info, stream_completion, validate_url  # noqa: E402
-from fbv3.agent.session import security_refusal  # noqa: E402
+from fbv3.llm.access import scrubbed_env  # noqa: E402
+from fbv3.llm.backend import SERVER_SCRIPT, ModelError, ModelService  # noqa: E402
+from fbv3.llm.local import request_json  # noqa: E402
+from fbv3.llm.refusals import security_refusal  # noqa: E402
+from fbv3.llm.routing import BACKENDS  # noqa: E402
 
 TASK = "task"  # the ``name`` of every message that carries a session's task
 
@@ -115,13 +118,12 @@ def bounded_tool_result(content: str, root: Path, context: int, output: int) -> 
     return result
 
 
-def complete(base: str, payload: dict, timeout: float, on_progress=None) -> tuple[dict, str, dict]:
+def complete(service: ModelService, payload: dict, timeout: float, on_progress=None) -> tuple[dict, str, dict]:
     def progress(value):
         event("chat.progress", **value)
         if on_progress:
             on_progress(value)
-    return stream_completion(base, payload, timeout,
-                             on_delta=lambda data: event("chat.delta", data=data), on_progress=progress)
+    return service.complete(payload, timeout, on_delta=lambda data: event("chat.delta", data=data), on_progress=progress)
 
 
 def parse_tool_arguments(value: str) -> dict:
@@ -167,8 +169,14 @@ def without_oldest_exchange(messages: list[dict]) -> list[dict] | None:
 
 
 def compact(messages: list[dict], context: int, output: int) -> list[dict]:
-    """Drop whole old tool exchanges while retaining the tasks and latest exchange."""
+    """Drop whole old tool exchanges while retaining the tasks and latest exchange.
+
+    A full context is emptied by more than the next turn needs: what the service has
+    cached ends where the first exchange was dropped."""
     limit = max(1024, (context - output) * 3)
+    if len(json.dumps(messages, ensure_ascii=False)) <= limit:
+        return messages
+    limit = int(limit * constants.CONTEXT_KEPT)
     while len(json.dumps(messages, ensure_ascii=False)) > limit:
         reduced = without_oldest_exchange(messages)
         if reduced is None:
@@ -192,7 +200,7 @@ def fit_messages(base: str, payload: dict, context: int, output: int, timeout: f
                 tokens = count.get("input_tokens")
                 if type(tokens) is not int:
                     break
-            except ChatAPIError as exc:
+            except ModelError as exc:
                 if exc.status not in (404, 405, 501):
                     raise
                 break
@@ -216,19 +224,9 @@ class ServiceUnusable(RuntimeError):
     """The picked model cannot be reached or refuses this account; asking again does not help."""
 
 
-def adapt(payload: dict, unsupported: set[str]) -> dict:
-    """The request without the fields this model has refused before."""
-    if "max_tokens" in unsupported and "max_tokens" in payload:
-        payload["max_completion_tokens"] = payload.pop("max_tokens")
-    if "reasoning_effort" in unsupported:
-        payload["reasoning_effort"] = "none"
-    return payload
-
-
-def complete_with_context_recovery(base: str, payload: dict, deadline: float, on_progress=None, unsupported=None):
-    """One answer. A busy service, an unsupported field or a full context is handled here:
-    no tool call is replayed and the session keeps its work."""
-    unsupported = set() if unsupported is None else unsupported
+def complete_with_context_recovery(service: ModelService, payload: dict, deadline: float, on_progress=None):
+    """One answer. A busy service or a full context is handled here: no tool call is
+    replayed and the session keeps its work."""
     rejected_seconds, failures = 0.0, 0
     while True:
         remaining = deadline - time.monotonic()
@@ -238,20 +236,17 @@ def complete_with_context_recovery(base: str, payload: dict, deadline: float, on
         wait = 0.0
         try:
             event("chat.request", input_chars=len(json.dumps([payload["messages"], payload.get("tools")], ensure_ascii=False)))
-            message, finish, usage = complete(base, adapt(payload, unsupported), remaining, on_progress)
+            message, finish, usage = complete(service, payload, remaining, on_progress)
             if rejected_seconds:
                 for key in ("chat_request_seconds", "chat_output_seconds", "chat_first_token_seconds"):
                     if key in usage:
                         usage[key] += rejected_seconds
             return message, finish, usage
-        except ChatAPIError as exc:
+        except ModelError as exc:
             event("chat.refused", status=exc.status)
             if exc.unusable:
                 raise ServiceUnusable(str(exc)) from exc
-            if exc.parameter in ("max_tokens", "reasoning_effort") and exc.parameter not in unsupported:
-                unsupported.add(exc.parameter)
-                event("chat.context", action="leave_out_" + exc.parameter)
-            elif exc.busy and failures < constants.MODEL_RETRIES:
+            if exc.busy and failures < constants.MODEL_RETRIES:
                 failures += 1
                 wait = max(exc.retry_after, 2.0 ** failures)
             elif exc.context_overflow:
@@ -268,7 +263,7 @@ def complete_with_context_recovery(base: str, payload: dict, deadline: float, on
                 raise
             event("chat.refused", status=0)
             if failures >= constants.MODEL_RETRIES:
-                raise ServiceUnusable(f"the model service at {base} does not answer: {exc.reason}") from exc
+                raise ServiceUnusable(f"the model service does not answer: {exc.reason}") from exc
             failures += 1
             wait = 2.0 ** failures
         rejected_seconds += time.monotonic() - started
@@ -282,26 +277,17 @@ def complete_with_context_recovery(base: str, payload: dict, deadline: float, on
 async def run(ctx_path: Path) -> int:
     from fastmcp import Client
     from fastmcp.client.transports import StdioTransport
-    from fbv3.agent.auth import scrubbed_env
 
     ctx = json.loads(ctx_path.read_text())
     cfg = ctx["chat_model"]
-    from fbv3.agent.chat_api import validate_sampling
-    validate_sampling(cfg.get("sampling", {}))
     root = Path(ctx["session_dir"])
     deadline = min(ctx.get("session_deadline") or float("inf"), time.monotonic() + ctx["session_timeout_s"])
-    validate_url(cfg["base_url"], cfg["service"])  # what the user picked, checked again before every session
     from fbv3.common.files import atomic_text
-    if cfg["service"] == "api":
-        model, request_options, info = cfg["model"], {}, {"family": "", "reasoning_format": ""}
-    else:
-        model = resolve_model(cfg["base_url"], ctx.get("model") or cfg.get("model", ""), timeout=min(60, max(1, deadline-time.monotonic())))
-        from fbv3.agent.dialects import model_options
-        info, request_options = model_options(model, cfg)
-        info = {**info, "server": server_info(cfg["base_url"], timeout=min(15, max(1, deadline-time.monotonic())))}
+    service = BACKENDS[ctx["backend"]].connect({**cfg, "model": ctx.get("model") or cfg["model"]}, max(1, deadline - time.monotonic()))
+    model, info = service.model, service.info
     atomic_text(root / "model.json", json.dumps({"model": model, "base_url": cfg["base_url"], **info}) + "\n")
     event("chat.model", model=model, base_url=cfg["base_url"], family=info["family"], reasoning_format=info["reasoning_format"])
-    transport = StdioTransport(sys.executable, [str(Path(__file__).resolve().parent / "tools/server.py"), "--ctx", str(ctx_path)],
+    transport = StdioTransport(sys.executable, [str(SERVER_SCRIPT), "--ctx", str(ctx_path)],
                                env=scrubbed_env(), cwd=str(root / "work"))
     task = {"role": "user", "name": TASK, "content": (root / "prompt.md").read_text()}
     history = load_history(Path(ctx["history"])) if ctx.get("history") else []
@@ -309,8 +295,7 @@ async def run(ctx_path: Path) -> int:
 
     def save():
         atomic_text(root / "messages.json", json.dumps(messages, ensure_ascii=False) + "\n")
-    tokenizer_available = False if cfg["service"] == "api" else None
-    unsupported: set[str] = set()
+    tokenizer_available = None if service.counts_tokens else False
     truncated_repairs = 0
     missing_submission_repairs = 0
     condition_kind = ctx.get("condition_kind", "") if ctx.get("condition_task_id") else ""
@@ -353,9 +338,10 @@ async def run(ctx_path: Path) -> int:
                     "Submit the source-backed result now. Every evidence requirement still applies; "
                     "missing evidence must remain explicit and cannot justify a positive verdict."})
                 event("chat.context", action="reserve_submission_turns", tool=required[0], turns=remaining_turns)
-            request_tools = [t for t in tools if not closing or t["function"]["name"] in allowed_closing_tools]
+            # Other tools than the closing ones are refused below in any case.
+            request_tools = [t for t in tools if not closing or service.tools_stay or t["function"]["name"] in allowed_closing_tools]
             event("item.started", item={"type": "reasoning", "text": f"Model generating turn {turn+1}"})
-            payload = {**cfg.get("sampling", {}), **request_options, "model": model, "messages": messages, "tools": request_tools, "tool_choice": "auto",
+            payload = {**service.options, "model": model, "messages": messages, "tools": request_tools, "tool_choice": "auto",
                        "parallel_tool_calls": False, "max_tokens": cfg["max_output_tokens"]}
             messages, tokenizer_available, output_budget = await asyncio.to_thread(
                 fit_messages, cfg["base_url"], payload, cfg["context_tokens"], cfg["max_output_tokens"], left, tokenizer_available)
@@ -371,9 +357,11 @@ async def run(ctx_path: Path) -> int:
                 atomic_text(root / "activity.json", json.dumps(data) + "\n")
             try:
                 message, finish, usage = await asyncio.to_thread(complete_with_context_recovery,
-                                                                 cfg["base_url"], payload, deadline, progress, unsupported)
+                                                                 service, payload, deadline, progress)
                 messages = payload["messages"]
                 event("chat.response", message=message, finish_reason=finish, usage=usage)
+                if problem := service.problem():
+                    raise ServiceUnusable(problem)
             finally:
                 activity_path.unlink(missing_ok=True)
                 atomic_text(root / "activity.json", json.dumps({**activity, "state": "completed"}) + "\n")
@@ -468,7 +456,7 @@ def main() -> int:
         return 1
     except Exception as exc:
         message = str(exc)
-        if isinstance(exc, ChatAPIError) and exc.status == 429:
+        if isinstance(exc, ModelError) and exc.status == 429:
             message = "rate limit: " + message
         event("error", message=message)
         return 1

@@ -94,7 +94,7 @@ def assign(server, queue):
 
 def test_condition_submission_receipt_matches_the_committed_task(tmp_path, monkeypatch):
     from fbv3.agent.tools import server
-    from fbv3.agent.own_agent import accepted_submission
+    from fbv3.llm.own_agent import accepted_submission
     store, helper, context, parent, child = setup(tmp_path)
     root = api.queue_condition(helper, context, "parse", "a.c")["condition_task_id"]
     queue = ConditionQueue(store.path, store.identity)

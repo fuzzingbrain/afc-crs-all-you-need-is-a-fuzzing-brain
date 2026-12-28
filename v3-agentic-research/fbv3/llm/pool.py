@@ -24,21 +24,18 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from dataclasses import asdict
 from fbv3.common import constants
 from fbv3.common.config import AgentsConfig
 from fbv3.common.display import cost_notice, extra_usage_notice, refusal_notice
-from fbv3.agent import prices
-from fbv3.agent.auth import LOCAL_MODEL, OWN_AGENT
-from fbv3.agent.session import Conversation, Session, SessionResult, default_tool_python
+from fbv3.llm import prices
+from fbv3.llm.backend import default_tool_python
+from fbv3.llm.routing import BACKENDS
+from fbv3.llm.session import Conversation, Session, SessionResult
 
 logger = logging.getLogger(__name__)
 
 
 SLOT_POLL_S = 0.2  # how often a waiting session looks at the clock and the stop flag
-
-
-MODEL_SERVICE = {*OWN_AGENT, *LOCAL_MODEL}  # the backends that are given an address
 
 
 class _AnyOf:
@@ -75,11 +72,12 @@ class AgentPool:
         self.agents_over = threading.Event()  # no agent runs any more, while fuzzing goes on
         self.over_reason = ""  # why
         self.spent = 0.0  # US dollars this run paid a cloud API
+        self.input_tokens = self.cached_tokens = 0  # sent to it, and how many of them came from its cache
         self.refusals = 0
         self.unusable = ""  # why the picked backend cannot go on; the run then stops
         self._extra_usage: set[str] = set()
         self.deadline: float | None = None
-        self._context: int | None = None  # the model's context, asked for once
+        self._chat: dict[str, dict] = {}  # what each backend is told about its model, asked for once
         self._sleep = sleep or self.stopped.wait
 
     def _charged_extra(self, backend: str, session_id: str) -> None:
@@ -101,12 +99,14 @@ class AgentPool:
         limit = self.cfg.cost_limit
         with self._lock:
             self.spent += prices.cost(self.cfg.price, usage) if self.cfg.price else 0.0
+            self.input_tokens += usage.get("prompt_tokens") or 0
+            self.cached_tokens += usage.get("cached_tokens") or 0
             reached = bool(limit) and self.spent >= limit
             first = reached and not self.agents_over.is_set()
             if first:
                 self._end_agents("the cost limit was reached")
             detail = {"model": self.cfg.chat.model, "url": self.cfg.chat.base_url, "known": bool(self.cfg.price),
-                      "dollars": round(self.spent, 6), "limit": limit, "reached": reached, "prices_of": self.cfg.price_date}
+                      "dollars": round(self.spent, 6), "input_tokens": self.input_tokens, "cached_tokens": self.cached_tokens, "limit": limit, "reached": reached, "prices_of": self.cfg.price_date}
             self.store.record_cost(detail)
         if first:
             self.store.emit("cost_limit_reached", **detail)
@@ -166,21 +166,21 @@ class AgentPool:
             if not self._slots.acquire(timeout=SLOT_POLL_S):
                 continue
             try:
-                chat_options = self._chat_options() if backend in MODEL_SERVICE else {}
+                chat_options = self._chat_options(backend)
                 session = self._make(
                     role=role, backend=backend, session_root=session_root, system_prompt=system,
                     task_prompt=task, tools=tools, ctx={**ctx, "session_deadline": deadline},
                     tool_python=self.tool_python,
                     model=conversation.model if started else "",
-                    daybreak=self.cfg.codex_daybreak if backend == "codex" else False,
+                    daybreak=self.cfg.codex_daybreak and backend == "codex",
                     timeout_s=self._timeout(limit, deadline), max_turns=rc.max_turns,
                     stop_event=_AnyOf(self.stopped, self.agents_over),
-                    **({"chat_config": chat_options} if backend in MODEL_SERVICE else {}),
+                    **({"chat_config": chat_options} if chat_options else {}),
                     **({"conversation": conversation} if conversation is not None else {}),
                 )
                 self.store.start_session(session.session_id, role, backend, scope, subject, str(session.dir))
                 session.on_extra_usage = lambda b=backend, sid=session.session_id: self._charged_extra(b, sid)
-                if backend == "api":
+                if BACKENDS[backend].paid_by_use:
                     session.on_usage = self._charge
                 session.on_spawn = lambda pid, sid=session.session_id: self.store.record_session_process(sid, pid)
                 try:
@@ -210,15 +210,11 @@ class AgentPool:
                     SessionResult("", role, backend, "error", error="no session ran (stopped or out of time)"))
         return last
 
-    def _chat_options(self) -> dict:
-        from fbv3.agent.chat_api import context_limit, resolve_model, server_info
-        cfg = self.cfg.chat
+    def _chat_options(self, backend: str) -> dict:
         with self._lock:
-            if self._context is None:
-                self._context = context_limit(cfg, {} if cfg.context_tokens else server_info(cfg.base_url))
-                if not cfg.model and self.cfg.roles and all(role.backend == "claude-local" for role in self.cfg.roles.values()):
-                    cfg.model = resolve_model(cfg.base_url)  # Claude Code wants a name
-            return {**asdict(cfg), "context_tokens": self._context}
+            if backend not in self._chat:
+                self._chat[backend] = BACKENDS[backend].chat(self.cfg.chat)
+            return dict(self._chat[backend])
 
     def _timeout(self, timeout_s: int, deadline: float | None) -> int:
         if deadline is None:

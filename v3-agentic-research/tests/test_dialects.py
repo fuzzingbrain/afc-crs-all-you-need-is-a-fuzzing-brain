@@ -7,8 +7,8 @@ from dataclasses import asdict
 import pytest
 
 from fbv3.common.config import ConfigError, ChatModelConfig
-from fbv3.agent import chat_api
-from fbv3.agent.dialects import model_options, validate_options
+from fbv3.llm import backend, local
+from fbv3.llm.dialects import model_options, validate_options
 
 
 @pytest.mark.parametrize("status,error,expected", [
@@ -24,7 +24,7 @@ from fbv3.agent.dialects import model_options, validate_options
     (400, {"message":"Invalid input contains: This model's maximum context length is 8192 tokens"}, False),
 ])
 def test_only_server_context_errors_allow_history_recovery(status, error, expected):
-    assert chat_api.ChatAPIError(status, "response", {"error":error}).context_overflow is expected
+    assert backend.ModelError(status, "response", {"error":error}).context_overflow is expected
 
 
 @pytest.mark.parametrize("model,family,dialect,expected", [
@@ -106,8 +106,8 @@ def test_stream_reassembles_interleaved_calls_and_preserves_reasoning_extensions
                            {"index": 1, "function": {"arguments": "2}"}}]}, "finish_reason": "tool_calls"}]},
         {"choices": [], "usage": {"completion_tokens": 19}},
     ]
-    monkeypatch.setattr(chat_api, "open_request", lambda *a, **kw: wire_response(chunks))
-    message, finish, usage = chat_api.stream_completion("http://localhost/v1", {}, 3)
+    monkeypatch.setattr(local, "open_request", lambda *a, **kw: wire_response(chunks))
+    message, finish, usage = local.stream_completion("http://localhost/v1", {}, 3)
     assert message["reasoning"] == "First second" and message["reasoning_content"] == "Plan done"
     assert message["reasoning_details"] == [{"index": 0, "type": "reasoning.text", "text": "AB", "signature": "sig"}]
     assert [(c["id"], c["function"]["name"], json.loads(c["function"]["arguments"])) for c in message["tool_calls"]] == [
@@ -120,8 +120,8 @@ def test_stream_retains_weightable_server_timing_totals(monkeypatch):
     chunks = [{"choices":[{"delta":{"content":"done"}, "finish_reason":"stop"}]},
               {"choices":[], "usage":{"completion_tokens":200},
                "timings":{"predicted_n":200, "predicted_ms":1250.0, "prompt_n":900, "prompt_ms":300.0}}]
-    monkeypatch.setattr(chat_api, "open_request", lambda *a, **kw: wire_response(chunks))
-    _, _, usage = chat_api.stream_completion("http://localhost/v1", {}, 3)
+    monkeypatch.setattr(local, "open_request", lambda *a, **kw: wire_response(chunks))
+    _, _, usage = local.stream_completion("http://localhost/v1", {}, 3)
     assert usage["chat_server_generation_tokens"] == 200
     assert usage["chat_server_generation_seconds"] == 1.25
     assert usage["chat_server_prompt_tokens"] == 900
@@ -130,10 +130,10 @@ def test_stream_retains_weightable_server_timing_totals(monkeypatch):
 
 
 def test_stream_preserves_a_structured_context_overflow(monkeypatch):
-    monkeypatch.setattr(chat_api, "open_request", lambda *a, **kw:
+    monkeypatch.setattr(local, "open_request", lambda *a, **kw:
                         wire_response([{"error":{"code":"context_length_exceeded"}}]))
-    with pytest.raises(chat_api.ChatAPIError) as captured:
-        chat_api.stream_completion("http://localhost/v1", {}, 3)
+    with pytest.raises(backend.ModelError) as captured:
+        local.stream_completion("http://localhost/v1", {}, 3)
     assert captured.value.context_overflow
 
 
@@ -142,8 +142,8 @@ def test_stream_preserves_a_structured_context_overflow(monkeypatch):
 @pytest.mark.parametrize("bad_result", [False, True])
 def test_preflight_checks_the_complete_streaming_tool_round_trip(monkeypatch, family, model, bad_result):
     seen = []
-    monkeypatch.setattr(chat_api, "resolve_model", lambda *a, **kw: model)
-    monkeypatch.setattr(chat_api, "server_info", lambda *a, **kw: {})
+    monkeypatch.setattr(local, "resolve_model", lambda *a, **kw: model)
+    monkeypatch.setattr(local, "server_info", lambda *a, **kw: {})
     def request(base, route, payload, **kwargs):
         seen.append(json.loads(json.dumps(payload)))
         assert payload["stream"] and payload["tool_choice"] == "auto" and not payload["parallel_tool_calls"]
@@ -156,13 +156,13 @@ def test_preflight_checks_the_complete_streaming_tool_round_trip(monkeypatch, fa
         assert result["name"] == "fbv3_ready" and result["tool_call_id"] == "ready-id"
         token = "wrong" if bad_result else json.loads(result["content"])["token"]
         return wire_response([{"choices": [{"delta": {"content": token}, "finish_reason": "stop"}]}])
-    monkeypatch.setattr(chat_api, "open_request", request)
+    monkeypatch.setattr(local, "open_request", request)
     cfg = ChatModelConfig(family=family)
     if bad_result:
         with pytest.raises(RuntimeError, match="tool-result round trip"):
-            chat_api.check_local(cfg)
+            local.check_local(cfg, timeout=60)
     else:
-        assert "streaming round trip" in chat_api.check_local(cfg)
+        assert "streaming round trip" in local.check_local(cfg, timeout=60)
     assert len(seen) == (4 if bad_result else 2)
     _, options = model_options(model, asdict(cfg))
     for key, value in options.items():
@@ -171,10 +171,10 @@ def test_preflight_checks_the_complete_streaming_tool_round_trip(monkeypatch, fa
 
 @pytest.mark.parametrize("initial_failure", ["tool", "result", "refusal"])
 def test_preflight_retries_one_fresh_exchange_with_the_same_deadline(monkeypatch, initial_failure):
-    monkeypatch.setattr(chat_api, "resolve_model", lambda *a, **kw: "qwen-test")
-    monkeypatch.setattr(chat_api, "server_info", lambda *a, **kw: {})
+    monkeypatch.setattr(local, "resolve_model", lambda *a, **kw: "qwen-test")
+    monkeypatch.setattr(local, "server_info", lambda *a, **kw: {})
     now, seen = [100.0], []
-    monkeypatch.setattr(chat_api.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(local.time, "monotonic", lambda: now[0])
     def completion(base, payload, timeout):
         seen.append((json.loads(json.dumps(payload)), timeout))
         now[0] += 2
@@ -186,12 +186,12 @@ def test_preflight_retries_one_fresh_exchange_with_the_same_deadline(monkeypatch
                 "function": {"name": "fbv3_ready", "arguments": '{"value":"ready"}'}}]}, "tool_calls", {})
         token = json.loads(payload["messages"][-1]["content"])["token"]
         return ({"content": "wrong" if initial_failure == "result" and len(seen) == 2 else token}, "stop", {})
-    monkeypatch.setattr(chat_api, "stream_completion", completion)
+    monkeypatch.setattr(local, "stream_completion", completion)
     if initial_failure == "refusal":
         with pytest.raises(RuntimeError, match="attempts=1"):
-            chat_api.check_local(ChatModelConfig(), timeout=20)
+            local.check_local(ChatModelConfig(), timeout=20)
         assert len(seen) == 1
     else:
-        assert "tool calling verified" in chat_api.check_local(ChatModelConfig(), timeout=20)
+        assert "tool calling verified" in local.check_local(ChatModelConfig(), timeout=20)
         assert [len(item[0]["messages"]) for item in seen] == ([1, 1, 3] if initial_failure == "tool" else [1, 3, 1, 3])
         assert [item[1] for item in seen] == [20 - i * 2 for i in range(len(seen))]

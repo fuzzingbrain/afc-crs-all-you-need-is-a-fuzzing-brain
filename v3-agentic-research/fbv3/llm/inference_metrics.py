@@ -40,9 +40,10 @@ def observe(usage: dict, event: dict) -> None:
 
 
 def summarize(sessions):
+    from fbv3.llm.routing import OWN_AGENT
     grouped = {}
     for session in sessions:
-        if session.get("backend") not in ("local", "api"):
+        if session.get("backend") not in OWN_AGENT:
             continue
         usage = session.get("usage") or {}
         if isinstance(usage, str):

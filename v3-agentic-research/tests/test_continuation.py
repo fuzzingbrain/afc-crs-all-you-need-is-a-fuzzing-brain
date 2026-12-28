@@ -431,7 +431,7 @@ def test_continued_lgs_contain_only_current_groups(tmp_path):
 
 @pytest.mark.parametrize("changed", ["", "binary", "runtime", "recorded_runtime", "recorded_change", "source", "unknown_source"])
 def test_completed_function_analysis_requires_identical_source_and_binary(tmp_path, changed):
-    from fbv3.agent.session import SessionResult
+    from fbv3.llm.session import SessionResult
     root = tmp_path / "old"
     previous_run(root)
     old = Store(root)

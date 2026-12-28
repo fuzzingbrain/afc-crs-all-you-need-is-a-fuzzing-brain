@@ -19,6 +19,13 @@ MODEL_RETRIES = 5  # of one request, when a model service is busy or does not an
 MAX_REFUSALS = 5  # sessions a provider's security check may refuse in one scan before no agent runs any more
 PRICE_TABLE_SECONDS = 30  # download of the model prices
 
+# -- prompt cache of a paid cloud API ------------------------------------------------------------
+CACHE_LIFE_SECONDS = 240  # a prompt sent again within this time must come from the cache
+CACHE_MIN_TOKENS = 4096  # shorter prompts are not judged
+CACHE_MIN_SHARE = 0.5  # of the last prompt, that the next request has to read from the cache
+CACHE_MAX_MISSES = 3  # requests in a row that may miss it before the scan stops, so that it never pays the full price
+CONTEXT_KEPT = 0.5  # of a full context, after old exchanges are dropped: dropping some every turn would empty the cache
+
 # -- threat model discovery ----------------------------------------------------------------------
 MAX_LGS = 2  # the most new LGs one scan chooses
 
@@ -36,6 +43,7 @@ PLANNING_MODE = "auto"  # auto | model | coverage
 PHASE1_MAX_FUNCTIONS = 12
 MAX_FUNCTIONS = 0  # 0: no limit
 COVERAGE_INTERVAL_S = 180
+CORPUS_COVERAGE_SECONDS = 120  # to measure what the corpus agent's inputs reach, before breaker starts
 VERIFY_THRESHOLD = 0.3
 POC_THRESHOLD = 0.5
 MAX_POC_ATTEMPTS = 2

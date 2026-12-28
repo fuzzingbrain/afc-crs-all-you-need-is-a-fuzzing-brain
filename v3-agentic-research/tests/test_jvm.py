@@ -392,7 +392,7 @@ def test_jvm_reviews_distinguish_checked_exceptions_from_native_memory_faults():
     ("poc", "submit_report", "report.md"),
 ])
 def test_local_jvm_sessions_finish_only_on_accepted_artifacts(tmp_path, role, tool, artifact):
-    from fbv3.agent.own_agent import accepted_submission
+    from fbv3.llm.own_agent import accepted_submission
     (tmp_path / "out").mkdir()
     assert not accepted_submission(role, tool, '{"ok":true}', tmp_path, language="jvm")
     (tmp_path / "out" / artifact).write_text("{}")

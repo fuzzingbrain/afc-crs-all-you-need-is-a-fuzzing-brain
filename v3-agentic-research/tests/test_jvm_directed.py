@@ -16,7 +16,7 @@ from fbv3.core.jvm import directed
 from fbv3.core.jvm.directed import JavaDirectedRun
 from fbv3.core.jvm.evidence import digest, fault, save
 from fbv3.core.jvm.poc_evidence import PROBE_FORMAT
-from fbv3.agent.session import SessionResult
+from fbv3.llm.session import SessionResult
 from fbv3.common.store import Store
 
 CFG = {"recipe": {"target_class": "Fuzz_parse", "harness_path": "Fuzz_parse.java", "harness_code": "class Fuzz_parse {}"},

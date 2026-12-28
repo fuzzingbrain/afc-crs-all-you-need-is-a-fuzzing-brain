@@ -8,7 +8,8 @@ import urllib.error
 import pytest
 
 from fbv3 import cli
-from fbv3.agent import chat_api
+from fbv3.llm import local, routing
+from fbv3.llm.backend import ModelError
 from fbv3.cli import build_parser, task_from_args
 from fbv3.common.config import BACKEND_CHOICES, ChatModelConfig, ConfigError, LOCAL_MODEL_URL, Task
 
@@ -32,28 +33,27 @@ def test_a_saved_task_without_a_model_is_refused():
 
 @pytest.mark.parametrize("backend", BACKEND_CHOICES)
 def test_every_agent_runs_on_what_was_named(backend):
-    task = scan("--backend", backend, *(["--api-model", "m"] if backend == "api" else []))
+    task = scan("--backend", backend, *(["--api-model", "claude-m"] if backend == "api" else []))
     assert {role.backend for role in task.agents.roles.values()} == task.backends_used() == set(backend.split(","))
 
 
 def test_claude_code_with_the_local_model_never_meets_the_subscription(tmp_path, monkeypatch):
-    from fbv3.agent import auth
-    from fbv3.agent.session import Session
+    from fbv3.llm.session import Session
     task = scan("--backend", "claude-local", "--local-url", URL, "--local-model", "qwen")
     assert task.backends_used() == {"claude-local"} and task.agents.chat.base_url == URL and task.agents.max_agents == 1
     monkeypatch.setenv("ANTHROPIC_API_KEY", "mine")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/home/me/.claude")
     chat = {"base_url": URL, "model": "qwen", "context_tokens": 131072, "max_output_tokens": 8192}
-    env = auth.agent_env("claude-local", chat, tmp_path / "home")
+    env = routing.BACKENDS["claude-local"].env(chat, tmp_path / "home")
     assert env["ANTHROPIC_BASE_URL"] == URL.removesuffix("/v1") and env["CLAUDE_CONFIG_DIR"] == str(tmp_path / "home")
     assert env["ENABLE_TOOL_SEARCH"] == "false"
     assert "ANTHROPIC_API_KEY" not in env and env["ANTHROPIC_AUTH_TOKEN"] == "local"
     assert {value for name, value in env.items() if name.startswith("ANTHROPIC_") and "MODEL" in name} == {"qwen"}
     session = Session("finder", "claude-local", tmp_path, "s", "t", (), {}, tmp_path, chat_config=chat)
-    argv = session.claude_argv(tmp_path / "mcp.json")
+    argv = session.route.argv(session, tmp_path / "ctx.json", tmp_path / "mcp.json")
     assert argv[argv.index("--model") + 1] == "qwen"
     # The subscription's own sessions are not touched by any of this.
-    assert "ANTHROPIC_BASE_URL" not in auth.agent_env("claude")
+    assert "ANTHROPIC_BASE_URL" not in routing.BACKENDS["claude"].env({}, tmp_path)
 
 
 def test_both_subscriptions_can_be_written_in_any_order():
@@ -113,22 +113,22 @@ def test_every_command_that_starts_agents_takes_the_same_choice(command):
 @pytest.mark.parametrize("url,failure,said", [
     ("http://127.0.0.1:8080/v1", urllib.error.URLError("refused"), "no server answers at http://127.0.0.1:8080/v1: refused$"),
     ("http://host.docker.internal:8080/v1", urllib.error.URLError("refused"), "must listen there too"),
-    ("http://host.docker.internal:8080/v1", chat_api.ChatAPIError(403, "no"), "refuses requests from the toolbox"),
-    ("http://127.0.0.1:8080/v1", chat_api.ChatAPIError(404, "model HTTP 404: <html>"), "no model server at http://127.0.0.1:8080/v1: it answers HTTP 404$"),
-    ("http://127.0.0.1:8080/v1", chat_api.ChatAPIError(401, "model HTTP 401: bad key", {"error": "bad key"}), "model HTTP 401: bad key"),
+    ("http://host.docker.internal:8080/v1", ModelError(403, "no"), "refuses requests from the toolbox"),
+    ("http://127.0.0.1:8080/v1", ModelError(404, "model HTTP 404: <html>"), "no model server at http://127.0.0.1:8080/v1: it answers HTTP 404$"),
+    ("http://127.0.0.1:8080/v1", ModelError(401, "model HTTP 401: bad key", {"error": "bad key"}), "model HTTP 401: bad key"),
 ])
 def test_a_local_model_that_cannot_be_reached_says_why(monkeypatch, url, failure, said):
     def fail(*args, **kwargs):
         raise failure
-    monkeypatch.setattr(chat_api, "request_json", fail)
+    monkeypatch.setattr(local, "request_json", fail)
     with pytest.raises((OSError, RuntimeError), match=said):
-        chat_api.check_local(ChatModelConfig(base_url=url))
+        local.check_local(ChatModelConfig(base_url=url), timeout=60)
 
 
 def test_doctor_in_the_toolbox_asks_the_model_beside_it(monkeypatch, capsys):
     asked = []
     monkeypatch.setenv("FBV3_HOST_WORKSPACE", "/work")
-    monkeypatch.setattr(chat_api, "check_local", lambda cfg, **_: asked.append(cfg.base_url) or "ok")
+    monkeypatch.setattr(local, "check_local", lambda cfg, **_: asked.append(cfg.base_url) or "ok")
     for given in ([], ["--local-url", "http://localhost:8001/v1"]):
         cli.main(["doctor", "--backend", "local", *given])
     assert asked == ["http://host.docker.internal:8080/v1", "http://host.docker.internal:8001/v1"]

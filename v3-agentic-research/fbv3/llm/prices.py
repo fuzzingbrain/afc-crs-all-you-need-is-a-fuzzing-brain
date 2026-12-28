@@ -6,8 +6,6 @@ import json
 import logging
 import re
 import time
-import urllib.error
-import urllib.parse
 import urllib.request
 
 from fbv3.common import constants
@@ -16,7 +14,8 @@ from fbv3.common.files import atomic_text, data_dir
 logger = logging.getLogger(__name__)
 
 TABLE_URL = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
-INPUT, CACHED, OUTPUT = "input_cost_per_token", "cache_read_input_token_cost", "output_cost_per_token"
+INPUT, OUTPUT = "input_cost_per_token", "output_cost_per_token"
+CACHE_READ, CACHE_WRITE = "cache_read_input_token_cost", "cache_creation_input_token_cost"
 
 
 def table() -> tuple[dict, str]:
@@ -40,25 +39,22 @@ def table() -> tuple[dict, str]:
     return value["prices"], value["date"]
 
 
-def find(prices: dict, model: str, url: str) -> dict:
-    """The entry of ``model`` at the service behind ``url``; empty when the table does not have it."""
-    host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    def priced(entry) -> bool:
-        return isinstance(entry, dict) and all(isinstance(entry.get(key), (int, float)) for key in (INPUT, OUTPUT))
-    own = [entry for key, entry in prices.items() if (key == model or key.endswith("/" + model)) and priced(entry)
-           and str(entry.get("litellm_provider") or "-") in host]
-    if own:
-        return max(own, key=lambda entry: (entry[INPUT], entry[OUTPUT]))
+def find(prices: dict, model: str, provider: str) -> dict:
+    """The entry of ``model`` at ``provider``; empty when the table has no complete price for it."""
     entry = prices.get(model)
-    return entry if priced(entry) else {}
+    complete = (isinstance(entry, dict) and entry.get("litellm_provider") == provider
+                and all(isinstance(entry.get(key), (int, float)) for key in (INPUT, OUTPUT)))
+    return entry if complete else {}
 
 
 def cost(entry: dict, usage: dict) -> float:
-    """US dollars of one answer. Input read from the service's cache is part of ``prompt_tokens``."""
-    def count(value) -> int:
+    """US dollars of one answer. Input read from or written to the cache is part of ``prompt_tokens``."""
+    def count(name: str) -> int:
+        value = usage.get(name)
         return value if type(value) is int and value > 0 else 0
-    prompt = count(usage.get("prompt_tokens"))
-    cached = min(prompt, count((usage.get("prompt_tokens_details") or {}).get("cached_tokens")))
+    prompt = count("prompt_tokens")
+    read = min(prompt, count("cached_tokens"))
+    written = min(prompt - read, count("cache_write_tokens"))
 
     def rate(name: str) -> float:
         chosen, reached = entry.get(name), 0
@@ -67,8 +63,10 @@ def cost(entry: dict, usage: dict) -> float:
             if tier and prompt > int(tier[1]) * 1000 > reached:
                 chosen, reached = value, int(tier[1]) * 1000
         return chosen if isinstance(chosen, (int, float)) else rate(INPUT)
-    return (prompt - cached) * rate(INPUT) + cached * rate(CACHED) + count(usage.get("completion_tokens")) * rate(OUTPUT)
+    return ((prompt - read - written) * rate(INPUT) + read * rate(CACHE_READ) + written * rate(CACHE_WRITE)
+            + count("completion_tokens") * rate(OUTPUT))
 
 
 def describe(entry: dict, date: str) -> str:
-    return f"${entry[INPUT] * 1e6:g} per million tokens in, ${entry[OUTPUT] * 1e6:g} out (LiteLLM prices of {date})"
+    cached = f", ${entry[CACHE_READ] * 1e6:g} when it comes from the cache" if isinstance(entry.get(CACHE_READ), (int, float)) else ""
+    return f"${entry[INPUT] * 1e6:g} per million tokens in{cached}, ${entry[OUTPUT] * 1e6:g} out (LiteLLM prices of {date})"

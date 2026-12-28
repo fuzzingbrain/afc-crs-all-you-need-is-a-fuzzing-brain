@@ -14,9 +14,10 @@ from pathlib import Path, PurePosixPath
 
 from fbv3 import cli
 from fbv3.common.config import ConfigError
-from fbv3.agent import auth
+from fbv3.llm import access, routing
 from fbv3.common.sandbox import image
 
+LOGIN_CHECK_SECONDS = 60
 PATH_ARGUMENTS = ("source", "src", "before", "after", "prebuilt", "coverage_build", "harness", "output", "run_dir",
                   "patch", "report_path", "corpus")
 
@@ -68,7 +69,7 @@ def setup() -> int:
 
 def import_login(backend: str, *, encoded_stdin: bool = False) -> int:
     """Import only the selected CLI credential file, never the host home tree."""
-    if backend not in auth.CHECKS:
+    if backend not in routing.SUBSCRIPTIONS:
         raise ConfigError("import-login expects claude or codex")
     limit = 1024 * 1024
     transport_limit = 4 * ((limit + 2) // 3) + 5 if encoded_stdin else limit
@@ -106,7 +107,7 @@ def import_login(backend: str, *, encoded_stdin: bool = False) -> int:
 
     replace(raw)
     try:
-        result = auth.CHECKS[backend]()
+        result = routing.check(backend, None, LOGIN_CHECK_SECONDS)
     except Exception:
         if old is None:
             path.unlink(missing_ok=True)
@@ -154,16 +155,16 @@ def _dispatch(argv: list[str]) -> int:
             print(f"configuration error: {exc}", file=sys.stderr)
             return 2
     if argv and argv[0] == "login":
-        if len(argv) != 2 or argv[1] not in auth.CHECKS:
+        if len(argv) != 2 or argv[1] not in routing.SUBSCRIPTIONS:
             print("usage: login claude|codex", file=sys.stderr)
             return 2
         command = (["codex", "login", "--device-auth"] if argv[1] == "codex" else
                    ["claude", "auth", "login", "--claudeai"])
-        return subprocess.call(command, env=auth.scrubbed_env())
+        return subprocess.call(command, env=access.scrubbed_env())
     if argv == ["shell"]:
-        return subprocess.call(["bash", "-l"], env=auth.scrubbed_env())
+        return subprocess.call(["bash", "-l"], env=access.scrubbed_env())
     if argv and argv[0] == "engine":
-        return subprocess.call(["docker", *argv[1:]], env=auth.scrubbed_env())
+        return subprocess.call(["docker", *argv[1:]], env=access.scrubbed_env())
     args = cli.build_parser().parse_args(argv)
     host = os.environ.get("FBV3_HOST_WORKSPACE", "")
     try:

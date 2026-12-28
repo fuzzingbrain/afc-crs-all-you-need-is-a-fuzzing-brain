@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath
 from fbv3.common import constants
 from fbv3.agent import prompts
 from fbv3.agent.agents import DEFINED
-from fbv3.agent.pool import ProviderRefusal
+from fbv3.llm.pool import ProviderRefusal
 from fbv3.triage.security_impact import (
     bound_to as security_impact_bound,
     record_narrative as security_impact_narrative,
@@ -27,7 +27,7 @@ from fbv3.triage.security_impact import (
 from fbv3.discovery import policy as upstream
 from fbv3.common.time_limit import TimeLimitReached, remaining_timeout
 from fbv3.common.config import ConfigError
-from fbv3.agent.auth import LOCAL_MODEL
+from fbv3.llm.routing import LOCAL_MODEL
 from fbv3.common.files import atomic_text
 from fbv3.core.fuzz.fuzzer import ASAN_OPTIONS, UBSAN_OPTIONS, is_afl_target, reproduce
 from fbv3.core.fuzz.signature import (

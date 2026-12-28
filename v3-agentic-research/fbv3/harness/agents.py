@@ -18,8 +18,8 @@ from fbv3.harness.adversarial_probing.checks import attack_text, report_text, re
 from fbv3.harness.build.environment import bases
 from fbv3.harness.adversarial_probing.principles import principles_text
 from fbv3.harness.build.sources import is_part
-from fbv3.agent.pool import ProviderRefusal
-from fbv3.agent.session import Conversation
+from fbv3.llm.pool import ProviderRefusal
+from fbv3.llm.session import Conversation
 
 logger = logging.getLogger(__name__)
 BASE_CHANGES = 2  # how often one recipe session can start again on another base

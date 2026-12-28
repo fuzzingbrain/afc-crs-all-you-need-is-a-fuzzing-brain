@@ -26,12 +26,11 @@ from typing import get_args, get_origin, get_type_hints
 
 from fbv3.common import constants
 from fbv3.agent.agents import DEFINED
-from fbv3.agent.auth import LOCAL_MODEL
+from fbv3.llm.routing import LOCAL_MODEL
 
 BACKENDS = ("claude", "codex", "local", "claude-local", "api")
 BACKEND_CHOICES = ("claude", "codex", "claude,codex", "local", "claude-local", "api")  # what a user may pick; only that is ever used
 LOCAL_MODEL_URL = "http://127.0.0.1:8080/v1"  # where a local model is looked for when no URL is given
-CLOUD_API_URL = "https://api.openai.com/v1"  # the cloud API when no URL is given
 HOST_FROM_TOOLBOX = "host.docker.internal"  # this machine, seen from the portable toolbox
 STAGES = ("threat_model_discovery", "harness", "directed")
 MODES = ("normal", "medium", "directed")
@@ -55,7 +54,6 @@ class RoleConfig:
 @dataclass
 class ChatModelConfig:
     """The model behind our own agent program: on this machine, or of a cloud API."""
-    service: str = "local"  # local | api
     base_url: str = LOCAL_MODEL_URL
     model: str = ""  # empty: the only model the server has loaded
     family: str = DEFINED.local_model["family"]
@@ -156,7 +154,6 @@ class Task:
     backend: str = ""  # required: one of BACKEND_CHOICES
     local_url: str = ""  # with the local backend: its API; empty is LOCAL_MODEL_URL
     local_model: str = ""  # with the local backend: which loaded model; empty is the only one
-    api_url: str = ""  # with the api backend: its address; empty is CLOUD_API_URL
     api_model: str = ""  # with the api backend: the model
     cost_limit: float = 0  # with the api backend: US dollars this run may cost; 0 is no limit
     daybreak: bool = False  # request the account's approved Codex Daybreak access
@@ -233,10 +230,10 @@ class Task:
             self.backend = self.backend or "local"
             if self.backend not in LOCAL_MODEL:
                 raise ConfigError(f"--backend {self.backend} contradicts --local-url/--local-model; keep one of them")
-        if self.api_url or self.api_model:
+        if self.api_model:
             self.backend = self.backend or "api"
             if self.backend != "api":
-                raise ConfigError(f"--backend {self.backend} contradicts --api-url/--api-model; keep one of them")
+                raise ConfigError(f"--backend {self.backend} contradicts --api-model; keep one of them")
         self.backend = backend_choice(self.backend) if self.backend else ""
         if self.backend not in BACKEND_CHOICES:
             problem = f"unknown backend {self.backend!r}" if self.backend else "the model to use is missing"
@@ -245,7 +242,7 @@ class Task:
         if self.daybreak and "codex" not in self.backends_used():
             raise ConfigError(f"--daybreak is for Codex, but the backend is {self.backend}")
         if self.backend == "api" and not self.api_model:
-            raise ConfigError("--backend api needs --api-model, the name of the model at that service")
+            raise ConfigError("--backend api needs --api-model, a Claude (claude-...) or an OpenAI (gpt-...) model")
         if self.cost_limit and self.backend != "api":
             raise ConfigError(f"--cost-limit only counts what a cloud API charges (--backend api), but the backend is {self.backend}")
         if self.cost_limit < 0:
@@ -257,8 +254,8 @@ class Task:
         self.agents.codex_daybreak = self.daybreak
         self.agents.cost_limit = self.cost_limit
         if self.backend == "api":
-            self.agents.chat = ChatModelConfig(service="api", base_url=self.api_url or CLOUD_API_URL, model=self.api_model,
-                                               **DEFINED.cloud_model)
+            from fbv3.llm import cloud
+            self.agents.chat = cloud.settings(self.api_model)
         else:
             self.agents.chat.base_url = local_address(self.local_url or LOCAL_MODEL_URL)
             self.agents.chat.model = self.local_model
@@ -328,16 +325,16 @@ class Task:
                 raise ConfigError(f"{name} must be positive")
         if not 0 <= self.limits.time_limit_seconds <= TIMEOUT_MAX:
             raise ConfigError("the time limit is longer than this platform's timers allow")
-        from fbv3.agent.chat_api import validate_url
-        validate_url(self.agents.chat.base_url, self.agents.chat.service)
+        from fbv3.llm import local
+        if self.backend in LOCAL_MODEL:
+            local.validate_url(self.agents.chat.base_url)
         if self.agents.chat.max_output_tokens < 1 or 0 != self.agents.chat.context_tokens < 1024:
             raise ConfigError("local model token limits must be positive (context at least 1024, or 0 for the server's)")
         if 0 != self.agents.chat.context_tokens <= self.agents.chat.max_output_tokens:
             raise ConfigError("local model: max_output_tokens must be below context_tokens")
-        from fbv3.agent.dialects import validate_options
+        from fbv3.llm.dialects import validate_options
         validate_options(asdict(self.agents.chat))
-        from fbv3.agent.chat_api import validate_sampling
-        validate_sampling(self.agents.chat.sampling)
+        local.validate_sampling(self.agents.chat.sampling)
         names = [p.name for p in self.prebuilt]  # harness directories are made unique by threat_model_discovery
         if len(names) != len(set(names)):
             raise ConfigError(f"prebuilt names must be unique: {names}")

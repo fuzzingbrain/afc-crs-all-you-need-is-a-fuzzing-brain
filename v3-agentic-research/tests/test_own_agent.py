@@ -13,8 +13,9 @@ import pytest
 from context_runtime import RUNTIME
 from fbv3.cli import build_parser, task_from_args
 from fbv3.common.config import ConfigError, ChatModelConfig
-from fbv3.agent.chat_api import ChatAPIError, check_local, request_json, validate_url
-from fbv3.agent.session import Session
+from fbv3.llm.backend import ModelError
+from fbv3.llm.local import check_local, request_json, validate_url
+from fbv3.llm.session import Session
 
 RESEARCH = ("The public parse API accepts a byte buffer and its explicit length. "
             "The caller owns that buffer for the duration of the call. Success returns a parsed value; "
@@ -188,7 +189,7 @@ def test_real_session_exchanges_tool_calls_with_its_local_server(tmp_path, model
     monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://example.com/v1")
     cfg = ChatModelConfig(base_url=url, context_tokens=16384, family="qwen", reasoning_effort="high", sampling={"temperature": 1.0, "top_k": 20})
-    assert "tool calling verified" in check_local(cfg)
+    assert "tool calling verified" in check_local(cfg, timeout=60)
     session = Session(role="seed", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Research the public API.", task_prompt="Submit the report.",
                       tools=("submit_report",), ctx={"language": "jvm"}, tool_python=Path(sys.executable),
@@ -215,12 +216,12 @@ def test_authenticated_local_service_works_without_saving_the_key(tmp_path, mode
     credential = 'local-test-secret-"escaped"'
     requests.required_token = credential
     monkeypatch.delenv("FBV3_API_KEY", raising=False)
-    with pytest.raises(ChatAPIError) as rejected:
+    with pytest.raises(ModelError) as rejected:
         request_json(url, "models")
     assert rejected.value.status == 401
     monkeypatch.setenv("FBV3_API_KEY", credential)
     cfg = ChatModelConfig(base_url=url, context_tokens=16384)
-    assert "tool calling verified" in check_local(cfg)
+    assert "tool calling verified" in check_local(cfg, timeout=60)
     session = Session(role="seed", backend="local", session_root=tmp_path / "sessions",
                       system_prompt="Research the public API.", task_prompt="Submit the report.",
                       tools=("submit_report",), ctx={"language": "jvm"}, tool_python=Path(sys.executable),
@@ -228,7 +229,7 @@ def test_authenticated_local_service_works_without_saving_the_key(tmp_path, mode
     result = session.run()
     assert result.status == "completed", result.error
     assert (result.out_dir / "report.md").read_text() == RESEARCH
-    with pytest.raises(ChatAPIError) as echoed:
+    with pytest.raises(ModelError) as echoed:
         request_json(url, "echo-error")
     assert echoed.value.details == {"error": {"message": "Bearer [REDACTED]"}}
     assert credential not in str(echoed.value)
@@ -475,7 +476,7 @@ def test_failed_truncation_repair_retains_actual_response_and_attempt_counts(tmp
 @pytest.mark.parametrize("value", ['{"verdict":"fail","verdict":"pass"}',
     '{"checks":{"P1":false,"P1":true}}', '{"score":NaN}', '["not-an-object"]'])
 def test_ambiguous_tool_arguments_are_rejected(value):
-    from fbv3.agent.own_agent import parse_tool_arguments
+    from fbv3.llm.own_agent import parse_tool_arguments
     with pytest.raises(ValueError):
         parse_tool_arguments(value)
 
@@ -483,21 +484,22 @@ def test_ambiguous_tool_arguments_are_rejected(value):
 @pytest.mark.parametrize("settings", [{"messages": []}, {"temperature": float("nan")},
     {"top_p": 0}, {"top_k": 2.5}, {"seed": True}, {"min_p": -1}, {"repeat_penalty": 0}])
 def test_invalid_sampling_settings_fail_before_a_model_request(settings):
-    from fbv3.agent.chat_api import validate_sampling
+    from fbv3.llm.local import validate_sampling
     with pytest.raises(ConfigError):
         validate_sampling(settings)
 
 
 def test_local_preflight_never_probes_cloud_logins(tmp_path, model_server, monkeypatch):
     from fbv3.run import _logins
-    from fbv3.agent import auth
+    from fbv3.llm import routing
     url, _ = model_server
     args = build_parser().parse_args(["scan", "--language", "c", str(tmp_path), "--backend", "local", "--local-url", url,
                                      "--profile", "small"])
     task = task_from_args(args)
-    def forbidden():
+    def forbidden(agents, timeout):
         raise AssertionError("a local scan must not probe a subscription login")
-    monkeypatch.setattr(auth, "CHECKS", {"claude": forbidden, "codex": forbidden})
+    for name in routing.SUBSCRIPTIONS:
+        monkeypatch.setattr(routing.BACKENDS[name], "check", forbidden)
     result = _logins(task)
     assert list(result) == ["local"] and result["local"][0]
 
@@ -516,7 +518,7 @@ def test_local_provider_refusal_is_preserved_and_stops_the_session(tmp_path, mod
 
 
 def test_actual_token_count_keeps_source_history_that_still_fits(model_server):
-    from fbv3.agent.own_agent import fit_messages
+    from fbv3.llm.own_agent import fit_messages
     url, _ = model_server
     messages = [{"role": "system", "content": "Inspect source."}, {"role": "user", "content": "Find public entries."},
                 {"role": "assistant", "tool_calls": [{"id": "first"}]},
@@ -529,7 +531,7 @@ def test_actual_token_count_keeps_source_history_that_still_fits(model_server):
 
 def test_large_build_output_keeps_the_failure_and_the_complete_log_readable(tmp_path):
     import hashlib
-    from fbv3.agent.own_agent import bounded_tool_result
+    from fbv3.llm.own_agent import bounded_tool_result
     diagnostic = "parser.c:47: error: incompatible pointer type"
     original = json.dumps({"exit_code": 1, "timed_out": False, "session_seconds_remaining": 180,
                            "stdout": "Compiling parser\n" * 5000,
@@ -561,7 +563,7 @@ def test_large_real_function_submission_is_retained_and_the_model_can_continue(t
 
 
 def test_local_tool_result_storage_rejects_a_workspace_symlink(tmp_path):
-    from fbv3.agent.own_agent import bounded_tool_result
+    from fbv3.llm.own_agent import bounded_tool_result
     outside = tmp_path / "source"
     outside.mkdir()
     session = tmp_path / "session"
@@ -576,7 +578,7 @@ def test_local_tool_result_storage_rejects_a_workspace_symlink(tmp_path):
 
 
 def test_a_continued_local_chat_sends_the_earlier_exchanges_and_the_new_task(tmp_path, model_server):
-    from fbv3.agent.session import Conversation
+    from fbv3.llm.session import Conversation
     url, requests = model_server
     chat = Conversation()
 
@@ -594,7 +596,7 @@ def test_a_continued_local_chat_sends_the_earlier_exchanges_and_the_new_task(tmp
 
 
 def test_dropping_history_keeps_the_first_and_the_current_task():
-    from fbv3.agent.own_agent import TASK, without_oldest_exchange
+    from fbv3.llm.own_agent import TASK, without_oldest_exchange
     def turn(n):
         return [{"role": "assistant", "content": n}, {"role": "tool", "content": n}]
     def task(text):
@@ -608,7 +610,7 @@ def test_dropping_history_keeps_the_first_and_the_current_task():
 
 
 def test_a_tool_call_left_unanswered_is_closed_before_the_chat_continues(tmp_path):
-    from fbv3.agent.own_agent import load_history
+    from fbv3.llm.own_agent import load_history
     saved = tmp_path / "messages.json"
     saved.write_text(json.dumps([{"role": "system"}, {"role": "user"}, {"role": "assistant", "tool_calls": [
         {"id": "x", "function": {"name": "exec"}}]}]))

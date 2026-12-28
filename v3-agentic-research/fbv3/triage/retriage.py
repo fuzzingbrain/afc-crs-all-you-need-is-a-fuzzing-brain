@@ -55,7 +55,7 @@ def _triage(args, resources) -> int:
     from fbv3.discovery.policy import VERIFICATION_VERSION
     from fbv3.common.resources import environment
     from fbv3.run import preflight
-    from fbv3.agent.pool import AgentPool
+    from fbv3.llm.pool import AgentPool
     from fbv3.common.sandbox import docker
     from fbv3.common.store import Store
     from fbv3.triage.triage import (

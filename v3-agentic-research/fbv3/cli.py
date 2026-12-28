@@ -24,7 +24,6 @@ from pathlib import Path
 from fbv3.common import settings
 from fbv3.common.config import (
     BACKEND_CHOICES,
-    CLOUD_API_URL,
     ConfigError,
     ENGINES,
     LANGUAGES,
@@ -34,7 +33,7 @@ from fbv3.common.config import (
     STAGES,
     backend_choice,
 )
-from fbv3.agent.auth import API_KEY_ENV
+from fbv3.llm.access import API_KEY_ENV
 
 EXAMPLES = """\
 examples:
@@ -56,7 +55,7 @@ examples:
       --harness fuzz_disassemble.c --backend local --time-limit 1h
 
   # a model of a cloud API, for at most 20 US dollars; its key is in FBV3_API_KEY
-  fbv3 scan ./my-library --language cpp --backend api --api-model gpt-5.4 --cost-limit 20 --time-limit 2h
+  fbv3 scan ./my-library --language cpp --backend api --api-model claude-opus-5-6 --cost-limit 20 --time-limit 2h
 
   # check everything and print the final settings, without starting
   fbv3 scan ./my-library --language cpp --backend claude --time-limit 2h --check-only
@@ -64,7 +63,7 @@ examples:
 Two are required, unless the task file sets them:
   --language  c, cpp or jvm
   --backend   claude, codex, claude,codex (both), local, claude-local (Claude Code with the local model),
-              or api (a cloud API, paid by use);
+              or api (a Claude or OpenAI model, paid by use);
               a scan never uses a model that is not named here
 
 A task file is a JSON object with the same names: {"source": "./my-library", "language": "cpp", "time_limit": "2h"}.
@@ -87,8 +86,8 @@ def add_model_args(parser) -> None:
                        help="the model every agent runs on; nothing else is ever used (claude,codex shares the work between both)")
     group.add_argument("--local-url", metavar="URL", help=f"API of the local model (default {LOCAL_MODEL_URL}); means --backend local")
     group.add_argument("--local-model", metavar="ID", help="the loaded model to use (default: the only one loaded); means --backend local")
-    group.add_argument("--api-model", metavar="NAME", help=f"the model of a cloud API; means --backend api. Its key is read from {API_KEY_ENV}")
-    group.add_argument("--api-url", metavar="URL", help=f"address of the cloud API (default {CLOUD_API_URL})")
+    group.add_argument("--api-model", metavar="NAME", help="a paid cloud model, claude-... or gpt-..., always asked with prompt caching; "
+                       f"means --backend api. Its key is read from {API_KEY_ENV}")
     group.add_argument("--cost-limit", type=_dollars, metavar="USD", help="with a cloud API: stop every agent after this many "
                        "US dollars; fuzzing goes on until the time limit")
     group.add_argument("--daybreak", action="store_true", help="use Codex Daybreak (your account needs approved access)")

@@ -11,8 +11,8 @@ import pytest
 
 from fbv3.common import constants
 from fbv3.common.config import AgentsConfig, RoleConfig
-from fbv3.agent.pool import AgentPool
-from fbv3.agent.session import Conversation, SessionResult
+from fbv3.llm.pool import AgentPool
+from fbv3.llm.session import Conversation, SessionResult
 
 
 def role(backend):
@@ -303,9 +303,9 @@ def test_a_started_conversation_stays_on_its_backend_and_never_falls_back():
 @pytest.mark.parametrize("configured,reported,expected", [(0, 131072, 131072), (0, None, 16384), (32768, 131072, 32768)])
 def test_local_sessions_fill_the_servers_context_unless_a_limit_is_set(monkeypatch, configured, reported, expected):
     from fbv3.common.config import ChatModelConfig
-    from fbv3.agent import chat_api
+    from fbv3.llm import local
     asked = []
-    monkeypatch.setattr(chat_api, "server_info", lambda url: asked.append(url) or (
+    monkeypatch.setattr(local, "server_info", lambda url: asked.append(url) or (
         {"context_tokens": reported} if reported else {}))
     cfg = AgentsConfig(roles={"finder": role("local")}, chat=ChatModelConfig(context_tokens=configured))
     p = AgentPool(cfg, RecordingStore(), session_factory=FakeSession)

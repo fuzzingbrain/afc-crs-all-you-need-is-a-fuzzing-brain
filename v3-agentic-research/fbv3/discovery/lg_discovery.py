@@ -234,7 +234,7 @@ def check(item, source: Path, known_lgs: list[dict], *, deadline=None) -> tuple[
 def run(task, store, pool, workspace, *, run_id: str, run_dir: Path) -> dict:
     """Choose up to ``task.max_lgs`` new LGs; returns them under ``lgs``."""
     from fbv3.agent import prompts
-    from fbv3.agent.pool import ProviderRefusal
+    from fbv3.llm.pool import ProviderRefusal
     kind = family(task.language)
     source = workspace.path("src")
     want = task.max_lgs
