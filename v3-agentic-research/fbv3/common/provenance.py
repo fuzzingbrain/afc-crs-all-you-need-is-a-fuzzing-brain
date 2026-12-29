@@ -17,6 +17,7 @@ def source_web_links(info: dict) -> dict[str, str]:
     """Link recorded source identities without guessing a forge or revision."""
     from fbv3.discovery.policy import github_repository
     from fbv3.common.source import public_repository_url
+    from fbv3.triage.upstream_repositories import GITLAB_HOSTS
     remote = info.get("source_repository_url") or ""
     if not isinstance(remote, str):
         return {}
@@ -27,10 +28,10 @@ def source_web_links(info: dict) -> dict[str, str]:
     else:
         parsed = urllib.parse.urlsplit(public_repository_url(remote))
         path = parsed.path.strip("/").removesuffix(".git")
-        if (parsed.hostname == "gitlab.com" and parsed.port in (None, {"http": 80, "https": 443, "ssh": 22, "git": 9418}.get(parsed.scheme))
+        if (parsed.hostname in GITLAB_HOSTS and parsed.port in (None, {"http": 80, "https": 443, "ssh": 22, "git": 9418}.get(parsed.scheme))
                 and re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+", path)
                 and all(part not in (".", "..") for part in path.split("/"))):
-            base, commit_path = "https://gitlab.com/" + path, "/-/commit/"
+            base, commit_path = "https://" + parsed.hostname + "/" + path, "/-/commit/"
     if not base:
         return {}
     result = {"repository": base}

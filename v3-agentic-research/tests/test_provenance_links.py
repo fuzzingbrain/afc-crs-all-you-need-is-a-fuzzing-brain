@@ -8,6 +8,7 @@ from fbv3.triage.triage import write_finding
     ("https://github.com/Owner/Library.git", "https://github.com/owner/library", "/commit/"),
     ("ssh://git@ssh.github.com:443/Owner/Library.git", "https://github.com/owner/library", "/commit/"),
     ("git@gitlab.com:group/subgroup/library.git", "https://gitlab.com/group/subgroup/library", "/-/commit/"),
+    ("https://gitlab.freedesktop.org/group/library.git", "https://gitlab.freedesktop.org/group/library", "/-/commit/"),
 ])
 def test_source_links_use_recorded_host_and_exact_commit(remote, base, route):
     assert source_web_links({"source_repository_url": remote, "source_commit": "a" * 40}) == {

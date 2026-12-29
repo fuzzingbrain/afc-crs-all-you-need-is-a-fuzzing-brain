@@ -11,6 +11,8 @@ from fbv3.common.config import ConfigError
 
 SHA = r"(?:[0-9a-f]{40}|[0-9a-f]{64})"
 MAX_RESPONSE = 2 * 1024 * 1024
+# Public GitLab sites whose projects can be read without an account.
+GITLAB_HOSTS = ("gitlab.com", "gitlab.freedesktop.org", "gitlab.gnome.org", "code.videolan.org", "invent.kde.org", "salsa.debian.org")
 
 
 def _object(value):
@@ -42,8 +44,13 @@ def identity(value: str) -> str:
     host, _, path = canonical.partition("/")
     if not host or not path or any(part in ("", ".", "..") for part in path.split("/")):
         return ""
-    canonical = canonical.lower() if host in ("bitbucket.org", "gitlab.com") else canonical
+    canonical = canonical.lower() if host in ("bitbucket.org", *GITLAB_HOSTS) else canonical
     return "https://" + canonical
+
+
+def gitlab_host(repository: str) -> str:
+    host = urllib.parse.urlsplit(url(repository)).netloc
+    return host if host in GITLAB_HOSTS else ""
 
 
 def url(repository: str) -> str:
@@ -59,7 +66,7 @@ def reference(value: str, repository: str) -> bool:
     try:
         parsed, selected = urllib.parse.urlsplit(value), urllib.parse.urlsplit(base)
         candidate_path, selected_path = parsed.path, selected.path
-        if selected.hostname in ("github.com", "bitbucket.org", "gitlab.com"):
+        if selected.hostname in ("github.com", "bitbucket.org", *GITLAB_HOSTS):
             candidate_path, selected_path = candidate_path.lower(), selected_path.lower()
         return (parsed.scheme == "https" and parsed.netloc.lower() == selected.netloc.lower() and not parsed.query
                 and (candidate_path.rstrip("/") == selected_path
@@ -72,7 +79,7 @@ def commit_sha(value: str, repository: str) -> str:
     if not reference(value, repository):
         return ""
     parsed, selected = urllib.parse.urlsplit(value), urllib.parse.urlsplit(url(repository))
-    marker = {"github.com": "/commit/", "bitbucket.org": "/commits/", "gitlab.com": "/-/commit/"}.get(selected.hostname)
+    marker = {"github.com": "/commit/", "bitbucket.org": "/commits/", **dict.fromkeys(GITLAB_HOSTS, "/-/commit/")}.get(selected.hostname)
     if not marker or parsed.fragment:
         return ""
     match = re.fullmatch(re.escape(selected.path + marker) + "(" + SHA + ")", parsed.path, re.I)
@@ -80,11 +87,11 @@ def commit_sha(value: str, repository: str) -> str:
 
 
 def _read(address: str, deadline, *, text: bool = False):
-    """Only the two explicit public APIs; never forward GitHub credentials."""
+    """Only the listed public APIs; never forward GitHub credentials."""
     parsed = urllib.parse.urlsplit(address)
     if (parsed.scheme != "https" or parsed.username or parsed.password or parsed.port is not None
             or not (parsed.netloc == "api.bitbucket.org" and parsed.path.startswith("/2.0/repositories/")
-                    or parsed.netloc == "gitlab.com" and parsed.path.startswith("/api/v4/projects/"))):
+                    or parsed.netloc in GITLAB_HOSTS and parsed.path.startswith("/api/v4/projects/"))):
         raise ConfigError("unsupported public forge API")
     remaining = 30 if deadline is None else min(30, deadline - time.monotonic())
     if remaining <= 0:
@@ -139,10 +146,10 @@ def commit(repository: str, address: str, deadline=None) -> dict:
                 "patch_sha256": _hash(patch.encode()),
                 "blob_url": url(repository) + "/src/" + sha + "/" + urllib.parse.quote(name, safe="/")})
         truncated = bool(stats.get("next")) or len(rows) > len(files)
-    elif selected.hostname == "gitlab.com":
+    elif selected.hostname in GITLAB_HOSTS:
         if not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+", path):
             raise ConfigError("invalid public GitLab repository")
-        base = "https://gitlab.com/api/v4/projects/" + urllib.parse.quote(path, safe="") + "/repository/commits/" + sha
+        base = "https://" + selected.hostname + "/api/v4/projects/" + urllib.parse.quote(path, safe="") + "/repository/commits/" + sha
         data = _read(base, deadline)
         if not isinstance(data, dict) or data.get("id") != sha or commit_sha(data.get("web_url", ""), repository) != sha:
             raise ConfigError("commit response does not match the selected upstream revision")

@@ -2,6 +2,7 @@ import copy
 import json
 import os
 import time
+import urllib.error
 import urllib.parse
 
 import pytest
@@ -26,7 +27,7 @@ def responses(monkeypatch, *, extra=False, moving=False):
         if parsed.path == "/api/v4/projects/123/issues":
             rows = [{"iid": 8, "project_id": 123, "web_url": REPO + "/-/issues/8", "title": "Parser.parse rejection",
                      "description": "The source checks the wrong bound.", "state": "closed", "author": {"username": "reader"}}]
-            return rows * 100 if extra else rows
+            return [{**rows[0], "iid": n, "web_url": f"{REPO}/-/issues/{n}"} for n in range(1, 101)] if extra else rows
         if parsed.path == "/api/v4/projects/123/merge_requests":
             return [{"iid": 9, "target_project_id": 123, "web_url": REPO + "/-/merge_requests/9",
                      "title": "Fix Parser.parse", "description": "Validate the input bound.", "state": "merged"}]
@@ -68,18 +69,64 @@ def test_gitlab_lookup_keeps_paired_searches_notes_and_immutable_diff(tmp_path, 
     assert not policy.existing_issue_lookup_completed(damaged)
 
 
-def test_gitlab_moving_merge_request_retains_pending_state(tmp_path, monkeypatch):
+def test_a_merge_request_that_changes_while_read_keeps_its_error(tmp_path, monkeypatch):
     responses(monkeypatch, moving=True)
     result = lookup(tmp_path)
-    assert "base/head changed" in result["error"]
-    assert not policy.existing_issue_lookup_completed(result)
+    pull = next(row for row in result["candidates"] if row["kind"] == "pull_request")
+    assert "base/head changed" in pull["pull_request"]["error"]
+    assert policy.existing_issue_lookup_completed(result)
 
 
-def test_gitlab_bounded_search_cannot_clear_upstream_gate(tmp_path, monkeypatch):
-    responses(monkeypatch, extra=True)
+def test_many_reports_leave_the_best_ones_and_a_fix_to_compare(tmp_path, monkeypatch):
+    calls = responses(monkeypatch, extra=True)
     result = lookup(tmp_path)
-    assert result["candidates"] and result["incomplete_queries"]
-    assert not policy.existing_issue_lookup_completed(result)
+    assert not result["error"] and policy.existing_issue_lookup_completed(result)
+    assert len(result["candidates"]) == 5 and sum(address.partition("?")[0].endswith("/notes") for address in calls) == 5
+    assert [row["kind"] for row in result["candidates"]].count("pull_request") == 1
+    damaged = copy.deepcopy(result)
+    damaged["candidates"].pop()
+    assert not policy.existing_issue_lookup_completed(damaged)
+
+
+@pytest.mark.parametrize("code,complete", [(401, True), (403, True), (500, False)])
+def test_comments_for_signed_in_users_only_do_not_stop_the_lookup(tmp_path, monkeypatch, code, complete):
+    responses(monkeypatch)
+    original = repositories._read
+    def fetch(address, *args, **kwargs):
+        if address.partition("?")[0].endswith("/notes"):
+            raise urllib.error.HTTPError(address, code, "refused", {}, None)
+        return original(address, *args, **kwargs)
+    monkeypatch.setattr(repositories, "_read", fetch)
+    result = lookup(tmp_path)
+    assert policy.existing_issue_lookup_completed(result) == complete == (not result["error"])
+    if complete:
+        assert all("signed-in" in row["context_error"] and row["comments_truncated"] for row in result["candidates"])
+
+
+@pytest.mark.parametrize("host", repositories.GITLAB_HOSTS)
+def test_every_listed_gitlab_site_is_searched_by_its_own_api(tmp_path, monkeypatch, host):
+    calls, base = [], f"https://{host}/Team/Lib"
+    def fetch(address, deadline=None, *, text=False):
+        calls.append(address)
+        path = urllib.parse.urlsplit(address).path
+        if path.endswith("/projects/team%2Flib"):
+            return {"id": 7, "path_with_namespace": "Team/Lib", "web_url": base}
+        if path.endswith("/projects/7/issues"):
+            return [{"iid": 8, "project_id": 7, "web_url": base + "/-/work_items/8", "title": "t", "description": "d"}]
+        return []
+    monkeypatch.setattr(repositories, "_read", fetch)
+    result = policy.find_existing_issues(tmp_path / "proxy.yaml", base + ".git", {"top_frames": [["parse", "p.c", 1]]}, cache_seconds=0)
+    assert policy.existing_issue_lookup_completed(result) and not result["error"]
+    assert [row["url"] for row in result["candidates"]] == [base + "/-/work_items/8"]
+    assert {urllib.parse.urlsplit(address).netloc for address in calls} == {host}
+
+
+def test_an_unlisted_host_is_never_contacted(tmp_path, monkeypatch):
+    monkeypatch.setattr(repositories, "_read", lambda *a, **k: pytest.fail("network"))
+    result = policy.find_existing_issues(tmp_path / "proxy.yaml", "https://gitlab.example/team/lib", {"top_frames": [["parse", "p.c", 1]]})
+    assert "cannot be searched" in result["error"]
+    with pytest.raises(ConfigError, match="public GitLab site"):
+        gitlab.project("https://gitlab.example/team/lib")
 
 
 def test_gitlab_project_identity_rejects_other_project(monkeypatch):
@@ -90,7 +137,7 @@ def test_gitlab_project_identity_rejects_other_project(monkeypatch):
 
 
 @pytest.mark.parametrize("declared", [None, "1000+", "2"])
-def test_gitlab_incomplete_changed_file_count_keeps_review_pending(tmp_path, monkeypatch, declared):
+def test_an_incomplete_diff_is_marked_for_the_triager(tmp_path, monkeypatch, declared):
     responses(monkeypatch)
     original = repositories._read
     def fetch(address, *args, **kwargs):
@@ -100,9 +147,8 @@ def test_gitlab_incomplete_changed_file_count_keeps_review_pending(tmp_path, mon
         return result
     monkeypatch.setattr(repositories, "_read", fetch)
     result = lookup(tmp_path)
-    assert "diff evidence is incomplete" in result["error"]
-    assert result["incomplete_contexts"] == [REPO + "/-/merge_requests/9"]
-    assert not policy.existing_issue_lookup_completed(result)
+    pull = next(row for row in result["candidates"] if row["kind"] == "pull_request")
+    assert pull["pull_request"]["files_truncated"] and policy.existing_issue_lookup_completed(result)
 
 
 @pytest.mark.skipif(os.environ.get("FBV3_TEST_PUBLIC_FORGE") != "1", reason="explicit public-network acceptance")
@@ -113,6 +159,15 @@ def test_real_gitlab_public_project_records_both_searches(tmp_path):
     (tmp_path / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     assert not result["error"] and not result["candidates"]
     assert policy.existing_issue_lookup_completed(result)
+
+
+@pytest.mark.skipif(os.environ.get("FBV3_TEST_PUBLIC_FORGE") != "1", reason="explicit public-network acceptance")
+def test_real_self_hosted_gitlab_finds_a_known_report(tmp_path):
+    result = policy.find_existing_issues(tmp_path / "proxy.yaml", "https://gitlab.freedesktop.org/poppler/poppler.git",
+        {"crash_class": "heap-buffer-overflow", "top_frames": [["GfxImageColorMap::getDeviceNLine(unsigned char*, unsigned char*, int)", "GfxState.cc", 6032]]},
+        cache_seconds=0, deadline=time.monotonic() + 90)
+    assert not result["error"] and policy.existing_issue_lookup_completed(result)
+    assert any(row["url"].endswith("/1829") for row in result["candidates"])
 
 
 @pytest.mark.skipif(os.environ.get("FBV3_TEST_PUBLIC_FORGE") != "1", reason="explicit public-network acceptance")

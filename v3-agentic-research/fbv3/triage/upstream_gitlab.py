@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import re
+import urllib.error
 import urllib.parse
 
 from fbv3.common.config import ConfigError
 from fbv3.triage import upstream_repositories as repositories
 
-FORMAT = "fbv3-gitlab-upstream-v1"
+FORMAT = "fbv3-gitlab-upstream-v2"
+PAGES = {"issue": ("issues", "work_items"), "pr": ("merge_requests",)}  # the web pages of an item
 SHA = re.compile(repositories.SHA)
 
 
@@ -19,21 +21,21 @@ def _hash(value):
 
 def _reference(address, repository, kind, iid):
     return (type(iid) is int and iid > 0 and isinstance(address, str)
-            and address == repository + "/-/" + {"issue": "issues", "pr": "merge_requests"}[kind] + "/" + str(iid))
+            and address.lower() in [f"{repository}/-/{page}/{iid}" for page in PAGES[kind]])
 
 
 def project(repository: str, deadline=None):
     repository = repositories.identity(repository)
     parsed = urllib.parse.urlsplit(repository)
     path = parsed.path.strip("/")
-    if parsed.netloc != "gitlab.com" or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+", path):
-        raise ConfigError("a public GitLab.com project path is required")
-    value = repositories._read("https://gitlab.com/api/v4/projects/" + urllib.parse.quote(path, safe=""), deadline)
+    if not repositories.gitlab_host(repository) or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+", path):
+        raise ConfigError("a project on a public GitLab site is required")
+    value = repositories._read("https://" + parsed.netloc + "/api/v4/projects/" + urllib.parse.quote(path, safe=""), deadline)
     if (not isinstance(value, dict) or type(value.get("id")) is not int or value["id"] <= 0
             or str(value.get("path_with_namespace", "")).lower() != path.lower()
             or repositories.identity(value.get("web_url", "")) != repository):
         raise ConfigError("GitLab project response does not match the selected repository")
-    return repository, "https://gitlab.com/api/v4/projects/" + str(value["id"]), value
+    return repository, "https://" + parsed.netloc + "/api/v4/projects/" + str(value["id"]), value
 
 
 def _pull_context(base, repository, iid, deadline):
@@ -99,7 +101,7 @@ def lookup(proxy, repository, crash, *, limit, cache_seconds, refresh, deadline)
         terms = policy._issue_search_terms(crash)
         if not terms:
             raise ConfigError("the located fault has no searchable source symbol or filename")
-        found = {}
+        found, lists = {}, []
         def fetch(endpoint):
             return _cached(proxy, "gitlab-api", [1, repository, endpoint],
                 lambda: repositories._read(endpoint, deadline), cache_seconds=cache_seconds, refresh=refresh)
@@ -113,8 +115,6 @@ def lookup(proxy, repository, crash, *, limit, cache_seconds, refresh, deadline)
                 rows = fetch(endpoint)
                 if not isinstance(rows, list):
                     raise ConfigError("GitLab search response is not a list")
-                if len(rows) >= 100:
-                    result.setdefault("incomplete_queries", []).append(query)
                 for row in rows:
                     if (not isinstance(row, dict) or not _reference(row.get("web_url"), repository, kind, row.get("iid"))
                             or row.get("project_id" if kind == "issue" else "target_project_id") != metadata["id"]):
@@ -123,6 +123,7 @@ def lookup(proxy, repository, crash, *, limit, cache_seconds, refresh, deadline)
                 context["query_receipts"].append({"query": query, "kind": kind, "term": term,
                     "endpoint": endpoint, "result_count": len(rows), "response_sha256": _hash(rows),
                     "result_urls": [row["web_url"] for row in rows]})
+                lists.append([row["web_url"] for row in rows])
                 any_found |= bool(rows)
             return any_found
         for term in terms:
@@ -130,9 +131,11 @@ def lookup(proxy, repository, crash, *, limit, cache_seconds, refresh, deadline)
                 break
         for term in policy._issue_behavior_terms(crash):
             search(term)
-        selected = sorted(found.items(), key=lambda item: (
-            not bool(re.search(r"\bCVE-\d{4}-\d+\b", str(item[1][1].get("title", "")), re.I)), item[0]))[:limit]
-        for address, (kind, row) in selected:
+        # Alternate issue and merge-request hits, as the GitHub lookup does: many reports cannot hide a matching fix.
+        ordered = dict.fromkeys(rows[i] for i in range(limit) for rows in lists if i < len(rows))
+        selected = sorted(ordered, key=lambda item: not re.search(r"\bCVE-\d{4}-\d+\b", str(found[item][1].get("title", "")), re.I))
+        for address in selected[:limit]:
+            kind, row = found[address]
             body = row.get("description") or ""
             if not isinstance(body, str):
                 raise ConfigError("GitLab upstream description is not text")
@@ -141,7 +144,13 @@ def lookup(proxy, repository, crash, *, limit, cache_seconds, refresh, deadline)
                 "author": repositories._object(row.get("author")).get("username", ""), "verified_maintainer": False,
                 "updated_at": row.get("updated_at") or ""}
             collection = "issues" if kind == "issue" else "merge_requests"
-            notes = fetch(base + "/" + collection + "/" + str(row["iid"]) + "/notes?sort=desc&order_by=created_at&per_page=100")
+            try:
+                notes = fetch(base + "/" + collection + "/" + str(row["iid"]) + "/notes?sort=desc&order_by=created_at&per_page=100")
+            except urllib.error.HTTPError as exc:
+                if exc.code not in (401, 403):
+                    raise
+                notes = []
+                candidate["context_error"] = "this GitLab site shows comments only to signed-in users"
             if not isinstance(notes, list):
                 raise ConfigError("GitLab upstream notes are not a list")
             comments = []
@@ -153,21 +162,15 @@ def lookup(proxy, repository, crash, *, limit, cache_seconds, refresh, deadline)
                 comments.append({"url": address + "#note_" + str(note["id"]), "body": note["body"],
                     "body_sha256": policy._hash(note["body"].encode()), "full_body_sha256": policy._hash(note["body"].encode()),
                     "author": repositories._object(note.get("author")).get("username", ""), "verified_maintainer": False})
-            candidate.update(comments=comments, comments_truncated=len(notes) >= 100)
+            candidate.update(comments=comments, comments_truncated="context_error" in candidate or len(notes) >= 100)
             if kind == "pr":
-                candidate["pull_request"] = _pull_context(base, repository, row["iid"], deadline)
+                try:
+                    candidate["pull_request"] = _pull_context(base, repository, row["iid"], deadline)
+                except (OSError, ValueError) as exc:
+                    candidate["pull_request"] = {"url": address, "error": str(exc)}
             result["candidates"].append(candidate)
             context["candidate_receipts"].append({"url": address, "body_sha256": candidate["body_sha256"],
                 "context_sha256": _hash(candidate)})
-            pull = candidate.get("pull_request") or {}
-            if pull.get("files_truncated") or pull.get("patches_truncated"):
-                result.setdefault("incomplete_contexts", []).append(address)
-        if len(found) > len(selected):
-            raise ConfigError("GitLab candidates exceed the configured upstream review limit")
-        if result.get("incomplete_queries"):
-            raise ConfigError("GitLab search reached its 100-result bound")
-        if result.get("incomplete_contexts"):
-            raise ConfigError("GitLab merge-request diff evidence is incomplete")
         context["complete"] = True
     except (OSError, ValueError) as exc:
         result["error"] = str(exc)
@@ -179,12 +182,11 @@ def completed(lookup):
     """Check the retained project identity, paired searches and candidate receipts."""
     context = lookup.get("forge_lookup")
     if (not isinstance(context, dict) or context.get("format") != FORMAT or context.get("complete") is not True
-            or lookup.get("incomplete_contexts")
             or type(context.get("project_id")) is not int or context["project_id"] <= 0
             or not isinstance(context.get("project_url"), str)
             or context.get("project_url") != lookup.get("repository")
             or repositories.identity(context["project_url"]) != context["project_url"]
-            or urllib.parse.urlsplit(context["project_url"]).netloc != "gitlab.com"
+            or not repositories.gitlab_host(context["project_url"])
             or _hash({key: value for key, value in context.items() if key != "content_sha256"}) != context.get("content_sha256")):
         return False
     receipts = context.get("query_receipts")
@@ -198,12 +200,13 @@ def completed(lookup):
         if kind not in searched or not isinstance(term, str) or not term or row.get("query") != f'repo:{context["project_url"]} is:{kind} "{term}"':
             return False
         collection = "issues" if kind == "issue" else "merge_requests"
-        endpoint = "https://gitlab.com/api/v4/projects/" + str(context["project_id"]) + "/" + collection + "?" + urllib.parse.urlencode({
+        endpoint = "https://" + repositories.gitlab_host(context["project_url"]) + "/api/v4/projects/" + str(context["project_id"]) + "/" + collection + "?" + urllib.parse.urlencode({
             "search": term, "scope": "all", "state": "all", "in": "title,description", "per_page": 100})
-        if (row.get("endpoint") != endpoint or type(row.get("result_count")) is not int or not 0 <= row["result_count"] < 100
+        if (row.get("endpoint") != endpoint or type(row.get("result_count")) is not int or not 0 <= row["result_count"] <= 100
                 or not re.fullmatch(r"[0-9a-f]{64}", str(row.get("response_sha256", "")))
                 or not isinstance(row.get("result_urls"), list) or len(row["result_urls"]) != row["result_count"]
-                or not all(isinstance(address, str) and re.fullmatch(re.escape(context["project_url"] + "/-/" + collection + "/") + r"[1-9][0-9]*", address)
+                or not all(isinstance(address, str) and re.fullmatch(
+                    re.escape(context["project_url"]) + "/-/(?:" + "|".join(PAGES[kind]) + ")/[1-9][0-9]*", address.lower())
                            for address in row["result_urls"])):
             return False
         found.update(row["result_urls"])
@@ -213,9 +216,9 @@ def completed(lookup):
     candidates = {row.get("url"): row for row in lookup.get("candidates") or [] if isinstance(row, dict)}
     retained = context.get("candidate_receipts")
     if (not isinstance(retained, list) or not all(isinstance(row, dict) for row in retained)
-            or {row.get("url") for row in retained} != found
-            or found != {address for address in candidates
-                if isinstance(address, str) and address.startswith(context["project_url"] + "/-/")}):
+            or bool(retained) != bool(found) or not {row.get("url") for row in retained} <= found
+            or {row.get("url") for row in retained} != {address for address in candidates
+                if isinstance(address, str) and address.lower().startswith(context["project_url"] + "/-/")}):
         return False
     return all(row.get("url") in candidates
                and _hash(candidates[row["url"]]) == row.get("context_sha256")

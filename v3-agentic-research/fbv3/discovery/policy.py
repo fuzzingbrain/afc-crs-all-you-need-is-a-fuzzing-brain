@@ -680,9 +680,10 @@ def _find_existing_issues(proxy: Path, repository: str, crash: dict, *, limit: i
                           cache_seconds: int = 300, refresh: bool = False,
                           deadline: float | None = None) -> dict:
     """Search only the selected upstream repository for the located fault."""
+    from fbv3.triage import upstream_repositories
     if not 1 <= limit <= 20:
         raise ConfigError("upstream lookup limit must be between 1 and 20")
-    if isinstance(repository, str) and repository.startswith("https://gitlab.com/"):
+    if upstream_repositories.gitlab_host(repository):
         from fbv3.triage.upstream_gitlab import lookup
         return lookup(proxy, repository, crash, limit=limit, cache_seconds=cache_seconds,
                       refresh=refresh, deadline=deadline)
