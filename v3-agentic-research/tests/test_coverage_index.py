@@ -400,14 +400,15 @@ def test_a_missing_prebuilt_target_is_reported(tmp_path):
         copy_runtime_bundle(tmp_path / "prebuilt", tmp_path / "out", "fuzz")
 
 
-def test_declared_runtime_assets_survive_packaging_without_build_scratch(tmp_path):
+@pytest.mark.parametrize("name", ["share/project", "/out/share/project"])
+def test_declared_runtime_assets_survive_packaging_without_build_scratch(tmp_path, name):
     from fbv3.common.sandbox.workspace import copy_runtime_bundle
     source, output = tmp_path / "build", tmp_path / "runtime"
     (source / "share/project").mkdir(parents=True)
     (source / "fuzz").write_bytes(b"\x7fELF")
     (source / "share/project/table.dat").write_bytes(b"required lookup table")
     (source / "compiler.o").write_bytes(b"not a runtime dependency")
-    (source / "fuzz.runtime.json").write_text(json.dumps({"format": "fbv3-runtime-v1", "files": ["share/project"]}))
+    (source / "fuzz.runtime.json").write_text(json.dumps({"format": "fbv3-runtime-v1", "files": [name]}))
     copy_runtime_bundle(source, output, "fuzz")
     assert (output / "share/project/table.dat").read_bytes() == b"required lookup table"
     assert (output / "fuzz.runtime.json").is_file() and not (output / "compiler.o").exists()

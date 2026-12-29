@@ -48,7 +48,7 @@ Never install or select another C/C++ compiler; when the project rejects this on
 Take configuration macros, generated headers and link dependencies from the configured build instead
 of guessing. Build in the source tree or $WORK so that coverage keeps the source paths. List extra data
 files a harness needs at run time in $OUT/<binary>.runtime.json as
-{"format": "fbv3-runtime-v1", "files": [...]}."""
+{"format": "fbv3-runtime-v1", "files": [...]}, with paths relative to $OUT; copy files from elsewhere into $OUT first."""
 LIMITS = ("timeout", "out-of-memory")  # replay results of an input that is too slow or too greedy
 
 

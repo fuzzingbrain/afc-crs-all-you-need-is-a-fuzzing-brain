@@ -260,11 +260,11 @@ def copy_runtime_bundle(src_out: Path, dst: Path, binary: str) -> Path:
     return dst / binary
 
 
-def _copy_declared_runtime_files(src_out: Path, dst: Path, binary: str) -> None:
-    """Retain explicitly declared data assets without copying build scratch."""
+def declared_runtime_files(src_out: Path, binary: str) -> list[str]:
+    """The data files a build lists for its fuzz target, relative to its /out; ValueError says what is wrong with the list."""
     manifest = src_out / f"{binary}.runtime.json"
     if not manifest.exists():
-        return
+        return []
     root = src_out.resolve()
     if not manifest.is_file() or not manifest.resolve().is_relative_to(root) or manifest.stat().st_size > 1048576:
         raise ValueError(f"invalid runtime manifest: {manifest.name}")
@@ -275,14 +275,24 @@ def _copy_declared_runtime_files(src_out: Path, dst: Path, binary: str) -> None:
     paths = data.get("files") if isinstance(data, dict) and data.get("format") == "fbv3-runtime-v1" else None
     if not isinstance(paths, list) or len(paths) > 1024:
         raise ValueError(f"runtime manifest needs format fbv3-runtime-v1 and a files list: {manifest.name}")
-    for name in paths:
+    names = [name.removeprefix("/out/") if isinstance(name, str) else name for name in paths]
+    for name in names:
         if (not isinstance(name, str) or any(part in ("", ".", "..") for part in name.split("/"))
                 or any(ord(char) < 32 or ord(char) == 127 or char in '\\:*?"<>|' for char in name)):
             raise ValueError(f"invalid runtime asset path: {name!r}")
-        source, target = src_out / name, dst / name
-        if (not source.resolve().is_relative_to(root) or not source.exists()
-                or not target.resolve().is_relative_to(dst.resolve())):
+        source = src_out / name
+        if not source.resolve().is_relative_to(root) or not source.exists():
             raise ValueError(f"runtime asset leaves the build output or is missing: {name}")
+    return names
+
+
+def _copy_declared_runtime_files(src_out: Path, dst: Path, binary: str) -> None:
+    """Retain explicitly declared data assets without copying build scratch."""
+    names, root = declared_runtime_files(src_out, binary), src_out.resolve()
+    for name in names:
+        source, target = src_out / name, dst / name
+        if not target.resolve().is_relative_to(dst.resolve()):
+            raise ValueError(f"runtime asset leaves the runtime directory: {name}")
         if source.is_dir():
             if source.is_symlink():
                 raise ValueError(f"runtime asset directories must not be symbolic links: {name}")
@@ -298,4 +308,5 @@ def _copy_declared_runtime_files(src_out: Path, dst: Path, binary: str) -> None:
             shutil.copy2(source, target)
         else:
             raise ValueError(f"runtime asset is not a regular file or directory: {name}")
-    shutil.copy2(manifest, dst / manifest.name)
+    if names:
+        shutil.copy2(src_out / f"{binary}.runtime.json", dst / f"{binary}.runtime.json")

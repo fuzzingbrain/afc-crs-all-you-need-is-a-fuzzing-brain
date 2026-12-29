@@ -17,6 +17,7 @@ from fbv3.harness.build.evidence import record, sha256
 from fbv3.common.config import ConfigError
 from fbv3.harness.build.sources import is_part
 from fbv3.common.sandbox import docker
+from fbv3.common.sandbox.workspace import declared_runtime_files
 
 
 # The source tree is read-only at /src_ro; each build starts from a clean copy of
@@ -265,6 +266,12 @@ def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engin
                             or f'the link block did not produce $OUT/{item.binary} from /src/{item.path}')
             if len(items) == 1:
                 result.log_excerpt = excerpt(log)
+            continue
+        try:
+            declared_runtime_files(out, item.binary)
+        except ValueError as exc:
+            result.failure_stage = "link"
+            result.error = f"{exc}; list files below $OUT, relative to it"
             continue
         result.binary = item.binary
         record(out, result.binary, log=log, recipe=recipe, image=image, sanitizer=sanitizer,
