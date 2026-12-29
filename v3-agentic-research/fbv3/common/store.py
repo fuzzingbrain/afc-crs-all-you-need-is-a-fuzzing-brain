@@ -201,9 +201,9 @@ class Store:
         self.emit("session_started", session_id=session_id, role=role, backend=backend, scope=scope, subject=subject or None)
 
     def record_session_process(self, session_id: str, pid: int) -> None:
-        from fbv3.agent.process import identity
+        from fbv3.agent.process import record
         self._x("INSERT OR REPLACE INTO session_processes (session_id,data) VALUES (?,?)",
-                (session_id, json.dumps(identity(pid))))
+                (session_id, json.dumps(record(pid))))
 
     def record_session(self, result, scope: str, subject: str = "") -> None:
         self._x(

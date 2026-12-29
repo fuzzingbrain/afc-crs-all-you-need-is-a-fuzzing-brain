@@ -8,13 +8,13 @@ import time
 import uuid
 from pathlib import Path
 
-from fbv3.agent.process import identity, owner_state
+from fbv3.agent.process import owner_state, record
 
 
 def start(store, kind: str, *, seconds: int = 0, subject: str = "", task: dict | None = None,
           options: dict | None = None) -> dict:
     value = {"id": uuid.uuid4().hex, "kind": kind, "subject": subject, "status": "running",
-             "started_at": time.time(), "time_limit_seconds": seconds, "owner": identity(os.getpid())}
+             "started_at": time.time(), "time_limit_seconds": seconds, "owner": record(os.getpid())}
     if options is not None:
         value["options"] = options
     if task is not None:

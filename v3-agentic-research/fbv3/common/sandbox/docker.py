@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import csv
+import functools
 import io
 import json
 import math
@@ -221,6 +222,19 @@ def engine_info(*, timeout: int = 30) -> dict:
     if not isinstance(value, dict):
         raise RuntimeError("Docker Engine returned invalid system information")
     return value
+
+
+@functools.lru_cache(maxsize=1)
+def local_engine_id() -> str:
+    """The id of this machine's own Docker Engine, the same after a restart; "" when it is unknown or the engine is remote."""
+    try:
+        host = run(["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], timeout=30)
+        if host.returncode or not host.stdout.startswith(b"unix://"):
+            return ""
+        engine = run(["docker", "info", "--format", "{{.ID}}"], timeout=30)
+    except OSError:
+        return ""
+    return "" if engine.returncode else engine.stdout.decode(errors="replace").strip()
 
 
 def kill_run_containers(run_id: str) -> int:

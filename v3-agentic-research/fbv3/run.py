@@ -444,10 +444,10 @@ class Runner:
         task = self.task
         self.run_id = self.store.start_run(task.name, task.to_dict())
         self._handle_signals()
-        from fbv3.agent.process import identity
+        from fbv3.agent.process import record
         import os
         self.store._x("INSERT OR REPLACE INTO run_metadata (key,value) VALUES ('orchestrator_process',?)",
-                      (json.dumps(identity(os.getpid())),))
+                      (json.dumps(record(os.getpid())),))
         if task.parent_run_id:
             self.store.emit("continued_from", parent_run_id=task.parent_run_id)
         timer = None
