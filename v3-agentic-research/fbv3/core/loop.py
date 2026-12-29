@@ -1263,7 +1263,7 @@ class DirectedRun:
         self.store.emit("coverage_push", harness=self.harness.name, session=session_id,
                         gained=gained, new_functions=added, stagnant_rounds=stagnant)
         if constants.BREAKER_STAGNANT_ROUNDS and stagnant == constants.BREAKER_STAGNANT_ROUNDS:
-            logger.info("%s: %d coverage pushes opened no new code; the breaker keeps retrying with a growing pause",
+            logger.info("%s: %d coverage pushes opened no new code; the breaker keeps retrying, after many of them ever more rarely",
                         self.harness.name, stagnant)
 
     # -- the scheduler -------------------------------------------------------------------

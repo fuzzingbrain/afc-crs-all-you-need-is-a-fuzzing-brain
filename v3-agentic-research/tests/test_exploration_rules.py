@@ -60,6 +60,24 @@ def test_after_a_round_of_breaker_fuzzing_gets_the_whole_time_again():
     assert watch.stalled()
 
 
+def test_fruitless_rounds_of_breaker_come_ever_more_rarely_until_there_is_new_code():
+    def waits(watch, now, rounds, branches=1000):
+        result = []
+        for _ in range(rounds):
+            watch.restart(now)
+            begin = now
+            while not watch.stalled():
+                now += 180
+                watch.measured(branches, now)
+            result.append((now - begin) // 900)
+        return result, now
+    watch = watched(1000)
+    found, now = waits(watch, 0, 9)
+    assert found == [1] * 6 + [2, 4, 8]  # the first restart follows new code; five fruitless rounds change nothing
+    watch.measured(1001, now + 180)
+    assert waits(watch, now + 180, 6, 1001)[0] == [1] * 6
+
+
 def test_the_next_lg_gets_an_equal_share_of_the_time_left_up_to_its_ceiling():
     assert share_seconds(3700, 100, 3, 43200) == 1200
     assert share_seconds(3700, 100, 3, 600) == 600

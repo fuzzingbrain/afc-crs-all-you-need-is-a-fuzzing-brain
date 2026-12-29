@@ -41,12 +41,19 @@ class Plateau:
 
 
 class GrowthWatch:
-    """Tells when fuzzing alone no longer gets further, which is when breaker is worth its price."""
+    """Tells when fuzzing alone no longer gets further, which is when breaker is worth its price.
+
+    After many rounds of breaker without new code, the next ones come ever more rarely, until there is new code."""
 
     def __init__(self):
         self._samples: list[tuple[float, int]] = []  # (when, covered branches)
+        self._grown = True  # new code since the last round of breaker
+        self._fruitless = 0  # rounds of breaker in a row without new code
+        self._wait_until = 0.0
 
     def measured(self, branches: int, now: float) -> None:
+        if self._samples and branches > self._samples[-1][1]:
+            self._grown, self._fruitless, self._wait_until = True, 0, 0.0
         self._samples.append((now, branches))
         old = [when for when, _ in self._samples if now - when >= constants.BREAKER_STALL_SECONDS]
         self._samples = [sample for sample in self._samples if not old or sample[0] >= old[-1]]
@@ -54,12 +61,16 @@ class GrowthWatch:
     def restart(self, now: float) -> None:
         """Fuzzing gets the whole time again, from what is covered now."""
         self._samples = [(now, branches) for _, branches in self._samples[-1:]]
+        self._fruitless = 0 if self._grown else self._fruitless + 1
+        self._grown = False
+        if (extra := self._fruitless - constants.BREAKER_PATIENT_ROUNDS) > 0:
+            self._wait_until = now + constants.BREAKER_STALL_SECONDS * 2 ** extra
 
     def stalled(self) -> bool:
         if not self._samples:
             return False
         (start, before), (end, after) = self._samples[0], self._samples[-1]
-        return (end - start >= constants.BREAKER_STALL_SECONDS
+        return (end >= self._wait_until and end - start >= constants.BREAKER_STALL_SECONDS
                 and (after == before or after - before < before * constants.BREAKER_STALL_GROWTH))
 
 

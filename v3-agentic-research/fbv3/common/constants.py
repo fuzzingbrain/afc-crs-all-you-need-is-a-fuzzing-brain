@@ -53,6 +53,7 @@ MAX_POC_ATTEMPTS = 2
 BREAKER = True
 BREAKER_STALL_SECONDS = 900  # breaker starts when coverage grew by less than BREAKER_STALL_GROWTH in this time
 BREAKER_STALL_GROWTH = 0.01  # share of the branches covered at its start
+BREAKER_PATIENT_ROUNDS = 5  # rounds of breaker in a row without new code; each further one doubles the wait for the next
 BREAKER_ROUNDS_SHOWN = 10  # earlier rounds on the same harness that breaker is told about
 BREAKER_REPORT_CHARS = 800  # of each of them
 BREAKER_STAGNANT_ROUNDS = 2  # rounds of breaker without new code before a harness may hand off its slot; 0: never
