@@ -29,6 +29,7 @@ CACHE_KEY_LENGTH = 32
 SIMILAR_NAMES, SIMILARITY = 5, 0.3  # suggested for a model that does not exist
 THINKING = ("thinking_blocks", "reasoning_content", "reasoning_items", "provider_specific_fields")  # parts of an answer
 REFUSAL_CODES = ("content_policy_violation", "cyber_policy", "invalid_prompt")
+DAYBREAK_CHECK_TOKENS = 64
 CACHED = {"type": "ephemeral"}  # Anthropic's mark for the end of a part that is kept for the next request
 
 
@@ -56,10 +57,18 @@ def provider_of(model: str) -> Provider:
                       "FBv3 uses only cloud APIs whose prompt caching it knows")
 
 
-def settings(model: str):
+def settings(model: str, daybreak: bool = False):
     """How the cloud model ``model`` is asked."""
-    from fbv3.common.config import ChatModelConfig
-    return ChatModelConfig(base_url=provider_of(model).base_url, model=model, sampling={}, **DEFINED.cloud_model)
+    from fbv3.common.config import ChatModelConfig, ConfigError
+    provider = provider_of(model)
+    if daybreak and provider.name != "openai":
+        raise ConfigError(f"--daybreak is OpenAI's, but the model is {model}")
+    return ChatModelConfig(base_url=provider.base_url, model=model, sampling={}, daybreak=daybreak, **DEFINED.cloud_model)
+
+
+def daybreak_level(model: str) -> str:
+    """OpenAI's cyber models take only the red level, all its other models only the blue one."""
+    return "daybreak_red" if model.endswith("-cyber") else "daybreak_blue"
 
 
 def _litellm(provider: Provider, model: str):
@@ -70,6 +79,18 @@ def _litellm(provider: Provider, model: str):
     if model not in litellm.model_cost:  # newer than the library, which would not stream its answers
         litellm.register_model({model: {"litellm_provider": provider.name, "mode": "chat", "supports_native_streaming": True}})
     return litellm
+
+
+def _daybreak_sender(provider: Provider, model: str):
+    """Asks for Daybreak in every request; LiteLLM drops the field, which it does not know, without a word."""
+    _litellm(provider, model)  # sets up the library before anything of it is used
+    from litellm.llms.custom_httpx.http_handler import HTTPHandler
+
+    class Sender(HTTPHandler):
+        def post(self, *args, **sent):
+            sent["json"] = {**sent["json"], "access_programs": {"cyber": daybreak_level(model)}}
+            return super().post(*args, **sent)
+    return Sender()
 
 
 def cached_request(provider: Provider, payload: dict) -> dict:
@@ -147,6 +168,7 @@ class CloudService(ModelService):
         if cfg["base_url"] != self.provider.base_url:
             raise RuntimeError(f"{cfg['model']} is not served at {cfg['base_url']}")
         self.model = cfg["model"]
+        self.sender = {"client": _daybreak_sender(self.provider, self.model)} if cfg["daybreak"] else {}
         self.info = {"family": self.provider.name, "reasoning_format": ""}
         self.cache = CacheWatch()
         self.broke_off = False  # the last answer
@@ -177,7 +199,7 @@ class CloudService(ModelService):
         request = {**cached_request(self.provider, payload), "model": self.provider.route + payload["model"]}
         try:
             for chunk in litellm.completion(**request, api_key=key, api_base=self.provider.base_url, timeout=timeout,
-                                            stream=True, stream_options={"include_usage": True}, num_retries=0):
+                                            stream=True, stream_options={"include_usage": True}, num_retries=0, **self.sender):
                 chunks.append(chunk)
                 now = time.monotonic()
                 first_token = now - started if first_token is None else first_token
@@ -239,7 +261,7 @@ class Cloud(OwnAgent):
     paid_by_use = True
 
     def check(self, agents, timeout: float) -> str:
-        """Check the key, the model and its price without asking the model anything."""
+        """Check the key, the model and its price; only Daybreak has to be tried out, with a request of a few tokens."""
         from fbv3.common.config import ConfigError
         from fbv3.llm import prices
         cfg = agents.chat
@@ -261,7 +283,19 @@ class Cloud(OwnAgent):
                 setattr(cfg, field, min(getattr(cfg, field), agents.price[name]))
         price = prices.describe(agents.price, agents.price_date)
         limit = f"at most ${agents.cost_limit:g} in this run" if agents.cost_limit else "no --cost-limit"
-        return f"{cfg.model} at {provider.base_url}; paid by use, with prompt caching: {price}; {limit}"
+        if cfg.daybreak:
+            self._try_daybreak(cfg, timeout)
+        return f"{cfg.model} at {provider.base_url}{' with Daybreak' if cfg.daybreak else ''}; paid by use, with prompt caching: {price}; {limit}"
+
+    def _try_daybreak(self, cfg, timeout: float) -> None:
+        from fbv3.common.config import ConfigError
+        try:
+            self.connect(self.chat(cfg), timeout).complete(
+                {"model": cfg.model, "max_tokens": DAYBREAK_CHECK_TOKENS, "messages": [
+                    {"role": "system", "content": "Answer briefly."}, {"role": "user", "content": "Reply with the word OK."}]}, timeout)
+        except ModelError as exc:
+            raise ConfigError(f"this key cannot use {cfg.model} with {daybreak_level(cfg.model)}. An owner of the OpenAI organization has to "
+                              f"enable that level in the project the key belongs to, or pick another model. OpenAI said: {exc}") from None
 
     def chat(self, cfg) -> dict:
         from dataclasses import asdict

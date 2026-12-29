@@ -207,6 +207,25 @@ def test_the_check_asks_the_model_nothing_and_refuses_what_cannot_work(service, 
         check(agents())
 
 
+def test_daybreak_is_tried_before_the_run_and_sent_with_every_request(service, monkeypatch):
+    if service.name == "claude":
+        with pytest.raises(ConfigError, match="is OpenAI's"):
+            cloud.settings(service.model, daybreak=True)
+        return
+    monkeypatch.setattr(prices, "table", lambda: (PRICES, "2026-12-01"))
+    cfg = AgentsConfig(chat=cloud.settings(service.model, daybreak=True))
+    service.script += [events(service.name), events(service.name), events(service.name)]
+    assert "with Daybreak" in routing.check("api", cfg, 60)
+    answer(service, routing.BACKENDS["api"].connect(asdict(cfg.chat), 60))
+    assert [request["access_programs"] for request in service.requests] == [{"cyber": "daybreak_blue"}] * 2
+    answer(service)
+    assert "access_programs" not in service.requests[-1]
+    assert cloud.daybreak_level("gpt-9-cyber") == "daybreak_red"
+    service.script.append((400, {"code": "unsupported_access_program", "type": "invalid_request_error", "message": "not on this model"}))
+    with pytest.raises(ConfigError, match="has to enable that level.*not on this model"):
+        routing.check("api", cfg, 60)
+
+
 def test_usage_tells_what_came_from_the_cache_and_what_was_written_to_it(service):
     service.script.append(events(service.name, usage=(10, 2000, 500)))
     message, finish, usage = answer(service)

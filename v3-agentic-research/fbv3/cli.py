@@ -90,7 +90,8 @@ def add_model_args(parser) -> None:
                        f"means --backend api. Its key is read from {API_KEY_ENV}")
     group.add_argument("--cost-limit", type=_dollars, metavar="USD", help="with a cloud API: stop every agent after this many "
                        "US dollars; fuzzing goes on until the time limit")
-    group.add_argument("--daybreak", action="store_true", help="use Codex Daybreak (your account needs approved access)")
+    group.add_argument("--daybreak", action="store_true", help="ask for OpenAI's Daybreak, with Codex or a gpt-... model of the cloud API "
+                       "(your account, or the project of the API key, needs approved access)")
     group.add_argument("--max-agents", type=int, metavar="N", help="agents that work at the same time (default 10; 1 on a local model)")
 
 

@@ -63,6 +63,7 @@ class ChatModelConfig:
     context_tokens: int = DEFINED.local_model["context_tokens"]
     reasoning_effort: str = DEFINED.local_model["reasoning_effort"]
     sampling: dict[str, int | float] = field(default_factory=lambda: dict(DEFINED.local_model["sampling"]))
+    daybreak: bool = False  # only for an OpenAI model of a cloud API
 
 
 @dataclass
@@ -156,7 +157,7 @@ class Task:
     local_model: str = ""  # with the local backend: which loaded model; empty is the only one
     api_model: str = ""  # with the api backend: the model
     cost_limit: float = 0  # with the api backend: US dollars this run may cost; 0 is no limit
-    daybreak: bool = False  # request the account's approved Codex Daybreak access
+    daybreak: bool = False  # ask OpenAI for the approved Daybreak access of the account or the API project
     max_agents: int = 0  # agent sessions at the same time; 0 is the default of agents.yaml
     engine: str = "libfuzzer"
     output: str = ""  # run directory; default runs/<name>-<stamp>
@@ -239,8 +240,8 @@ class Task:
             problem = f"unknown backend {self.backend!r}" if self.backend else "the model to use is missing"
             raise ConfigError(problem + ": add --backend claude, --backend codex, --backend claude,codex (both) or "
                               "--backend local, --backend claude-local (Claude Code with a local model), --backend api (a cloud API), or set \"backend\" in the task file")
-        if self.daybreak and "codex" not in self.backends_used():
-            raise ConfigError(f"--daybreak is for Codex, but the backend is {self.backend}")
+        if self.daybreak and not {"codex", "api"} & self.backends_used():
+            raise ConfigError(f"--daybreak is for Codex and OpenAI's API, but the backend is {self.backend}")
         if self.backend == "api" and not self.api_model:
             raise ConfigError("--backend api needs --api-model, a Claude (claude-...) or an OpenAI (gpt-...) model")
         if self.cost_limit and self.backend != "api":
@@ -251,11 +252,11 @@ class Task:
         if "," not in self.backend:
             for role in self.agents.roles.values():
                 role.backend = self.backend
-        self.agents.codex_daybreak = self.daybreak
+        self.agents.codex_daybreak = self.daybreak and "codex" in self.backends_used()
         self.agents.cost_limit = self.cost_limit
         if self.backend == "api":
             from fbv3.llm import cloud
-            self.agents.chat = cloud.settings(self.api_model)
+            self.agents.chat = cloud.settings(self.api_model, self.daybreak)
         else:
             self.agents.chat.base_url = local_address(self.local_url or LOCAL_MODEL_URL)
             self.agents.chat.model = self.local_model

@@ -77,7 +77,8 @@ def choose_model(settings: dict, picked: dict) -> None:
         if backend != "api":
             for key in ("api_model", "cost_limit"):
                 settings.pop(key, None)
-        if "codex" not in backend:
+        openai = backend == "api" and (picked.get("api_model") or settings.get("api_model") or "").startswith("gpt-")
+        if "codex" not in backend and not openai:
             settings.pop("daybreak", None)
         picked["backend"] = backend
     settings.update(picked)

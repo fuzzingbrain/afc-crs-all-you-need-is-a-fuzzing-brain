@@ -78,10 +78,15 @@ def test_unknown_or_mixed_choices_are_refused(backend, capsys):
         scan("--backend", backend)
 
 
-def test_daybreak_is_refused_without_codex():
+def test_daybreak_is_refused_where_openai_is_not_asked():
     assert scan("--backend", "codex", "--daybreak").agents.codex_daybreak
+    task = scan("--api-model", "gpt-x", "--daybreak")
+    assert task.agents.chat.daybreak and not task.agents.codex_daybreak
+    assert not scan("--api-model", "gpt-x").agents.chat.daybreak
     with pytest.raises(ConfigError, match="--daybreak is for Codex"):
         scan("--backend", "claude", "--daybreak")
+    with pytest.raises(ConfigError, match="--daybreak is OpenAI's"):
+        scan("--api-model", "claude-x", "--daybreak")
 
 
 def test_the_command_line_replaces_the_model_of_a_task_file(tmp_path):
@@ -90,6 +95,8 @@ def test_the_command_line_replaces_the_model_of_a_task_file(tmp_path):
     saved.write_text(json.dumps({"project": "p", "image": "i", "language": "c", "backend": "codex", "daybreak": True}))
     assert scan(source=file).daybreak
     assert scan("--backend", "claude", source=file).daybreak is False
+    assert scan("--api-model", "gpt-x", source=file).agents.chat.daybreak
+    assert scan("--api-model", "claude-x", source=file).daybreak is False
     assert scan("--local-url", URL, source=file).agents.chat.base_url == URL
     saved.write_text(json.dumps({"project": "p", "image": "i", "language": "c", "local_url": URL}))
     assert scan(source=file).agents.chat.base_url == URL

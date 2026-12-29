@@ -58,7 +58,8 @@ def refusal_notice(detail: dict) -> str:
     after = ("Every agent was stopped and none will start; fuzzing goes on until the time limit. Crashes found from now on "
              "stay unreviewed; review them later with `fbv3 triage`." if detail.get("reached") else
              f"This work is left out and not sent again; everything else goes on. After {limit} refusals no agent runs any more.")
-    access = (" Codex access: https://chatgpt.com/cyber; approved accounts can use --daybreak." if detail.get("backend") == "codex" else "")
+    access = {"codex": " Codex access: https://chatgpt.com/cyber; approved accounts can use --daybreak.",
+              "api": " With a gpt-... model, a key of an approved OpenAI project can use --daybreak."}.get(detail.get("backend"), "")
     return (f"SECURITY REFUSAL {count} of {limit}: {detail.get('backend', '?')} refused the {what}. {after}{access} "
             f"The provider said: {message}")
 
