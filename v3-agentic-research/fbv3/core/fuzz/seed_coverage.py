@@ -205,6 +205,7 @@ def measure(ws, *, binary: str, input_path: str, expected_input_sha256: str,
 def _measure(ws, *, binary: str, input_path: str, expected_input_sha256: str,
              timeout_s: int) -> tuple[dict, str]:
     timeout_s = max(5, int(timeout_s))
+    from fbv3.core.fuzz.coverage import loaded_libraries
     q = shlex.quote
     script = f"""set -eu
 p=$(mktemp -d /tmp/fbv3-seed-cov.XXXXXXXX)
@@ -217,10 +218,12 @@ check_input() {{
 check_input
 chmod 400 "$p/input"
 export LLVM_PROFILE_FILE="$p/%p.profraw"
-timeout -k 1 {max(1, timeout_s // 3)} {q(binary)} -runs=1 "$p/input" >"$p/run.log" 2>&1 || {{ cat "$p/run.log" >&2; exit 1; }}
+{loaded_libraries("$p")}
+watched timeout -k 1 {max(1, timeout_s // 3)} {q(binary)} -runs=1 "$p/input" >"$p/run.log" 2>&1 || {{ cat "$p/run.log" >&2; exit 1; }}
 check_input
 llvm-profdata merge -num-threads=1 -sparse "$p"/*.profraw -o "$p/merged.profdata"
-llvm-cov export -num-threads=1 -skip-expansions -Xdemangler=c++filt -instr-profile="$p/merged.profdata" {q(binary)}
+find_objects
+llvm-cov export -num-threads=1 -skip-expansions -Xdemangler=c++filt -instr-profile="$p/merged.profdata" {q(binary)} "${{objects[@]}}"
 """
     started = time.monotonic()
     result = ws.exec(["bash", "-lc", script], timeout=timeout_s)

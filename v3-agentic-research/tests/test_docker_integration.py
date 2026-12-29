@@ -11,6 +11,7 @@ No agent and no network: these cover the machinery an agent drives.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import threading
 import time
@@ -181,6 +182,46 @@ def test_real_coverage_requires_the_selected_zlib_entry_to_execute(tmp_path, mon
         assert empty["located"] and not empty["passed"]
         (corpus / "valid").write_bytes(b"\x05hello hello hello")
         assert entry()["passed"]
+    finally:
+        ws.stop()
+
+
+def test_coverage_includes_shared_libraries_linked_or_opened_at_run_time(tmp_path):
+    """A target that keeps the project's code in .so files was measured as 0 lines."""
+    from fbv3.core.fuzz.coverage import collect_functions
+    from fbv3.core.fuzz.seed_coverage import measure
+    ws = Workspace(root=tmp_path / "ws", run_id=RUN_ID).layout()
+    source = ws.path("sources")
+    source.mkdir()
+    for name in ("linked", "opened", "unused"):
+        (source / f"{name}.c").write_text(f"int {name}_parse(int c) {{ return c > 9 ? c + 1 : c; }}\n")
+    (source / "target.c").write_text("""
+#include <dlfcn.h>
+#include <stddef.h>
+#include <stdint.h>
+int linked_parse(int c);
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
+  void *library = dlopen("/ws/sources/libopened.so", RTLD_NOW);
+  int (*parse)(int) = library ? (int (*)(int))dlsym(library, "opened_parse") : 0;
+  return size && parse && parse(data[0]) + linked_parse(data[0]) < 0;
+}
+""")
+    corpus = ws.path("corpus")
+    corpus.mkdir()
+    (corpus / "seed").write_bytes(b"x")
+    ws.start(IMAGE, memory_mb=1024, cpus=1, pids=256)
+    try:
+        built = ws.exec(["bash", "-lc", """set -e; cd /ws/sources; flags='-g -fprofile-instr-generate -fcoverage-mapping'
+for n in linked opened unused; do clang $flags -shared -fPIC $n.c -o lib$n.so; done
+clang $flags -fsanitize=fuzzer target.c -o target -L. -llinked -ldl -Wl,-rpath,'$ORIGIN'"""], timeout=120)
+        assert built.returncode == 0, built.stderr.decode()
+        rows, error = collect_functions(ws, coverage_binary="/ws/sources/target", corpus_dir="/ws/corpus", timeout_s=60)
+        assert not error
+        counts = {row.name: row.lines_covered for row in rows}
+        assert counts["linked_parse"] and counts["opened_parse"] and "unused_parse" not in counts
+        one, error = measure(ws, binary="/ws/sources/target", input_path="/ws/corpus/seed",
+                             expected_input_sha256=hashlib.sha256(b"x").hexdigest())
+        assert not error and b"opened_parse" in one["export"] and b"linked_parse" in one["export"]
     finally:
         ws.stop()
 

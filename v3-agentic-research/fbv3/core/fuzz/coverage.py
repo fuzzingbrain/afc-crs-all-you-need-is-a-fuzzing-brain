@@ -71,6 +71,30 @@ def measurement_key(coverage_binary: str, corpus_dir: str) -> str:
     return hashlib.sha256((coverage_binary + "\0" + corpus_dir).encode()).hexdigest()[:16]
 
 
+WATCHED_RUNS = 20  # replays whose loaded libraries are noted
+
+
+def loaded_libraries(scratch: str) -> str:
+    """Shell functions for a target that keeps the project's code in shared libraries, linked or
+    opened at run time: each has its own coverage map, which llvm-cov reads only when it is named.
+    ``watched`` runs a command and notes what it loads below ``scratch``, for the
+    first runs only: a corpus has thousands, and scratch space is small; ``find_objects`` then puts
+    the llvm-cov arguments for the instrumented ones into ``objects``."""
+    return rf"""
+watched_runs=0
+watched() {{
+  watched_runs=$((watched_runs+1))
+  if [ $watched_runs -gt {WATCHED_RUNS} ]; then "$@"; else LD_DEBUG=files LD_DEBUG_OUTPUT="{scratch}/loaded" "$@"; fi
+}}
+find_objects() {{
+  objects=()
+  while IFS= read -r library; do
+    if [ -f "$library" ] && grep -q __llvm_covmap "$library"; then objects+=(-object "$library"); fi
+  done < <(find "{scratch}" -maxdepth 1 -name 'loaded.*' -exec sed -n 's/.*calling init: \(\/.*\)$/\1/p' {{}} + | sort -u)
+}}
+"""
+
+
 def export_script(coverage_binary: str, corpus_dir: str, prof_dir: str, max_inputs: int = 4000,
                   replay_seconds: int = 300, *, cumulative: bool = False,
                   scratch_root: str | None = None, full_replay: bool = False) -> str:
@@ -104,6 +128,7 @@ fi
 cache_stage=""
 trap 'rm -rf "$prof"; if [ -n "$cache_stage" ]; then rm -rf "$cache_stage"; fi' EXIT
 : > "$prof/empty_input"
+{loaded_libraries("$prof")}
 deadline=$((SECONDS + {max(1, int(replay_seconds))}))
 binary_sha=""
 cache_reused=false
@@ -145,7 +170,7 @@ batch_seconds=$((deadline - SECONDS))
 if [ "$batch_seconds" -le 0 ]; then batch_status=budget_exhausted; fi
 if [ "$batch_seconds" -gt 0 ] && nm -g "$binary" 2>"$prof/detect.err" | grep -q ' LLVMFuzzerRunDriver$'; then
   batch_started=$SECONDS
-  if timeout -k 1 "$batch_seconds" "$binary" -runs=0 -timeout=2 -max_len="$max_len" "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
+  if watched timeout -k 1 "$batch_seconds" "$binary" -runs=0 -timeout=2 -max_len="$max_len" "$prof/batch-corpus" >"$prof/replay.log" 2>&1; then
     batch_ok=true
     batch_exit=0
     batch_status=completed
@@ -166,7 +191,7 @@ if [ "$batch_ok" = false ]; then
     remaining=$((deadline - SECONDS))
     [ "$remaining" -gt 0 ] || break
     [ "$remaining" -le 2 ] || remaining=2
-    if timeout -k 1 "$remaining" "$binary" "$f" >/dev/null 2>&1; then
+    if watched timeout -k 1 "$remaining" "$binary" "$f" >/dev/null 2>&1; then
       individual_clean=$((individual_clean+1))
     else
       individual_exit=$?
@@ -181,7 +206,7 @@ if [ "$batch_ok" = false ]; then
     [ $i -ge {max(1, int(max_inputs))} ] && break
   done
 fi
-timeout -k 1 1 "$binary" "$prof/empty_input" >/dev/null 2>&1 || true
+watched timeout -k 1 1 "$binary" "$prof/empty_input" >/dev/null 2>&1 || true
 llvm-profdata merge -num-threads=1 -sparse "$prof"/*.profraw -o "$prof/fresh.profdata"
 if [ "$cumulative" = true ] && [ -f "$cache" ] && [ ! -L "$cache" ]; then
   if llvm-profdata merge -num-threads=1 -sparse "$cache" "$prof/fresh.profdata" -o "$prof/merged.profdata" 2>"$prof/cache.err"; then
@@ -194,11 +219,12 @@ fi
 if [ "$cache_reused" = false ]; then
   mv "$prof/fresh.profdata" "$prof/merged.profdata"
 fi
+find_objects
 # LLVM's host CPU autodetection can exceed a container's CPU and memory limits.
 llvm-cov export -num-threads=1 -instr-profile="$prof/merged.profdata" -skip-expansions -Xdemangler=c++filt \\
-  "$binary" 2>"$prof/export.err" \\
+  "$binary" "${{objects[@]}}" 2>"$prof/export.err" \\
   || {{ echo "demangling export failed:" >&2; cat "$prof/export.err" >&2; \\
-       llvm-cov export -num-threads=1 -instr-profile="$prof/merged.profdata" -skip-expansions "$binary"; }}
+       llvm-cov export -num-threads=1 -instr-profile="$prof/merged.profdata" -skip-expansions "$binary" "${{objects[@]}}"; }}
 if [ "$cumulative" = true ]; then
   after_sha=$(sha256sum <"$binary")
   after_sha=${{after_sha%% *}}
