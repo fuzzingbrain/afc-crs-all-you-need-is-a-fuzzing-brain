@@ -41,16 +41,24 @@ library talks to a peer or reads a file IS reachable -- by making the fuzz
 input drive that peer or that stream, never an outside host.
 
 Your session has a limited number of tool calls, and reading is not the work.
+"""
+
+SUBMIT_ONCE = """\
+The first submission that your submit tool accepts ENDS your session: nothing can
+be refined after it. Do the work first, then submit, and keep turns for it. A
+session that ends without submitting has produced nothing at all."""
+
+SUBMIT_EARLY = """\
 Submit a first answer through your submit tool EARLY -- after you understand
 the input format and one promising place, not after you have read everything --
 and then refine it with further calls. A session that ends without submitting
 has produced nothing at all, however much it learned."""
 
 
-def ws_text(target: str = "") -> str:
+def ws_text(target: str = "", submitting: str = SUBMIT_ONCE) -> str:
     path = (f"/ws/out/address/{target}  the AddressSanitizer fuzz target you work on" if target
             else "/ws/out/address the AddressSanitizer fuzz target(s)")
-    return WS.format(target_path=path)
+    return WS.format(target_path=path) + submitting
 
 
 SANITIZER_PATTERNS = """\
@@ -705,7 +713,9 @@ application, build outputs and complete logs. Do not echo a previous stack trace
 or invoke the fuzz harness in place of production reproduction. The orchestrator
 will replay your submitted snapshot independently. If it cannot be reproduced,
 explain exactly why; preserve partial evidence and never claim TP without proof.
-Call submit_triage early, then update it after testing your reproducer.
+Call submit_triage only when this is settled: verify_reproducer matched, the harness is
+at fault, or you tried and can say why the fault cannot be reproduced. "Reproduction
+pending" is not a result.
 If previous_reproducer is provided, inspect and reuse that saved bundle when
 it remains valid; copy it into your own work/reproducer before making changes.
 Previous triage sessions may also be listed. Their source files, tool logs and
@@ -979,7 +989,7 @@ def directed(
     target: str,
     **kw,
 ) -> tuple[str, str]:
-    ws, hb = ws_text(target), _harness_block(harness_src)
+    ws, hb = ws_text(target, SUBMIT_EARLY), _harness_block(harness_src)
     if role == "seed":
         return SEED_SYSTEM.format(ws=ws, harness=hb), SEED_TASK.format(**kw)
     if role == "corpus":

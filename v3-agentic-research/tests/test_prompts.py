@@ -91,6 +91,15 @@ def test_every_role_is_told_to_submit_early(role):
     assert "A session that ends without submitting" in system
 
 
+def test_a_session_that_ends_with_its_submission_is_told_to_finish_first():
+    """A triager was told to submit early and refine; its session ended with that first draft."""
+    triager, _ = prompts.triager(project="p", binary="fuzz", evidence={})
+    reporter, _ = prompts.reporter(project="p", binary="fuzz", evidence={})
+    for system in (triager, reporter):
+        assert "ENDS your session" in system and "early" not in system.lower()
+    assert '"Reproduction\npending" is not a result' in triager
+
+
 def test_the_breaker_seeds_as_it_goes():
     """A breaker cut off before create_seed has given the fuzzer nothing."""
     system, _ = prompts.directed("breaker", harness_src=HARNESS, target="fuzz",
