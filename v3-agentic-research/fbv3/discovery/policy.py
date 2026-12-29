@@ -95,11 +95,13 @@ def github_repository(remote: str) -> str:
 
 
 def repository_name(source: Path) -> str:
+    """The upstream repository the source was fetched from: owner/name on GitHub, else its https address."""
     from fbv3.common.source import git_environment, source_git
+    from fbv3.triage.upstream_repositories import identity
     try:
         p = subprocess.run([*source_git(source), "remote", "get-url", "origin"],
                            capture_output=True, text=True, timeout=15, check=False, env=git_environment())
-        return github_repository(p.stdout) if p.returncode == 0 else ""
+        return identity(p.stdout.strip()) if p.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
 

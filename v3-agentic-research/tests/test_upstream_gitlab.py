@@ -180,3 +180,19 @@ def test_real_gitlab_merged_request_retains_public_immutable_comparison(tmp_path
     assert result["comparison_source"] == "gitlab_repository_compare"
     assert result["files_retained"] == 3 and not result["files_truncated"]
     assert all(row["patch_sha256"] == policy._hash(row["patch"].encode()) for row in result["files"])
+
+
+@pytest.mark.parametrize("remote,expected", [
+    ("https://gitlab.freedesktop.org/team/lib.git", "https://gitlab.freedesktop.org/team/lib"),
+    ("git@gitlab.gnome.org:Team/Lib.git", "https://gitlab.gnome.org/team/lib"),
+    ("https://github.com/Team/Lib.git", "team/lib")])
+def test_the_checked_out_source_names_the_repository_to_search(tmp_path, monkeypatch, remote, expected):
+    import subprocess
+    for command in (["init", "-q"], ["remote", "add", "origin", remote]):
+        subprocess.run(["git", "-C", str(tmp_path), *command], check=True)
+    assert policy.repository_name(tmp_path) == expected
+    if expected.startswith("https://"):
+        asked = []
+        monkeypatch.setattr(repositories, "_read", lambda address, *a, **k: asked.append(address) or {})
+        policy.find_existing_issues(tmp_path / "proxy.yaml", policy.repository_name(tmp_path), {"top_frames": [["parse", "p.c", 1]]})
+        assert asked and asked[0].startswith(expected.rsplit("/", 2)[0] + "/api/v4/projects/team%2F")
