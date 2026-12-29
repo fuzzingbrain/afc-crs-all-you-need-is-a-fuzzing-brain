@@ -554,6 +554,19 @@ def test_the_workspace_container_runs_commands_and_stays_inside_the_workspace(tm
     assert "fbv3-ws" in (tmp_path / "ws" / "logs" / "container.json").read_text()
 
 
+def test_orphaned_processes_do_not_fill_the_workspace_container(tmp_path):
+    ws = Workspace(root=tmp_path / "ws", run_id=RUN_ID).layout()
+    ws.start(IMAGE, memory_mb=512, cpus=1.0, pids=64)
+    try:
+        for _ in range(4):  # 80 orphans in all, more than the container may hold
+            left = ws.exec(["sh", "-c", "for i in $(seq 20); do (sleep 0.2 &); done; sleep 0.6"], timeout=30)
+            assert left.returncode == 0, left.stderr
+        states = ws.exec(["sh", "-c", "cat /proc/[0-9]*/stat"], timeout=30)
+        assert states.returncode == 0 and b") Z " not in states.stdout
+    finally:
+        ws.stop()
+
+
 @pytest.mark.parametrize("engine", ("libfuzzer", "afl"))
 def test_reach_probe_uses_real_debugger_fallback_for_the_zlib_builder(tmp_path, monkeypatch, engine):
     from fbv3.common.sandbox.workspace import copy_runtime_bundle

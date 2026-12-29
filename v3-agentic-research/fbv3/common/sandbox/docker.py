@@ -121,7 +121,9 @@ def fuzzer_rss_limit(memory_mb: int, requested: int, fork: int) -> int:
 
 
 def resource_args(memory_mb: int, cpus: float, pids: int = 1024) -> list[str]:
-    """The cgroup caps for one container, clamped to a machine that has less.
+    """The cgroup caps for one container, clamped to a machine that has less, and
+    an init process: without one nothing reaps the symbolizers a crashing target
+    leaves behind, and they fill the process cap until no command can start.
 
     The defaults were chosen on a 32-core host. ``--cpus`` is the one cap
     docker validates against the hardware -- "Range of CPUs is from 0.01 to
@@ -136,7 +138,7 @@ def resource_args(memory_mb: int, cpus: float, pids: int = 1024) -> list[str]:
     """
     memory_mb, cpus = effective_limits(memory_mb, cpus)
     return [f"--memory={memory_mb}m", f"--memory-swap={memory_mb}m", f"--cpus={cpus:g}",
-            f"--pids-limit={pids}"]
+            f"--pids-limit={pids}", "--init"]
 
 
 def build_resource_args(memory_mb: int = 4096, cpus: float = 2.0) -> list[str]:
