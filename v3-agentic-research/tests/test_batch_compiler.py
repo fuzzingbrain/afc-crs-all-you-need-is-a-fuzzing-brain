@@ -62,3 +62,21 @@ def test_errors_in_a_further_file_belong_to_its_harness_only():
 def test_a_further_file_cannot_replace_anything_else(name):
     with pytest.raises(ValueError):
         HarnessSource("a", 1, "fbv3_a.c", "int x;", "fuzz_a", {name: "int y;"})
+
+
+@pytest.mark.parametrize("run_path, starts", [("/out/lib", False), ("$ORIGIN/lib", True)])
+def test_a_target_must_find_its_libraries_outside_the_build(tmp_path, run_path, starts):
+    if not docker.image_exists(CLANG_IMAGE):
+        pytest.skip(f"needs {CLANG_IMAGE}")
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "parser.c").write_text("#include <stddef.h>\nint parse(const unsigned char *p, size_t n) {return n ? p[0] : 0;}\n")
+    item = HarnessSource("a", 1, "a.c", CODE, "fuzz_a")
+    recipe = {"common": "mkdir -p $OUT/lib && $CC $CFLAGS -shared -fPIC parser.c -o $OUT/lib/libparser.so",
+              "links": {"a": f"$CC $CFLAGS /src/a.c -L$OUT/lib -lparser -Wl,-rpath,'{run_path}' $LIB_FUZZING_ENGINE -o $OUT/fuzz_a"}}
+    result = build_batch([item], image=CLANG_IMAGE, source_dir=source, recipe=script_for(recipe, ["a"]),
+                         build_dir=tmp_path / "build", sanitizer="address", engine="libfuzzer", language="c",
+                         context_guidance=False, run_id="test-batch", timeout_s=120, memory_mb=1024, cpus=1, stopped=None)["a"]
+    assert result.ok == starts, result.feedback()
+    if not starts:
+        assert result.failure_stage == "link" and "libparser.so not found" in result.error and "$ORIGIN" in result.error

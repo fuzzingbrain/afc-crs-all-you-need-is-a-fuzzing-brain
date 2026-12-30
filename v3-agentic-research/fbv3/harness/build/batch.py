@@ -60,6 +60,9 @@ def syntax_errors(recipe: dict) -> list[str]:
     return errors
 
 
+LIBRARY_CHECK_TIMEOUT_S = 120
+
+
 @dataclass
 class HarnessBuild(BuildResult):
     failure_stage: str = ""  # source | link | common | mapping | install
@@ -146,6 +149,21 @@ def _link_results(out, items):
     return results
 
 
+def missing_libraries(out, names, *, image, run_id, stopped=None) -> dict[str, list[str]]:
+    """The shared libraries each target cannot find once its build output lies somewhere else than /out, as it does when it runs."""
+    command = 'for name in "$@"; do echo "target $name"; ldd "/built/$name" 2>&1; done'
+    argv = ["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash", *docker.label_args(run_id, "build", ""),
+            *docker.resource_args(1024, 1), *docker.bind_mount(out, "/built", "ro"), image, "-c", command, "ldd", *names]
+    proc = docker.run_container(argv, timeout=LIBRARY_CHECK_TIMEOUT_S, stopped=stopped)
+    missing, name = {}, ""
+    for line in proc.stdout.decode(errors="replace").splitlines():
+        if line.startswith("target "):
+            name = line.removeprefix("target ")
+        elif match := re.match(r"\s*(\S+) => not found", line):
+            missing.setdefault(name, []).append(match.group(1))
+    return missing
+
+
 def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engine, language,
                 context_guidance, run_id, timeout_s, memory_mb, cpus, stopped, package=None):
     """Run ``recipe`` once in a fresh container and report on every harness separately.
@@ -227,6 +245,8 @@ def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engin
         # One link's resource failure must not invalidate its successful siblings.
         infra = ""
     unexplained = proc.returncode and not (explained or (not links and any(errors.values())))
+    built = [i.binary for i in items if i.binary in matches[i.harness]]
+    missing = missing_libraries(out, built, image=image, run_id=run_id, stopped=stopped) if built and not java else {}
     for item in items:
         marked = matches[item.harness]
         result = HarnessBuild(False, sanitizer, str(out), log_path=str(log_path))
@@ -272,6 +292,12 @@ def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engin
         except ValueError as exc:
             result.failure_stage = "link"
             result.error = f"{exc}; list files below $OUT, relative to it"
+            continue
+        if item.binary in missing:
+            result.failure_stage = "link"
+            result.error = (f"$OUT/{item.binary} cannot start: {', '.join(missing[item.binary])} not found. The build output is moved "
+                            "before the target runs, so a run path below /out does not work: link the project statically, or keep "
+                            "its libraries below $OUT and link with -Wl,-rpath,'$ORIGIN/<their directory relative to $OUT>'")
             continue
         result.binary = item.binary
         record(out, result.binary, log=log, recipe=recipe, image=image, sanitizer=sanitizer,

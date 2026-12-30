@@ -45,6 +45,8 @@ Never install or select another C/C++ compiler; when the project rejects this on
 - each link block compiles only its own harness from its /src path, with its further_files, and links it with the library and
   $LIB_FUZZING_ENGINE, keeping the sanitizer flags, into $OUT/<binary>. The blocks run at the same
   time in subshells: use separate object files, absolute paths, and no result of another block.
+The build output is moved before a target runs: link the project statically, or keep its shared
+libraries below $OUT with a run path relative to $ORIGIN, never one below /out.
 Take configuration macros, generated headers and link dependencies from the configured build instead
 of guessing. Build in the source tree or $WORK so that coverage keeps the source paths. List extra data
 files a harness needs at run time in $OUT/<binary>.runtime.json as
