@@ -30,7 +30,6 @@ def test_sarif_uses_current_evidence_and_keeps_known_findings_out(tmp_path, caps
     add(store, "ready")
     add(store, "known", upstream_status="known_issue")
     add(store, "unverified", verification_version=0)
-    add(store, "lookup-failed", upstream_lookup={"error": "rate limit"})
     result = sarif.generate(store, tmp_path)
     validate_if_selected(result)
     entries = result["runs"][0]["results"]

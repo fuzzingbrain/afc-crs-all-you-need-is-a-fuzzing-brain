@@ -164,7 +164,6 @@ def test_saved_reproduction_claims_require_explicit_success(tmp_path, field, val
     ("report_package", True, "report_package"),
     ("report_package", {"complete": "true"}, "report_package"),
     ("reproducer_sha256", "c" * 64, "security_impact"),
-    ("upstream_lookup", True, "upstream_lookup"),
 ])
 def test_incomplete_saved_review_shapes_remain_inspectable(tmp_path, field, value, blocker):
     evidence = verification_evidence()
@@ -191,13 +190,13 @@ def test_a_review_needs_readable_evidence_and_actual_citation_entries(tmp_path, 
     ("different_terms", False), ("incomplete", False), ("failed", False), ("string_override", False),
     ("complete", True), ("mixed_case", True), ("manual_override", True),
 ])
-def test_upstream_search_needs_recorded_issue_and_pr_results(tmp_path, state, expected):
-    evidence = verification_evidence()
-    lookup = evidence["upstream_lookup"]
+def test_upstream_search_needs_recorded_issue_and_pr_results(state, expected):
+    from fbv3.discovery.policy import existing_issue_lookup_completed
+    lookup = verification_evidence()["upstream_lookup"]
     if state == "missing":
-        del evidence["upstream_lookup"]
+        lookup = None
     elif state == "empty":
-        evidence["upstream_lookup"] = {}
+        lookup = {}
     elif state == "issue_only":
         lookup["queries"].pop()
     elif state == "wrong_repository":
@@ -209,14 +208,13 @@ def test_upstream_search_needs_recorded_issue_and_pr_results(tmp_path, state, ex
     elif state == "failed":
         lookup["error"] = "API rate limit"
     elif state == "string_override":
-        evidence["upstream_lookup"] = {"disabled": "true"}
+        lookup = {"disabled": "true"}
     elif state == "mixed_case":
         lookup["repository"] = "Example/Project"
         lookup["queries"] = [query.replace("example/project", "Example/Project") for query in lookup["queries"]]
     elif state == "manual_override":
-        evidence["upstream_lookup"] = {"disabled": True}
-    assert_submission_state(write_record(tmp_path / "run", evidence), expected,
-                            "" if expected else "upstream_lookup")
+        lookup = {"disabled": True}
+    assert existing_issue_lookup_completed(lookup) is expected
 
 
 def test_known_issue_preserves_its_link_without_becoming_a_new_report(tmp_path):

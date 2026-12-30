@@ -268,16 +268,15 @@ def test_completed_run_can_continue_unanalysed_functions(tmp_path):
     assert "triage" in commands and "resume" not in commands
 
 
-def test_summary_counts_upstream_retries_after_technical_verification(tmp_path):
+def test_summary_counts_findings_that_need_another_review(tmp_path):
     from test_triage import current_evidence
     from fbv3.triage.triage import triage_priority
     (tmp_path / "fbv3.sqlite").touch()
     records = [
-        {**current_evidence(), "id": "network", "status": "needs_review", "upstream_lookup": {"error": "rate limit"}},
         {**current_evidence(), "id": "old", "status": "confirmed", "verification_version": 0},
         {**current_evidence(), "id": "scope", "status": "needs_review", "security_gate": {"decision": "needs_review"}},
     ]
     result = terminal_summary.data({"run_dir": str(tmp_path), "status": "completed", "triage": {"findings": records}})
-    assert result["remaining_work"]["triage"] == 2
+    assert result["remaining_work"]["triage"] == 1
     assert any("triage" in step["command"] for step in result["next_steps"])
-    assert triage_priority(records[1]) < triage_priority({**current_evidence(), "status": "confirmed"})
+    assert triage_priority(records[0]) < triage_priority({**current_evidence(), "status": "confirmed"})

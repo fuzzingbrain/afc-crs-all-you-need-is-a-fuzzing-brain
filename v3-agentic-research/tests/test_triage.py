@@ -480,7 +480,7 @@ def test_a_confirmed_bug_is_reportable_only_with_its_package(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("same_defect,expected,reportable", [(True, "confirmed", 0),
-    (False, "confirmed", 1), (None, "needs_review", 0)])
+    (False, "confirmed", 1), (None, "confirmed", 1)])
 def test_existing_upstream_reports_are_compared_before_reporting(tmp_path, monkeypatch, same_defect, expected, reportable):
     candidate = {"url": "https://github.com/o/p/issues/12", "title": "Parser fault",
                  "body_sha256": "abc", "body": "The faulty parser reads past a record."}
@@ -493,20 +493,21 @@ def test_existing_upstream_reports_are_compared_before_reporting(tmp_path, monke
     assert (records[0].get("upstream_status") == "known_issue") == (same_defect is True)
 
 
-def test_failed_upstream_lookup_never_claims_a_new_reportable_issue(tmp_path, monkeypatch):
+def test_a_failed_upstream_lookup_is_told_but_does_not_hold_back_the_finding(tmp_path, monkeypatch):
     monkeypatch.setattr(triage.upstream, "find_existing_issues", lambda *a, **k:
                         {"queries": ["repo:o/p is:issue parse_record"], "candidates": [], "error": "rate limit"})
-    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review")
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "confirmed")
     assert records[0]["existing_issue_gate"]["lookup_error"] == "rate limit"
-    assert summary["reportable_bugs"] == 0
+    assert records[0]["reason"].endswith("Existing upstream reports were not fully checked: rate limit")
+    assert summary["reportable_bugs"] == 1
 
 
-def test_unidentified_upstream_keeps_a_reproduced_bug_pending_review(tmp_path, monkeypatch):
+def test_unidentified_upstream_does_not_hold_back_a_reproduced_bug(tmp_path, monkeypatch):
     monkeypatch.setattr(triage.upstream, "find_existing_issues", _REAL_ISSUE_LOOKUP)
-    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "needs_review")
+    records, summary = exercise_triage(tmp_path, monkeypatch, "library_bug", True, "confirmed")
     assert records[0]["production_verified"]
-    assert "cannot be searched" in records[0]["upstream_lookup"]["error"]
-    assert summary["reportable_bugs"] == 0
+    assert "cannot be searched" in records[0]["upstream_lookup"]["error"] and "cannot be searched" in records[0]["reason"]
+    assert summary["reportable_bugs"] == 1
 
 
 def test_interrupted_triage_keeps_an_established_upstream_issue_link(tmp_path, monkeypatch):

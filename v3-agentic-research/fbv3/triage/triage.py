@@ -224,8 +224,6 @@ def verification_checks(record: dict) -> dict[str, bool]:
         value = record.get(key)
         return value if isinstance(value, dict) else {}
 
-    analysis = object_field("analysis")
-    lookup = object_field("upstream_lookup")
     return {"current_policy": record.get("verification_version") == upstream.VERIFICATION_VERSION,
             "evidence_packaging": evidence_packaged(record),
             "harness_replay": record.get("basic_verified") is True,
@@ -236,9 +234,6 @@ def verification_checks(record: dict) -> dict[str, bool]:
                 security_impact_bound(record.get("security_impact"), input_sha256=record.get("input_sha256"),
                                       bundle_sha256=record.get("reproducer_sha256")),
             "security_scope": object_field("security_gate").get("decision") == "in_scope",
-            "upstream_lookup": upstream.existing_issue_lookup_completed(lookup),
-            "upstream_comparisons": not bool(upstream.evaluate_existing_issues(lookup,
-                analysis.get("existing_issues") or [])["unresolved"]),
             "report_package": object_field("report_package").get("complete") is True}
 
 
@@ -833,7 +828,7 @@ def write_finding(dest: Path, record: dict, crash: dict, environment: dict) -> N
         origin = "official" if rule.get("origin") == "official" else "read on this machine"
         lines.append(f"- `{rule['id']}` ({rule['decision']}, {origin}): `{rule['source']}` — \"{rule.get('quote', '')}\"")
     lookup = record.get("upstream_lookup") or {}
-    if lookup.get("queries") or lookup.get("disabled"):
+    if lookup:
         lines += ["", "### Existing upstream reports", ""]
         assessments = {item.get("url"): item for item in data.get("existing_issues", []) if isinstance(item, dict)}
         for candidate in lookup.get("candidates", []):
@@ -882,7 +877,7 @@ def needs_retriage(record: dict) -> bool:
     if (record.get("status") or "needs_review") not in ("needs_review", "confirmed", "duplicate"):
         return False
     return any(not checks[key] for key in ("current_policy", "evidence_packaging", "harness_replay", "production_reproduction",
-        "crash_path_audit", "stable_replay", "security_impact", "upstream_lookup", "upstream_comparisons",
+        "crash_path_audit", "stable_replay", "security_impact",
         *(("report_package",) if record.get("status") == "confirmed" else ())))
 
 
@@ -1320,11 +1315,9 @@ class TriageStage:
                 rec["reason"] = security["reason"]
                 if rec["status"] == "confirmed" and not security_impact_passed(impact):
                     rec["status"], rec["reason"] = "needs_review", "The security impact assessment did not establish a feasible attacker-controlled consequence."
-                if rec["status"] == "confirmed" and existing["unresolved"]:
-                    rec["status"], rec["reason"] = "needs_review", "Potential upstream duplicates were not resolved."
-                if rec["status"] == "confirmed" and not upstream.existing_issue_lookup_completed(lookup):
-                    reason = lookup.get("error") or "a complete issue and pull-request search was not recorded"
-                    rec["status"], rec["reason"] = "needs_review", "Existing upstream reports could not be checked: " + reason
+                if rec["status"] == "confirmed" and (existing["unresolved"] or not upstream.existing_issue_lookup_completed(lookup)):
+                    rec["reason"] += " Existing upstream reports were not fully checked: " + (
+                        lookup.get("error") or ", ".join(existing["unresolved"]) or "the search is incomplete")
                 if rec["status"] != "confirmed":
                     return rec
                 for prior in self.store.triages():

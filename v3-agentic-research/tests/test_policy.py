@@ -383,7 +383,7 @@ def test_existing_issue_search_cannot_continue_after_its_deadline(contract, monk
 
 
 @pytest.mark.parametrize("has_candidate", [False, True])
-def test_incomplete_upstream_search_retains_evidence_but_cannot_clear_the_gate(contract, monkeypatch, has_candidate):
+def test_incomplete_upstream_search_retains_evidence_and_counts_as_incomplete(contract, monkeypatch, has_candidate):
     _, path, _ = contract
     url = "https://github.com/owner/lib/issues/9"
     def fetch(endpoint):
@@ -398,8 +398,7 @@ def test_incomplete_upstream_search_retains_evidence_but_cannot_clear_the_gate(c
     assert result["incomplete_queries"] == ['repo:owner/lib is:issue "parse"']
     assert [item["url"] for item in result["candidates"]] == ([url] if has_candidate else [])
     assert not list((path.parent / "search-cache").glob("*.json"))
-    from fbv3.triage.triage import verification_checks
-    assert not verification_checks({"upstream_lookup": result})["upstream_lookup"]
+    assert not policy.existing_issue_lookup_completed(result)
 
 
 def test_search_queries_are_shared_across_different_stacks_and_refreshable(contract, monkeypatch):
