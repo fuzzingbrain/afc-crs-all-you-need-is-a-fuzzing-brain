@@ -59,7 +59,9 @@ def infra_guidance(kind: str) -> str:
 
 
 def inject_marker(source: str, marker: str) -> str:
-    return (f'__attribute__((used)) static const char fbv3_build_marker[] = "{marker}";\n'
+    # ``used`` keeps the marker through the compiler, ``retain`` through a linker that drops unused data.
+    return ("#if defined(__has_attribute)\n#if __has_attribute(retain)\n__attribute__((retain))\n#endif\n#endif\n"
+            f'__attribute__((used)) static const char fbv3_build_marker[] = "{marker}";\n'
             f"#line 1\n{source}")
 
 

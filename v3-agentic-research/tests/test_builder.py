@@ -12,10 +12,9 @@ from fbv3.common.sandbox import docker
 
 def test_the_marker_keeps_the_agents_line_numbers():
     out = builder.inject_marker("int LLVMFuzzerTestOneInput(void) { return 0; }\n", "FBV3MARK-abc")
-    lines = out.splitlines()
-    assert "FBV3MARK-abc" in lines[0]
-    assert lines[1] == "#line 1"  # a compiler error still names the agent's own line
-    assert lines[2].startswith("int LLVMFuzzerTestOneInput")
+    added, own = out.split("#line 1\n")  # a compiler error still names the agent's own line
+    assert "FBV3MARK-abc" in added
+    assert own == "int LLVMFuzzerTestOneInput(void) { return 0; }\n"
 
 
 def test_the_excerpt_keeps_diagnostics_not_flags():

@@ -95,3 +95,23 @@ def test_a_configure_test_that_forbids_open_files_ends(tmp_path):
                          build_dir=tmp_path / "build", sanitizer="address", engine="libfuzzer", language="c",
                          context_guidance=False, run_id="test-batch", timeout_s=120, memory_mb=1024, cpus=1, stopped=None)["a"]
     assert result.ok, result.feedback()
+
+
+@pytest.mark.parametrize("linker", ["", "-fuse-ld=lld"])
+@pytest.mark.parametrize("language", ["c", "c++"])
+@pytest.mark.parametrize("sanitizer", ["address", "coverage"])
+def test_a_link_that_drops_unused_data_keeps_the_harness_known(tmp_path, linker, language, sanitizer):
+    if not docker.image_exists(CLANG_IMAGE):
+        pytest.skip(f"needs {CLANG_IMAGE}")
+    source = tmp_path / "source"
+    source.mkdir()
+    suffix, compiler = ("cc", "$CXX $CXXFLAGS") if language == "c++" else ("c", "$CC $CFLAGS")
+    code = CODE.replace("extern int parse(const unsigned char *, size_t);", "#define parse(p, n) (void)p")
+    code = code.replace("int LLVMFuzzer", 'extern "C" int LLVMFuzzer') if language == "c++" else code
+    item = HarnessSource("a", 1, f"a.{suffix}", code, "fuzz_a")
+    recipe = {"common": "true", "links": {"a": f"{compiler} -Werror {linker} -ffunction-sections -fdata-sections /src/a.{suffix} "
+                                               "$LIB_FUZZING_ENGINE -Wl,--gc-sections -o $OUT/fuzz_a"}}
+    result = build_batch([item], image=CLANG_IMAGE, source_dir=source, recipe=script_for(recipe, ["a"]),
+                         build_dir=tmp_path / "build", sanitizer=sanitizer, engine="libfuzzer", language=language,
+                         context_guidance=False, run_id="test-batch", timeout_s=120, memory_mb=1024, cpus=1, stopped=None)["a"]
+    assert result.ok, result.feedback()
