@@ -80,3 +80,18 @@ def test_a_target_must_find_its_libraries_outside_the_build(tmp_path, run_path, 
     assert result.ok == starts, result.feedback()
     if not starts:
         assert result.failure_stage == "link" and "libparser.so not found" in result.error and "$ORIGIN" in result.error
+
+
+def test_a_configure_test_that_forbids_open_files_ends(tmp_path):
+    if not docker.image_exists(CLANG_IMAGE):
+        pytest.skip(f"needs {CLANG_IMAGE}")
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "conftest.c").write_text("#include <sys/resource.h>\nint main(void) {struct rlimit none = {0, 0}; return setrlimit(RLIMIT_NOFILE, &none);}\n")
+    item = HarnessSource("a", 1, "a.c", CODE.replace("extern int parse(const unsigned char *, size_t);", "#define parse(p, n) (void)p"), "fuzz_a")
+    recipe = {"common": "$CC $CFLAGS conftest.c -o conftest && timeout -s KILL 20 ./conftest",
+              "links": {"a": "$CC $CFLAGS /src/a.c $LIB_FUZZING_ENGINE -o $OUT/fuzz_a"}}
+    result = build_batch([item], image=CLANG_IMAGE, source_dir=source, recipe=script_for(recipe, ["a"]),
+                         build_dir=tmp_path / "build", sanitizer="address", engine="libfuzzer", language="c",
+                         context_guidance=False, run_id="test-batch", timeout_s=120, memory_mb=1024, cpus=1, stopped=None)["a"]
+    assert result.ok, result.feedback()

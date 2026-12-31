@@ -200,6 +200,7 @@ def build_batch(items, *, image, source_dir, recipe, build_dir, sanitizer, engin
                            command='bash /src/build.sh' if java else 'compile')
     environment = (dict(SRC='/src', OUT='/out', WORK='/work', JAZZER_HOME='/opt/jazzer') if java else
                    dict(FUZZING_ENGINE=engine, SANITIZER=sanitizer, ARCHITECTURE='x86_64',
+                        ASAN_OPTIONS="detect_leaks=0",  # the leak check of a configure test that forbids open files never ends
                         FUZZING_LANGUAGE='c++' if language == 'c++' else 'c'))
     argv = ['docker', 'run', '--rm', '--entrypoint', 'bash', *docker.label_args(run_id, 'build', ''),
             *docker.resource_args(memory_mb, cpus, 4096), *docker.build_environment(memory_mb, cpus),
