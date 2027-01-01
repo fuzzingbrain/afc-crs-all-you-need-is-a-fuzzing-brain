@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import subprocess
 import threading
 import time
@@ -45,10 +46,8 @@ from fbv3.llm.routing import BACKENDS
 logger = logging.getLogger(__name__)
 PROGRESS_INTERVAL_S = 60.0
 
-RATE_LIMIT_MARKERS = (
-    "rate limit", "rate_limit", "429", "usage limit", "quota", "insufficient_quota",
-    "resource_exhausted", "overloaded", "too many requests", "limit reached",
-)
+RATE_LIMITED = re.compile(  # 429 on its own: a hash in an error message can hold the same digits
+    r"rate[ _]limit|(?<![0-9a-z])429(?![0-9a-z])|usage limit|quota|resource_exhausted|overloaded|too many requests|limit reached")
 
 @dataclass
 class Conversation:
@@ -319,7 +318,7 @@ class Session:
             res.status, res.error = "content_filtered", ("\n".join(errors) or stderr_text or res.final_text)[-800:]
         elif heard.hit_max_turns:
             res.status = "max_turns"
-        elif (proc.returncode != 0 or errors) and any(m in blob for m in RATE_LIMIT_MARKERS):
+        elif (proc.returncode != 0 or errors) and RATE_LIMITED.search(blob):
             res.status, res.error = "rate_limited", ("\n".join(errors) or stderr_text)[-800:]
         elif errors:
             res.status, res.error = "error", "\n".join(errors)[-800:]

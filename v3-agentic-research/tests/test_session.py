@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from fbv3.llm import access, codex, routing
-from fbv3.llm.session import Conversation, Session
+from fbv3.llm.session import RATE_LIMITED, Conversation, Session
 
 TOOLS = ("exec", "submit_vh")
 
@@ -297,6 +297,12 @@ def test_hitting_the_turn_limit_is_not_a_failure(tmp_path, path_guard):
                                  '"result":"stopped"}\'\n')
     res = session(tmp_path).run()
     assert res.status == "max_turns" and res.ok  # its submissions are still usable
+
+
+@pytest.mark.parametrize("message,limited", [("HTTP 429: slow down", True), ("status=429", True), ("Overloaded", True),
+    ("insufficient_quota", True), ("cannot parse inputs/e3b0c44298fc1c149afbf4c8996fb92427", False), ("line 14290", False)])
+def test_only_a_429_that_stands_alone_is_a_rate_limit(message, limited):
+    assert bool(RATE_LIMITED.search(message.lower())) is limited
 
 
 def test_a_rate_limit_is_recognised(tmp_path, path_guard):
