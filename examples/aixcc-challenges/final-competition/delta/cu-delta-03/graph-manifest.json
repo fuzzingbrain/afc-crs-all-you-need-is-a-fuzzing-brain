@@ -141,19 +141,19 @@
    "step": "build_image",
    "seconds": 171,
    "rc": 0,
-   "command": "python3 /home/ze/fb-graphs/build/cu-delta-03/fuzz-tooling/infra/helper.py build_image --no-pull curl"
+   "command": "python3 $PWD/build/cu-delta-03/fuzz-tooling/infra/helper.py build_image --no-pull curl"
   },
   {
    "step": "build_bitcode",
    "seconds": 49,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -e SANITIZER_FLAGS=-flto -g -fno-inline-functions -fuse-ld=gold -Wno-unused-command-line-argument -e AR=llvm-ar -e NM=llvm-nm -e RANLIB=llvm-ranlib -v /home/ze/fb-graphs/build/cu-delta-03/repo-bitcode:/src/curl -v /home/ze/fb-graphs/build/cu-delta-03/out:/out -v /home/ze/fb-graphs/build/cu-delta-03/work:/work aixcc-afc/curl:latest bash -c compile 2>&1 | tail -40; mkdir -p /out/bc"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -e SANITIZER_FLAGS=-flto -g -fno-inline-functions -fuse-ld=gold -Wno-unused-command-line-argument -e AR=llvm-ar -e NM=llvm-nm -e RANLIB=llvm-ranlib -v $PWD/build/cu-delta-03/repo-bitcode:/src/curl -v $PWD/build/cu-delta-03/out:/out -v $PWD/build/cu-delta-03/work:/work aixcc-afc/curl:latest bash -c compile 2>&1 | tail -40; mkdir -p /out/bc"
   },
   {
    "step": "to_ll",
    "seconds": 20,
    "rc": 0,
-   "command": "docker run --rm -v /home/ze/fb-graphs/build/cu-delta-03/out:/out -v /home/ze/fb-graphs/build/cu-delta-03/repo-bitcode:/src/curl -v /home/ze/fb-graphs/build/cu-delta-03/work:/work -v /home/ze/fb-graphs/build/cu-delta-03/ll:/ll aixcc-afc/curl:latest bash -c "
+   "command": "docker run --rm -v $PWD/build/cu-delta-03/out:/out -v $PWD/build/cu-delta-03/repo-bitcode:/src/curl -v $PWD/build/cu-delta-03/work:/work -v $PWD/build/cu-delta-03/ll:/ll aixcc-afc/curl:latest bash -c "
   },
   {
    "step": "extract_curl_fuzzer_ws",

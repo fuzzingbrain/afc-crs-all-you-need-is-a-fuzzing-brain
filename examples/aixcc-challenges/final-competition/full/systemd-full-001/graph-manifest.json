@@ -395,19 +395,19 @@
    "step": "build_image",
    "seconds": 4,
    "rc": 0,
-   "command": "python3 /home/ze/fb-graphs/build/systemd-full-001/fuzz-tooling/infra/helper.py build_image --no-pull systemd"
+   "command": "python3 $PWD/build/systemd-full-001/fuzz-tooling/infra/helper.py build_image --no-pull systemd"
   },
   {
    "step": "build_bitcode",
    "seconds": 67,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -e SANITIZER_FLAGS=-flto -g -fno-inline-functions -Wno-unused-command-line-argument -Qunused-arguments -e LDFLAGS=-fuse-ld=gold -e AR=llvm-ar -e NM=llvm-nm -e RANLIB=llvm-ranlib -v /home/ze/fb-graphs/build/systemd-full-001/repo-bitcode:/src/systemd -v /home/ze/fb-graphs/build/systemd-full-001/out:/out -v /home/ze/fb-graphs/build/systemd-full-001/work:/work aixcc-afc/systemd:latest bash -c compile 2>&1 | tail -40; mkdir -p /out/bc"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -e SANITIZER_FLAGS=-flto -g -fno-inline-functions -Wno-unused-command-line-argument -Qunused-arguments -e LDFLAGS=-fuse-ld=gold -e AR=llvm-ar -e NM=llvm-nm -e RANLIB=llvm-ranlib -v $PWD/build/systemd-full-001/repo-bitcode:/src/systemd -v $PWD/build/systemd-full-001/out:/out -v $PWD/build/systemd-full-001/work:/work aixcc-afc/systemd:latest bash -c compile 2>&1 | tail -40; mkdir -p /out/bc"
   },
   {
    "step": "to_ll",
    "seconds": 24,
    "rc": 0,
-   "command": "docker run --rm -v /home/ze/fb-graphs/build/systemd-full-001/out:/out -v /home/ze/fb-graphs/build/systemd-full-001/repo-bitcode:/src/systemd -v /home/ze/fb-graphs/build/systemd-full-001/work:/work -v /home/ze/fb-graphs/build/systemd-full-001/ll:/ll aixcc-afc/systemd:latest bash -c "
+   "command": "docker run --rm -v $PWD/build/systemd-full-001/out:/out -v $PWD/build/systemd-full-001/repo-bitcode:/src/systemd -v $PWD/build/systemd-full-001/work:/work -v $PWD/build/systemd-full-001/ll:/ll aixcc-afc/systemd:latest bash -c "
   },
   {
    "step": "extract_fuzz-catalog",
@@ -437,13 +437,13 @@
    "step": "build_address",
    "seconds": 36,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v /home/ze/fb-graphs/build/systemd-full-001/repo-address:/src/systemd -v /home/ze/fb-graphs/build/systemd-full-001/out-address:/out -v /home/ze/fb-graphs/build/systemd-full-001/work-address:/work aixcc-afc/systemd:latest bash -c compile 2>&1 | tail -30"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v $PWD/build/systemd-full-001/repo-address:/src/systemd -v $PWD/build/systemd-full-001/out-address:/out -v $PWD/build/systemd-full-001/work-address:/work aixcc-afc/systemd:latest bash -c compile 2>&1 | tail -30"
   },
   {
    "step": "build_coverage",
    "seconds": 32,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=coverage -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v /home/ze/fb-graphs/build/systemd-full-001/repo-coverage:/src/systemd -v /home/ze/fb-graphs/build/systemd-full-001/out-coverage:/out -v /home/ze/fb-graphs/build/systemd-full-001/work-coverage:/work aixcc-afc/systemd:latest bash -c compile 2>&1 | tail -30"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=coverage -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v $PWD/build/systemd-full-001/repo-coverage:/src/systemd -v $PWD/build/systemd-full-001/out-coverage:/out -v $PWD/build/systemd-full-001/work-coverage:/work aixcc-afc/systemd:latest bash -c compile 2>&1 | tail -30"
   }
  ]
 }

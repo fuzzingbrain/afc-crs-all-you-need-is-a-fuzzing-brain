@@ -163,19 +163,19 @@
    "step": "build_image",
    "seconds": 63,
    "rc": 0,
-   "command": "python3 /home/ze/fb-graphs/build/fp-full-01/fuzz-tooling/infra/helper.py build_image --no-pull freerdp"
+   "command": "python3 $PWD/build/fp-full-01/fuzz-tooling/infra/helper.py build_image --no-pull freerdp"
   },
   {
    "step": "build_bitcode",
    "seconds": 33,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -e SANITIZER_FLAGS=-flto -g -fno-inline-functions -fuse-ld=gold -Wno-unused-command-line-argument -e AR=llvm-ar -e NM=llvm-nm -e RANLIB=llvm-ranlib -v /home/ze/fb-graphs/build/fp-full-01/repo-bitcode:/src/FreeRDP -v /home/ze/fb-graphs/build/fp-full-01/out:/out -v /home/ze/fb-graphs/build/fp-full-01/work:/work aixcc-afc/freerdp:latest bash -c compile 2>&1 | tail -40; mkdir -p /out/bc"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -e SANITIZER_FLAGS=-flto -g -fno-inline-functions -fuse-ld=gold -Wno-unused-command-line-argument -e AR=llvm-ar -e NM=llvm-nm -e RANLIB=llvm-ranlib -v $PWD/build/fp-full-01/repo-bitcode:/src/FreeRDP -v $PWD/build/fp-full-01/out:/out -v $PWD/build/fp-full-01/work:/work aixcc-afc/freerdp:latest bash -c compile 2>&1 | tail -40; mkdir -p /out/bc"
   },
   {
    "step": "to_ll",
    "seconds": 24,
    "rc": 0,
-   "command": "docker run --rm -v /home/ze/fb-graphs/build/fp-full-01/out:/out -v /home/ze/fb-graphs/build/fp-full-01/repo-bitcode:/src/FreeRDP -v /home/ze/fb-graphs/build/fp-full-01/work:/work -v /home/ze/fb-graphs/build/fp-full-01/ll:/ll aixcc-afc/freerdp:latest bash -c "
+   "command": "docker run --rm -v $PWD/build/fp-full-01/out:/out -v $PWD/build/fp-full-01/repo-bitcode:/src/FreeRDP -v $PWD/build/fp-full-01/work:/work -v $PWD/build/fp-full-01/ll:/ll aixcc-afc/freerdp:latest bash -c "
   },
   {
    "step": "extract_TestFuzzCoreServer",

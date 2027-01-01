@@ -113,7 +113,7 @@
    "step": "build_image",
    "seconds": 96,
    "rc": 0,
-   "command": "python3 /home/ze/fb-graphs/build/ws-delta-01/fuzz-tooling/infra/helper.py build_image --no-pull wireshark"
+   "command": "python3 $PWD/build/ws-delta-01/fuzz-tooling/infra/helper.py build_image --no-pull wireshark"
   },
   {
    "step": "build_bc_wrapper",

@@ -116,13 +116,13 @@
    "step": "build_address",
    "seconds": 369,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v /home/ze/fb-graphs/build/ws-delta-02/repo-address:/src/wireshark -v /home/ze/fb-graphs/build/ws-delta-02/out-address:/out -v /home/ze/fb-graphs/build/ws-delta-02/work-address:/work aixcc-afc/wireshark:latest bash -c compile 2>&1 | tail -30"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v $PWD/build/ws-delta-02/repo-address:/src/wireshark -v $PWD/build/ws-delta-02/out-address:/out -v $PWD/build/ws-delta-02/work-address:/work aixcc-afc/wireshark:latest bash -c compile 2>&1 | tail -30"
   },
   {
    "step": "build_coverage",
    "seconds": 160,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=coverage -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v /home/ze/fb-graphs/build/ws-delta-02/repo-coverage:/src/wireshark -v /home/ze/fb-graphs/build/ws-delta-02/out-coverage:/out -v /home/ze/fb-graphs/build/ws-delta-02/work-coverage:/work aixcc-afc/wireshark:latest bash -c compile 2>&1 | tail -30"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=coverage -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v $PWD/build/ws-delta-02/repo-coverage:/src/wireshark -v $PWD/build/ws-delta-02/out-coverage:/out -v $PWD/build/ws-delta-02/work-coverage:/work aixcc-afc/wireshark:latest bash -c compile 2>&1 | tail -30"
   }
  ]
 }

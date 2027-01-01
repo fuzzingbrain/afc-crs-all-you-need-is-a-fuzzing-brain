@@ -115,25 +115,25 @@
    "step": "clone_repo",
    "seconds": 42,
    "rc": 0,
-   "command": "git clone --quiet --branch challenges/ws-delta-04 https://github.com/AIxCyberChallenge/afc-wireshark.git /home/ze/fb-graphs/build/ws-delta-04/repo"
+   "command": "git clone --quiet --branch challenges/ws-delta-04 https://github.com/AIxCyberChallenge/afc-wireshark.git $PWD/build/ws-delta-04/repo"
   },
   {
    "step": "clone_tooling",
    "seconds": 12,
    "rc": 0,
-   "command": "git clone --quiet --depth 1 --branch challenge-state/ws-delta-04 https://github.com/aixcc-finals/oss-fuzz-aixcc.git /home/ze/fb-graphs/build/ws-delta-04/fuzz-tooling"
+   "command": "git clone --quiet --depth 1 --branch challenge-state/ws-delta-04 https://github.com/aixcc-finals/oss-fuzz-aixcc.git $PWD/build/ws-delta-04/fuzz-tooling"
   },
   {
    "step": "build_address",
    "seconds": 321,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v /home/ze/fb-graphs/build/ws-delta-04/repo-address:/src/wireshark -v /home/ze/fb-graphs/build/ws-delta-04/out-address:/out -v /home/ze/fb-graphs/build/ws-delta-04/work-address:/work aixcc-afc/wireshark:latest bash -c compile 2>&1 | tail -30"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v $PWD/build/ws-delta-04/repo-address:/src/wireshark -v $PWD/build/ws-delta-04/out-address:/out -v $PWD/build/ws-delta-04/work-address:/work aixcc-afc/wireshark:latest bash -c compile 2>&1 | tail -30"
   },
   {
    "step": "build_coverage",
    "seconds": 154,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=coverage -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v /home/ze/fb-graphs/build/ws-delta-04/repo-coverage:/src/wireshark -v /home/ze/fb-graphs/build/ws-delta-04/out-coverage:/out -v /home/ze/fb-graphs/build/ws-delta-04/work-coverage:/work aixcc-afc/wireshark:latest bash -c compile 2>&1 | tail -30"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=coverage -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v $PWD/build/ws-delta-04/repo-coverage:/src/wireshark -v $PWD/build/ws-delta-04/out-coverage:/out -v $PWD/build/ws-delta-04/work-coverage:/work aixcc-afc/wireshark:latest bash -c compile 2>&1 | tail -30"
   },
   {
    "step": "build_bc_wrapper",

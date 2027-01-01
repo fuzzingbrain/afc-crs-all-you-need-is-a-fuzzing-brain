@@ -128,19 +128,19 @@
    "step": "build_image",
    "seconds": 17,
    "rc": 0,
-   "command": "python3 /home/ze/fb-graphs/build/av-delta-02/fuzz-tooling/infra/helper.py build_image --no-pull libavif"
+   "command": "python3 $PWD/build/av-delta-02/fuzz-tooling/infra/helper.py build_image --no-pull libavif"
   },
   {
    "step": "build_bitcode",
    "seconds": 71,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -e SANITIZER_FLAGS=-flto -g -fno-inline-functions -fuse-ld=gold -Wno-unused-command-line-argument -e AR=llvm-ar -e NM=llvm-nm -e RANLIB=llvm-ranlib -v /home/ze/fb-graphs/build/av-delta-02/repo-bitcode:/src/libavif -v /home/ze/fb-graphs/build/av-delta-02/out:/out -v /home/ze/fb-graphs/build/av-delta-02/work:/work aixcc-afc/libavif:latest bash -c compile 2>&1 | tail -40; mkdir -p /out/bc"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -e SANITIZER_FLAGS=-flto -g -fno-inline-functions -fuse-ld=gold -Wno-unused-command-line-argument -e AR=llvm-ar -e NM=llvm-nm -e RANLIB=llvm-ranlib -v $PWD/build/av-delta-02/repo-bitcode:/src/libavif -v $PWD/build/av-delta-02/out:/out -v $PWD/build/av-delta-02/work:/work aixcc-afc/libavif:latest bash -c compile 2>&1 | tail -40; mkdir -p /out/bc"
   },
   {
    "step": "to_ll",
    "seconds": 3,
    "rc": 0,
-   "command": "docker run --rm -v /home/ze/fb-graphs/build/av-delta-02/out:/out -v /home/ze/fb-graphs/build/av-delta-02/repo-bitcode:/src/libavif -v /home/ze/fb-graphs/build/av-delta-02/work:/work -v /home/ze/fb-graphs/build/av-delta-02/ll:/ll aixcc-afc/libavif:latest bash -c "
+   "command": "docker run --rm -v $PWD/build/av-delta-02/out:/out -v $PWD/build/av-delta-02/repo-bitcode:/src/libavif -v $PWD/build/av-delta-02/work:/work -v $PWD/build/av-delta-02/ll:/ll aixcc-afc/libavif:latest bash -c "
   },
   {
    "step": "extract_avif_fuzztest_yuvrgb@YuvRgbFuzzTest.Convert",
@@ -164,13 +164,13 @@
    "step": "build_address",
    "seconds": 138,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v /home/ze/fb-graphs/build/av-delta-02/repo-address:/src/libavif -v /home/ze/fb-graphs/build/av-delta-02/out-address:/out -v /home/ze/fb-graphs/build/av-delta-02/work-address:/work aixcc-afc/libavif:latest bash -c compile 2>&1 | tail -30"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=address -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v $PWD/build/av-delta-02/repo-address:/src/libavif -v $PWD/build/av-delta-02/out-address:/out -v $PWD/build/av-delta-02/work-address:/work aixcc-afc/libavif:latest bash -c compile 2>&1 | tail -30"
   },
   {
    "step": "build_coverage",
    "seconds": 109,
    "rc": 0,
-   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=coverage -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v /home/ze/fb-graphs/build/av-delta-02/repo-coverage:/src/libavif -v /home/ze/fb-graphs/build/av-delta-02/out-coverage:/out -v /home/ze/fb-graphs/build/av-delta-02/work-coverage:/work aixcc-afc/libavif:latest bash -c compile 2>&1 | tail -30"
+   "command": "docker run --rm -e FUZZING_ENGINE=libfuzzer -e SANITIZER=coverage -e ARCHITECTURE=x86_64 -e FUZZING_LANGUAGE=c -e HELPER=True -v $PWD/build/av-delta-02/repo-coverage:/src/libavif -v $PWD/build/av-delta-02/out-coverage:/out -v $PWD/build/av-delta-02/work-coverage:/work aixcc-afc/libavif:latest bash -c compile 2>&1 | tail -30"
   }
  ]
 }
