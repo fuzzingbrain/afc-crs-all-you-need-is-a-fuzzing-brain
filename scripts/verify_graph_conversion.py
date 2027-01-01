@@ -14,7 +14,7 @@ strategy make:
 Lists are compared as sets (the old order was the file's, the new one is by
 id). Prints one line per harness and a total; exits 1 on any difference.
 
-    python scripts/verify_graph_conversion.py /home/ze/fbv2/artifact [--only NAME ...]
+    python scripts/verify_graph_conversion.py path/to/artifact [--only NAME ...]
 """
 
 import argparse

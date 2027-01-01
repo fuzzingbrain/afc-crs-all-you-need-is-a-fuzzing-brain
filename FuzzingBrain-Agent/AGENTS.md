@@ -29,8 +29,7 @@ benchmark comparison means nothing. Two rules, both guarded by
 
 ## Conventions
 
-Repository conventions live in the root `CLAUDE.md`, one directory up, and that
-is the only instructions file here. Upstream's contributor rules -- their style
+This is the only instructions file here. Upstream's contributor rules -- their style
 guide, test style and conventional-commit format -- were dropped when this was
 forked, because they contradict this repository on comments, exception handling
 and commit messages. `git show 8fca814f:FuzzingBrain-Agent/AGENTS.md` has them

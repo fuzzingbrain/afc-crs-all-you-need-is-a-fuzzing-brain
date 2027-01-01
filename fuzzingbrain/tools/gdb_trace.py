@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 from ..core.fuzzer_spec import parse_fuzzer_spec, libfuzzer_oom_flags, NO_OOM_MEMORY_MB
 
 GDB15_IMAGE = "gdbx-u24"          # ubuntu-24-04 base-runner + gdb 15 (DWARF5-capable)
-_LIB_CACHE = Path("/home/ze/fb-graphs/.projlib-cache")
+_LIB_CACHE = Path.home() / ".cache" / "fuzzingbrain" / "projlibs"
 # glibc/runtime core the inferior should take from ubuntu-24, NOT from the project
 _CORE = {"libc.so.6", "ld-linux-x86-64.so.2", "libpthread.so.0", "libm.so.6",
          "libdl.so.2", "librt.so.1", "libresolv.so.2", "libgcc_s.so.1", "linux-vdso.so.1"}
