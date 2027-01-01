@@ -12,13 +12,13 @@ OSS-Fuzz toolchain.
 
 *Developed in collaboration with **AISLE** and **Cohere**.*
 
-[Source code](https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brain) | [AIxCC paper](https://arxiv.org/abs/2509.07225) | [FBv2 paper](https://arxiv.org/abs/2605.21779) | [C Dataset](https://huggingface.co/datasets/Kitxuuu/AIXCC-C-Challenge) | [Java Dataset](https://huggingface.co/datasets/Kitxuuu/AIXCC-Java-Challenge)
+[FBv3 Documentation](https://fuzzingbrain.github.io/docs/) | [Source code](https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brain) | [AIxCC paper](https://arxiv.org/abs/2509.07225) | [FBv2 paper](https://arxiv.org/abs/2605.21779) | [C Dataset](https://huggingface.co/datasets/Kitxuuu/AIXCC-C-Challenge) | [Java Dataset](https://huggingface.co/datasets/Kitxuuu/AIXCC-Java-Challenge)
 
 </div>
 
 ---
 
-**For maintainers.** [FBv3](v3-agentic-research/README.md) reports measured
+**For maintainers.** [FBv3](https://fuzzingbrain.github.io/docs/) reports measured
 coverage and records the evidence behind each finding. A crash alone is
 insufficient. The reporting policy
 requires independent reproduction, a security impact review and upstream checks
@@ -30,7 +30,7 @@ system](#legacy-v1) and its automated patching results. It found 28
 vulnerabilities in C and Java projects and patched 14. See [datasets](#datasets)
 and [citation](#citation).
 
-**中文简介**　FuzzingBrain 是一个用大模型辅助模糊测试的开源网络推理系统（CRS）。维护者可以通过 [FBv3 说明](v3-agentic-research/README.md) 了解如何查看 C/C++ 和 Java 项目的运行报告。研究自动化漏洞修复的读者可参阅 [AIxCC 竞赛论文](https://arxiv.org/abs/2509.07225) 和[竞赛版源码](#legacy-v1)。
+**中文简介**　FuzzingBrain 是一个用大模型辅助模糊测试的开源网络推理系统（CRS）。维护者可以通过 [FBv3 文档](https://fuzzingbrain.github.io/docs/) 了解如何查看 C/C++ 和 Java 项目的运行报告。研究自动化漏洞修复的读者可参阅 [AIxCC 竞赛论文](https://arxiv.org/abs/2509.07225) 和[竞赛版源码](#legacy-v1)。
 
 ## Two systems in this repository
 
@@ -39,92 +39,34 @@ and [citation](#citation).
 | what it needs | a C/C++ or Java source tree | a target with a fuzz harness already |
 | the harness | **it writes and builds its own** | yours, or OSS-Fuzz's |
 | targets | C/C++ and JVM repositories, OSS-Fuzz or not | OSS-Fuzz projects |
-| model backend | a **Claude/ChatGPT subscription** or an existing local model service | metered API keys |
-| runtime | native Python **3.11+** | `uv` provisions Python **3.13** |
+| model backend | a **Claude/ChatGPT subscription**, an API key or a local model | metered API keys |
+| runtime | Docker | `uv` provisions Python **3.13** |
 | where | [`v3-agentic-research/`](v3-agentic-research) | this directory |
 
-Start with [FBv3](#quick-start--fbv3-agent-mode) for the current workflow or see the [FBv2 prerequisites](#prerequisites-fbv2) for the earlier system.
+Start with [FBv3](#quick-start--fbv3) for the current workflow or see the [FBv2 prerequisites](#prerequisites-fbv2) for the earlier system.
 
-## Quick start — FBv3 (agent mode)
+## Quick start — FBv3
 
-Windows, macOS, and Linux users can use the
-portable Docker toolbox. It packages
-the runtime and agent CLIs, retains logins and build caches, and writes reports
-directly into the chosen host workspace. The [worked examples](examples/fbv3/README.md) cover a pinned C scan, a Maven project, and offline report delivery. The native installation follows.
-From a checkout, run `./fbv3.sh setup`, `./fbv3.sh login codex`, and
-`./fbv3.sh scan https://github.com/zserge/jsmn.git --budget 20` in `v3-agentic-research/`.
-Windows PowerShell uses `.\fbv3.ps1` with the same arguments. Run
-`doctor --no-agent --smoke` to verify the real compiler and fuzzer before a hunt.
+You need Git, Docker with Compose v2, and a model.
 
-The subscription workflow uses a logged-in agent CLI. Native FBv3 runs
-`claude` and `codex` as your user; the toolbox keeps their login state in its
-persistent home volume. The optional `import-login` command transfers only the
-selected login file through standard input. API-key variables are removed from
-reasoning sessions so the CLIs cannot fall back to metered billing.
-For a model server already running on your own computer, use
-`--backend local`. Java projects use
-the Jazzer/JVM workflow, with the same independent
-reproduction and report checks.
-
-**1. Log in to an agent CLI.** Install the CLI for your subscription and complete its login. Select it for a scan with `--backend codex` or `--backend claude`.
-
-```bash
-npm i -g @anthropic-ai/claude-code && claude      # then /login  (Claude Pro/Max)
-npm i -g @openai/codex            && codex login  #             (ChatGPT Plus/Pro)
+```sh
+git clone --depth 1 --filter=blob:none --sparse https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brain.git fbv3
+git -C fbv3 sparse-checkout set v3-agentic-research examples
+cd fbv3/v3-agentic-research
+./fbv3.sh setup
+./fbv3.sh login claude
+./fbv3.sh doctor --backend claude --smoke
+./fbv3.sh scan https://github.com/zserge/jsmn.git --language c \
+    --backend claude --time-limit 20m -o runs/first-scan
+./fbv3.sh open runs/first-scan
 ```
 
-**2. FBv3** (Python 3.11+, and Docker usable without `sudo`):
+On Windows, use `.\fbv3.ps1` in PowerShell with the same arguments, each command
+on one line. For Codex, an API key or a local model, see
+[Supported Models](https://fuzzingbrain.github.io/docs/#supported-models).
 
-```bash
-git clone https://github.com/fuzzingbrain/afc-crs-all-you-need-is-a-fuzzing-brain.git
-cd afc-crs-all-you-need-is-a-fuzzing-brain/v3-agentic-research
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e .
-fbv3 doctor
-```
-
-**3. Run it** on a repository nothing has ever fuzzed. No image, no task file,
-no existing fuzz target: an agent writes the `build.sh` and the harness, a
-reviewer runs inputs through the candidate, and then the bug hunt goes through
-it. This is the run that found microtar's stack-buffer-overflow, about 27
-minutes:
-
-```bash
-git clone https://github.com/rxi/microtar
-fbv3 scan ./microtar --lg-entry mtar_read_header \
-    --duration 900 -o runs/microtar
-
-cat runs/microtar/report.md
-```
-
-It checks the logins, the images and the paths first -- and builds the small
-workspace image the agents' tools run in, once -- then refuses to start if
-anything is missing, so a run never spends on a setup that was going to fail.
-(`fbv3 check` is that preflight on its own, without the run.)
-
-On an OSS-Fuzz project instead (`docker pull gcr.io/oss-fuzz/libyaml` first):
-
-```bash
-fbv3 run --project libyaml --image gcr.io/oss-fuzz/libyaml --language c \
-    --max-lgs 1 --duration 900 -o runs/libyaml
-```
-
-The report is the point: it names the harness the agent wrote, every hypothesis
-the finder raised with the verifier's answer to it -- including the rejected
-ones, which say what was examined and why it was set aside -- and every crash
-with the input that causes it. Nothing is reported that has not crashed a real
-build.
-
-Reproduced crashes now enter triage automatically. Each candidate gets a
-maintainer-style report, a harness review, and an attempt to reproduce the same
-fault through a production CLI or a minimal application. Keep the whole
-`results/` directory: it contains the source snapshot, tested binaries, crash
-inputs, metadata, complete logs, and replay scripts. Only independently
-reproduced findings are marked `confirmed`; FBv3 does not submit reports upstream.
-
-**Full documentation, including the one-subscription setup, the agent
-roles, the harness principles and what it found on repositories it had never
-seen: [`v3-agentic-research/README.md`](v3-agentic-research/README.md).**
+**Everything else is in the [FBv3 Documentation](https://fuzzingbrain.github.io/docs/)**: how it works, the
+scan modes, the results and all arguments.
 
 ---
 
