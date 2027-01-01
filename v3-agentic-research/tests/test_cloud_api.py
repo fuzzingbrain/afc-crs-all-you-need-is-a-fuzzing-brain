@@ -1,6 +1,7 @@
 """A paid cloud API: only when it is named, always with prompt caching, and never past the user's cost limit."""
 
 import asyncio
+import itertools
 import json
 import sys
 import threading
@@ -233,6 +234,18 @@ def test_usage_tells_what_came_from_the_cache_and_what_was_written_to_it(service
     assert {key: usage[key] for key in ("prompt_tokens", "completion_tokens", "cached_tokens", "cache_write_tokens")} == {
         "prompt_tokens": 2510, "completion_tokens": 7, "cached_tokens": 2000, "cache_write_tokens": 500}
     assert usage["chat_completed_requests"] == 1 and usage["chat_first_token_seconds"] >= 0
+
+
+def test_an_answer_stays_in_order_when_the_clock_jumps_back(service, monkeypatch):
+    script = []
+    for event in events(service.name):
+        pieces = "abcdefgh" if event.get("delta") in ("ok", {"type": "text_delta", "text": "ok"}) else ""
+        script += [{**event, "delta": {**event["delta"], "text": x} if isinstance(event["delta"], dict) else x} for x in pieces] or [event]
+    service.script.append(script)
+    connection, clock = connect(service), itertools.count(1000.0, -1)
+    from litellm.litellm_core_utils import streaming_handler
+    monkeypatch.setattr(streaming_handler, "time", SimpleNamespace(time=lambda: next(clock), monotonic=time.monotonic, perf_counter=time.perf_counter))
+    assert answer(service, connection)[0]["content"] == "abcdefgh"
 
 
 def test_a_busy_service_is_asked_again_and_the_session_keeps_its_work(service):

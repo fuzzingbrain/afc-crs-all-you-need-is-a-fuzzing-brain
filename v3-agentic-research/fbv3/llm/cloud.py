@@ -201,6 +201,8 @@ class CloudService(ModelService):
             for chunk in litellm.completion(**request, api_key=key, api_base=self.provider.base_url, timeout=timeout,
                                             stream=True, stream_options={"include_usage": True}, num_retries=0, **self.sender):
                 chunks.append(chunk)
+                # The library puts the pieces in the order of this time, and a computer's clock can jump back.
+                chunk._hidden_params["created_at"] = len(chunks)
                 now = time.monotonic()
                 first_token = now - started if first_token is None else first_token
                 if on_delta:
