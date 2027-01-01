@@ -411,7 +411,12 @@ async def run(ctx_path: Path) -> int:
                         raise ValueError(f"tool {name!r} is not available to this role")
                     if closing and name not in allowed_closing_tools:
                         raise ValueError(f"the remaining turns are reserved for {required[0]}; no additional execution was performed")
-                    args = parse_tool_arguments(call["function"]["arguments"])
+                    try:
+                        args = parse_tool_arguments(call["function"]["arguments"])
+                    except ValueError:
+                        # Some providers reject every later request of a chat that holds arguments they cannot parse.
+                        call["function"]["arguments"] = json.dumps({"unreadable_arguments": call["function"]["arguments"]}, ensure_ascii=False)
+                        raise
                     identity = (name, hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False).encode()).hexdigest())
                     repeated_calls[identity] = repeated_calls.get(identity, 0) + 1
                     result = await client.call_tool(name, args, timeout=max(0.1, deadline-time.monotonic()), raise_on_error=False)

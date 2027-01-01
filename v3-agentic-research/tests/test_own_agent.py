@@ -142,6 +142,8 @@ def model_server():
                 if not previous and any("SHORT_REPORT_TEST" in str(m.get("content", "")) for m in body["messages"]):
                     arguments = {"report": "Too short."}
                 serialized = json.dumps(arguments)
+                if not previous and any("BROKEN_ARGUMENTS_TEST" in str(m.get("content", "")) for m in body["messages"]):
+                    serialized = '{"functions": [{"name": "par\\e"}]}'
                 chunks = [
                     {"delta": {"tool_calls": [{"index": 0, "id": "call-one", "function": {"name": tool, "arguments": serialized[:12]}}]}},
                     {"delta": {"tool_calls": [{"index": 0, "function": {"arguments": serialized[12:]}}]}, "finish_reason": "tool_calls"},
@@ -456,6 +458,20 @@ def test_truncated_tool_call_is_repaired_without_executing_partial_arguments(tmp
     assert result.usage["chat_truncated_responses"] == 1
     assert any("No tools from that response were executed" in item.get("content", "")
                for item in requests[1]["messages"])
+
+
+def test_unreadable_tool_arguments_do_not_stay_in_the_chat(tmp_path, model_server):
+    url, requests = model_server
+    session = Session(role="mapper", backend="local", session_root=tmp_path / "sessions",
+                      system_prompt="Map public parser functions.", task_prompt="BROKEN_ARGUMENTS_TEST",
+                      tools=("submit_functions",), ctx={}, tool_python=Path(sys.executable),
+                      chat_config=asdict(ChatModelConfig(base_url=url, context_tokens=16384)), timeout_s=30, max_turns=4)
+    result = session.run()
+    assert result.status == "completed", result.error
+    sent = next(m for m in requests[1]["messages"] if m.get("tool_calls"))
+    assert "par\\e" in json.loads(sent["tool_calls"][0]["function"]["arguments"])["unreadable_arguments"]
+    answer = next(m for m in requests[1]["messages"] if m["role"] == "tool")
+    assert json.loads(answer["content"])["ok"] is False
 
 
 def test_failed_truncation_repair_retains_actual_response_and_attempt_counts(tmp_path, model_server):
