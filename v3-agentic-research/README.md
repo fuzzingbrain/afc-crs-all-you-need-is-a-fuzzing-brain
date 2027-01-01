@@ -24,7 +24,7 @@ cd fbv3/v3-agentic-research
 
 On Windows, use `.\fbv3.ps1` in PowerShell with the same arguments, each command
 on one line. For Codex, an API key or a local model, see
-[Supported Models](https://fuzzingbrain.github.io/docs/#supported-models).
+[Supported Models](https://fuzzingbrain.github.io/docs/supported_models/models.html).
 
 ## Examples
 
