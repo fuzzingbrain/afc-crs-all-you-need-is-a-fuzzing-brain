@@ -27,8 +27,7 @@ Reports: open RUN [--live], findings REPORT, triage RUN, export RUN, reproduce R
 Continue: watch RUN, cancel RUN, resume RUN, compare OLD NEW, clean [RUN]
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
 
-Run COMMAND --help for its complete options. See docs/portable.md for
-installation and workspace examples.
+Run COMMAND --help for its complete options.
 '@
     exit 0
 }

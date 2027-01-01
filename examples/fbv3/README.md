@@ -14,7 +14,7 @@ Remove `--dry-run` to start the scan. While it runs, use `./fbv3.sh watch runs/j
 
 ## 2. Scan a Maven project with Jazzer
 
-This revision of OWASP JSON Sanitizer has a [retained JVM acceptance record](../../v3-agentic-research/docs/data/jvm-jdk-matrix-20261212.json). The build needs network access for dependencies. The scan has a 20-minute budget, including build and review.
+This example scans OWASP JSON Sanitizer at a fixed revision. The build needs network access for dependencies. The scan has a 20-minute budget, including build and review.
 
 ```sh
 ./fbv3.sh setup --language jvm

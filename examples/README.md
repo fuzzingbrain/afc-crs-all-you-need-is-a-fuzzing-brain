@@ -45,8 +45,6 @@ For Kimi or MiniMax, change the URL and model ID; the workflow stays the same.
 For example: `moonshotai/Kimi-K2.6` or `MiniMaxAI/MiniMax-M2.5`.
 Custom aliases can use `--local-family qwen|kimi|minimax`.
 If the service requires Bearer authentication, set `FBV3_LOCAL_API_KEY`.
-See [connection settings](../v3-agentic-research/docs/local-models.md) for
-reasoning options, local forwarding, and Docker/PowerShell usage.
 
 With a logged-in subscription CLI:
 
@@ -64,13 +62,9 @@ fbv3 scan ./my-java-project --language jvm --backend local \
   --allow-build-network --budget 45 --duration 900 -o runs/java-local
 ```
 
-The [Jazzer workflow](../v3-agentic-research/docs/jvm.md) keeps LG discovery,
+The Jazzer workflow keeps LG discovery,
 harness review, coverage, production reproduction, and report verification.
 
 ## More examples
 
-- [Pinned acceptance cases: jsmn → inih r62 → yyjson](../v3-agentic-research/docs/local-models.md#check-real-discovery-and-delivery)
-- [Runtime context guidance](../v3-agentic-research/docs/context-guidance.md): add `--set directed.context_guidance=true`.
-- [Automated acceptance tests](../v3-agentic-research/docs/testing.md)
-- [Model quality criteria](../v3-agentic-research/docs/model-quality.md)
 - FBv2: [task files](aixcc/) · [AIxCC challenge data](aixcc-challenges/README.md)

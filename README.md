@@ -20,7 +20,7 @@ OSS-Fuzz toolchain.
 
 **For maintainers.** [FBv3](v3-agentic-research/README.md) reports measured
 coverage and records the evidence behind each finding. A crash alone is
-insufficient. The [reporting policy](v3-agentic-research/docs/upstream-policy.md)
+insufficient. The reporting policy
 requires independent reproduction, a security impact review and upstream checks
 before a finding is marked reportable.
 
@@ -30,7 +30,7 @@ system](#legacy-v1) and its automated patching results. It found 28
 vulnerabilities in C and Java projects and patched 14. See [datasets](#datasets)
 and [citation](#citation).
 
-**中文简介**　FuzzingBrain 是一个用大模型辅助模糊测试的开源网络推理系统（CRS）。维护者可以通过 [FBv3 中文指南](v3-agentic-research/docs/architecture.md) 了解如何查看 C/C++ 和 Java 项目的运行报告。研究自动化漏洞修复的读者可参阅 [AIxCC 竞赛论文](https://arxiv.org/abs/2509.07225) 和[竞赛版源码](#legacy-v1)。
+**中文简介**　FuzzingBrain 是一个用大模型辅助模糊测试的开源网络推理系统（CRS）。维护者可以通过 [FBv3 说明](v3-agentic-research/README.md) 了解如何查看 C/C++ 和 Java 项目的运行报告。研究自动化漏洞修复的读者可参阅 [AIxCC 竞赛论文](https://arxiv.org/abs/2509.07225) 和[竞赛版源码](#legacy-v1)。
 
 ## Two systems in this repository
 
@@ -48,16 +48,13 @@ Start with [FBv3](#quick-start--fbv3-agent-mode) for the current workflow or see
 ## Quick start — FBv3 (agent mode)
 
 Windows, macOS, and Linux users can use the
-[portable Docker toolbox](v3-agentic-research/docs/portable.md). It packages
+portable Docker toolbox. It packages
 the runtime and agent CLIs, retains logins and build caches, and writes reports
 directly into the chosen host workspace. The [worked examples](examples/fbv3/README.md) cover a pinned C scan, a Maven project, and offline report delivery. The native installation follows.
 From a checkout, run `./fbv3.sh setup`, `./fbv3.sh login codex`, and
 `./fbv3.sh scan https://github.com/zserge/jsmn.git --budget 20` in `v3-agentic-research/`.
 Windows PowerShell uses `.\fbv3.ps1` with the same arguments. Run
 `doctor --no-agent --smoke` to verify the real compiler and fuzzer before a hunt.
-The [verification and upstream-feedback guide](v3-agentic-research/docs/upstream-policy.md)
-explains the strict report gates and retained history; the
-[testing guide](v3-agentic-research/docs/testing.md) covers reproducible release checks.
 
 The subscription workflow uses a logged-in agent CLI. Native FBv3 runs
 `claude` and `codex` as your user; the toolbox keeps their login state in its
@@ -65,8 +62,8 @@ persistent home volume. The optional `import-login` command transfers only the
 selected login file through standard input. API-key variables are removed from
 reasoning sessions so the CLIs cannot fall back to metered billing.
 For a model server already running on your own computer, use
-[`--backend local`](v3-agentic-research/docs/local-models.md). Java projects use
-the [Jazzer/JVM workflow](v3-agentic-research/docs/jvm.md), with the same independent
+`--backend local`. Java projects use
+the Jazzer/JVM workflow, with the same independent
 reproduction and report checks.
 
 **1. Log in to an agent CLI.** Install the CLI for your subscription and complete its login. Select it for a scan with `--backend codex` or `--backend claude`.

@@ -11,7 +11,7 @@ your subscription, or run an open model on your own computer.
 ## Start here
 
 You need **Git, Docker, and a model backend**. The subscription setup is below;
-for inference entirely on your own computer, follow [local models](docs/local-models.md).
+for inference entirely on your own computer, use `--backend local`.
 That workflow connects to your existing Qwen, Kimi, or MiniMax server, with a
 streaming tool-call check before scanning. You provide the API URL and loaded
 model ID; FBv3 does not download weights or manage the inference server.
@@ -53,8 +53,7 @@ Use `login claude` instead if that is your subscription. If the selected CLI is
 already logged in on the host, try `import-login codex` or `import-login claude`;
 otherwise the toolbox login is saved for later runs. Public repository scans do
 not require GitHub login. The first setup downloads toolchain images; later runs
-reuse them. See [portable setup and troubleshooting](docs/portable.md) for
-workspace paths, PowerShell script policy, proxy settings, and small computers.
+reuse them.
 
 `--budget 20` limits the whole scan to 20 minutes. `--duration 600` allows up to
 10 minutes of fuzzing per target. To scan your project, replace the URL with its
@@ -107,12 +106,6 @@ not automatically publish issues or contact maintainers.
 ## More workflows
 
 - [Worked examples: C scan, Maven scan, and offline report delivery](../examples/fbv3/README.md)
-- [Java/JVM with Jazzer](docs/jvm.md)
-- [Portable installation, resource limits, and troubleshooting](docs/portable.md)
-- [Complete workflow and configuration reference](docs/reference.md)
-- [Runtime context guidance and measured results](docs/context-guidance.md)
-- [Upstream verification policy and maintainer feedback](docs/upstream-policy.md)
-- [Testing and real-project acceptance](docs/testing.md)
 
 Run `./fbv3.sh --help` for launcher commands and `./fbv3.sh scan --help` for scan
-options. For a native Linux installation, use the [reference](docs/reference.md).
+options.

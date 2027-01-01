@@ -30,7 +30,7 @@ Continue: watch RUN, cancel RUN, resume RUN, compare OLD NEW, clean [RUN]
 Toolbox: start, stop, down, status, logs, shell, engine, import-login
 
 Run COMMAND --help for its complete options. Windows uses fbv3.ps1 with the
-same arguments. See docs/portable.md for installation and workspace examples.
+same arguments.
 HELP
     exit 0
 fi
