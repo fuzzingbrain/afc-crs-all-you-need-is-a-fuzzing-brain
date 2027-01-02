@@ -193,6 +193,18 @@ def test_interrupted_replay_is_retryable_and_runtime_tampering_is_rejected(tmp_p
         collect_crashes.collect(root, time_limit_s=60)
 
 
+def test_build_files_outside_the_saved_runtime_do_not_count_as_a_change(tmp_path, monkeypatch):
+    root = tmp_path / "run"
+    _, runtime = previous(root, monkeypatch)
+    (runtime / "llvm-symbolizer").write_bytes(b"tool")  # as in the build of a harness that was never accepted
+    assert collect_crashes.collect(root, time_limit_s=60)["replayed"] == 1
+    (root / "results/raw-crashes/parser-v1/late.bin").write_bytes(b"late")
+    (runtime / "fuzz").write_bytes(b"changed")
+    monkeypatch.setattr(collect_crashes, "_check_input", lambda *args: None)
+    with pytest.raises(ConfigError, match="harness runtime changed"):
+        collect_crashes.collect(root, time_limit_s=60)
+
+
 @pytest.mark.parametrize('phase', ['package', 'write_markdown', 'write_result'])
 def test_report_failure_keeps_collection_failed_and_recoverable(tmp_path, monkeypatch, phase):
     root = tmp_path / 'run'

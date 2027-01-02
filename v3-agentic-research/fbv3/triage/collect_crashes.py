@@ -61,7 +61,7 @@ def collect(run_dir: Path, *, time_limit_s: int) -> dict:
 
 def _collect(run_dir: Path, *, time_limit_s: int, resources) -> dict:
     from fbv3.triage.finding_updates import refresh_report
-    from fbv3.triage.triage import bundle_fingerprint, package_pending, preserve_environment, resolve_image
+    from fbv3.triage.triage import bundle_fingerprint, package_pending, preserve_environment, resolve_image, sha256
 
     deadline = time.monotonic() + time_limit_s
     root = run_dir.resolve()
@@ -141,10 +141,14 @@ def _collect(run_dir: Path, *, time_limit_s: int, resources) -> dict:
                     exhausted = exhausted or time.monotonic() >= deadline
                     continue
                 try:
-                    if manifest and bundle_fingerprint(runtime, deadline=deadline) != manifest.get("runtime_sha256"):
+                    saved_files: dict[str, str] = {}
+                    if manifest and bundle_fingerprint(runtime, deadline=deadline, file_digests=saved_files) != manifest.get("runtime_sha256"):
                         raise ConfigError(f"saved raw-crash runtime changed for {name}")
                     original_runtime = harness.runtime_out
-                    if manifest and (original_runtime / binary).is_file() and bundle_fingerprint(original_runtime, deadline=deadline) != manifest.get("runtime_sha256"):
+                    # The build of a version that was not accepted also holds files the saved runtime leaves out.
+                    if (original_runtime / binary).is_file() and any(
+                            not (original_runtime / file).is_file() or sha256(original_runtime / file, deadline=deadline) != digest
+                            for file, digest in saved_files.items()):
                         raise ConfigError(f"saved harness runtime changed for {name}")
                     image = resolve_image(manifest["runner"], harness.used.image,
                                           deadline=deadline)["reference"]
