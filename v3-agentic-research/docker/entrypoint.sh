@@ -13,4 +13,5 @@ mkdir -p /home/fbv3
 chown -R "$uid:$gid" /home/fbv3
 export HOME=/home/fbv3
 # Only an internal Unix socket is opened. The host Docker socket is not mounted.
-exec dockerd-entrypoint.sh dockerd --host=unix:///var/run/docker.sock --group=docker "$@"
+# Docker's usual 172.17.0.1 is the computer itself, where a local model answers, so this engine takes another network.
+exec dockerd-entrypoint.sh dockerd --host=unix:///var/run/docker.sock --group=docker --bip=10.213.0.1/20 "$@"

@@ -57,11 +57,10 @@ def _models() -> dict[str, tuple[bool, str]]:
 def _connect() -> list[tuple[str, str]]:
     """How to connect each model, in the commands of this installation."""
     from fbv3.common.config import LOCAL_MODEL_URL
-    from fbv3.common.display import cli_command
+    from fbv3.common.display import cli_command, login_command
     from fbv3.llm.access import API_KEY_ENV
-    toolbox = bool(os.environ.get("FBV3_HOST_WORKSPACE"))
-    return [("Claude", cli_command("login", "claude") if toolbox else "claude auth login"),
-            ("Codex", cli_command("login", "codex") if toolbox else "codex login"),
+    return [("Claude", login_command("claude")),
+            ("Codex", login_command("codex")),
             ("Local model", cli_command("doctor", "--backend", "local", "--local-url", LOCAL_MODEL_URL)),
             ("Cloud API", f"put the key in {API_KEY_ENV}, then use --backend api --api-model claude-... or gpt-...")]
 

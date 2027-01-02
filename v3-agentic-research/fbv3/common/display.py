@@ -110,6 +110,13 @@ def time_progress(remaining: float, budget: float) -> str:
     return "[" + "=" * filled + "." * (16 - filled) + f"] {fraction:.0%}"
 
 
+def login_command(program: str) -> str:
+    """How to log in to ``claude`` or ``codex`` in this installation."""
+    if os.environ.get("FBV3_HOST_WORKSPACE"):
+        return cli_command("login", program)
+    return {"claude": "claude auth login", "codex": "codex login"}[program]
+
+
 def cli_command(*arguments: object) -> str:
     launcher = os.environ.get("FBV3_COMMAND_LAUNCHER", "")
     host = os.environ.get("FBV3_HOST_WORKSPACE", "")

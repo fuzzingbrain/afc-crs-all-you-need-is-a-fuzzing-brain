@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 
 from fbv3.common import constants
+from fbv3.common.display import login_command
 from fbv3.llm import access, local
 from fbv3.llm.access import SubscriptionError
 from fbv3.llm.backend import Backend, Heard, ModelError
@@ -25,7 +26,7 @@ READONLY_TOOLS = ("Read", "Grep", "Glob")
 class Claude(Backend):
     name = "claude"
     label = "claude login"
-    fix = "Run `claude` and /login."
+    fix = f"Run `{login_command('claude')}`."
 
     def check(self, agents, timeout: float) -> str:
         """The login must be a subscription, never an API key."""

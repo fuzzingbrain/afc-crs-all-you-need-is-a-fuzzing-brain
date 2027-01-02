@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fbv3.agent.agents import DEFINED
 from fbv3.common import constants
+from fbv3.common.display import login_command
 from fbv3.llm import access
 from fbv3.llm.access import SubscriptionError
 from fbv3.llm.backend import SERVER_SCRIPT, Heard, ItemEvents
@@ -18,7 +19,7 @@ DAYBREAK_VERSION = (0, 163, 0)
 class Codex(ItemEvents):
     name = "codex"
     label = "codex login"
-    fix = "Run `codex login`."
+    fix = f"Run `{login_command('codex')}`."
 
     def check(self, agents, timeout: float) -> str:
         rc, out = access.run_program(["codex", "login", "status"], min(constants.LOGIN_CHECK_SECONDS, timeout))
