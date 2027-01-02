@@ -186,6 +186,8 @@ key_env=()
 case "$action" in
     scan|triage|resume)
         [[ -z "${GH_TOKEN:-}" ]] || key_env+=(--env GH_TOKEN)
+        # In the background, reading the terminal would stop docker, and the scan with it once its output is full.
+        [[ ${#tty[@]} == 0 ]] || exec < /dev/null
         ;;
 esac
 export FBV3_COMMAND_LAUNCHER="$script_dir/fbv3.sh" FBV3_COMMAND_INSTANCE="$instance" FBV3_COMMAND_PROFILE="$profile"
